@@ -1,3 +1,13 @@
+adguard-vpn-desktop (0.2.5) unstable; urgency=medium
+
+  * Preserve partial AdGuard VPN CLI output when a subprocess times out.
+  * Keep explicit location-fetch failure diagnostics available to the connection UI.
+  * Offer the confirmed automatic/last-server fallback when the CLI reports a
+    location-fetch failure before timing out.
+  * Add regression tests for byte and text timeout output, including empty output.
+
+ -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Mon, 30 Nov 2026 20:20:00 +0300
+
 adguard-vpn-desktop (0.2.4) unstable; urgency=medium
 
   * Offer an explicit automatic/last-server retry when a selected-city connection
