@@ -6,6 +6,7 @@ import threading
 from datetime import datetime
 
 from core.vpn import VPNService
+from core.connection_fallback import should_offer_automatic_fallback
 from core.servers import find_locations, load_refresh_interval, save_refresh_interval
 
 
@@ -204,6 +205,32 @@ def build_connection_tab():
         ))
         refresh_status()
 
+    def connect_done(result, selected_city):
+        code, output = result
+        if should_offer_automatic_fallback(selected_city, code, output):
+            parent = root.get_toplevel()
+            if not isinstance(parent, Gtk.Window):
+                parent = None
+            dialog = Gtk.MessageDialog(
+                transient_for=parent,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.WARNING,
+                buttons=Gtk.ButtonsType.YES_NO,
+                text="Список VPN-локаций сейчас недоступен",
+            )
+            dialog.format_secondary_text(
+                f"CLI не смог получить список серверов для подключения к {selected_city}. "
+                "Можно попробовать подключиться к последнему или автоматически выбранному "
+                "серверу. Это может быть другой город. Переключить способ подключения?"
+            )
+            response = dialog.run()
+            dialog.destroy()
+            if response == Gtk.ResponseType.YES:
+                status_label.set_text("Подключение к последнему/автоматическому серверу…")
+                run_async(controller.connect, operation_done)
+                return
+        operation_done(result)
+
     def connect_vpn(*_):
         index = location_combo.get_active()
         if index == 0:
@@ -225,7 +252,7 @@ def build_connection_tab():
                 city = matches[0]["city"]
 
         status_label.set_text("Подключение…")
-        run_async(lambda: controller.connect(city), operation_done)
+        run_async(lambda: controller.connect(city), lambda result: connect_done(result, city))
 
     def disconnect_vpn(*_):
         status_label.set_text("Отключение…")
