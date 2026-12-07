@@ -1,3 +1,15 @@
+adguard-vpn-desktop (0.2.6) unstable; urgency=medium
+
+  * Restore the dedicated Program AdGuard tab with CLI detection and version display.
+  * Add official CLI update checks and administrator-authorized updates.
+  * Create a verified pre-update backup before replacing installed CLI files.
+  * Add protected installation backups with SHA-256 validation and safe rollback.
+  * Preserve user configuration and credentials outside program backups.
+  * Add regression tests for backup archive paths, status safety gates and tab registration.
+  * Add the program-management helper and dedicated polkit action.
+
+ -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Mon, 07 Dec 2026 12:00:00 +0300
+
 adguard-vpn-desktop (0.2.5) unstable; urgency=medium
 
   * Add validated last-known-good VPN location cache with atomic, private writes.
