@@ -4,6 +4,7 @@ from modules.connection import build_connection_tab
 from modules.dns import build_dns_tab
 from modules.interfaces import build_interfaces_tab
 from modules.help import build_help_tab
+from modules.program import build_program_tab
 
 
 def build_tabs(notebook):
@@ -12,6 +13,7 @@ def build_tabs(notebook):
 
     notebook.append_page(build_connection_tab(), Gtk.Label(label="Подключение"))
     notebook.append_page(build_applications_tab(), Gtk.Label(label="Приложения"))
+    notebook.append_page(build_program_tab(), Gtk.Label(label="Программа AdGuard"))
 
     page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
     page.set_border_width(16)

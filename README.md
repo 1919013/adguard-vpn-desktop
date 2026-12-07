@@ -7,6 +7,7 @@ Open-source GTK desktop interface for **AdGuard VPN CLI** on Linux. This is a co
 ## Current implementation
 
 - AdGuard VPN CLI connection, disconnection, status and location selection.
+- **Program AdGuard** tab: detect the CLI and its version, check updates with the vendor command, update with an automatic pre-update backup, create and list installation backups, and restore a selected version with an automatic rollback point.
 - Last-known-good VPN location cache: saved locations appear immediately; refresh runs asynchronously and empty/failed responses never erase the previous list.
 - Read-only discovery of network interfaces, IP addresses and NetworkManager device state.
 - Applications catalog for Debian and Flatpak desktop entries, case-insensitive prefix search, custom executable paths and persistent selection.
@@ -26,11 +27,12 @@ Open-source GTK desktop interface for **AdGuard VPN CLI** on Linux. This is a co
 - The DNS preflight is deliberately strict. If system DNS is not set to the AdGuard VPN CLI resolver addresses and routed through TUN, the app is not launched.
 - The package build is exercised in GitHub Actions, but installation and real traffic tests have not yet been performed on Debian 13. Do not treat split tunneling as production-ready until those tests pass.
 - The DNS tab still has limited operations restricted to explicitly allowlisted test profiles; it is not general-purpose NetworkManager DNS management.
-- Applying selected network interfaces, full AdGuard product management and browser-based help remain unfinished.
+- Program update, backup and restore currently support the vendor's standard `/opt/adguardvpn_cli` installation only; custom install paths are not yet supported by these operations.
+- Real Debian 13 integration tests for the program-management tab, including polkit and archive restoration, remain mandatory before release.
 
 ## Third-party project review
 
-The project now documents a review of four existing community implementations and the design decisions taken from them in [docs/COMPONENT_REVIEW.md](docs/COMPONENT_REVIEW.md). In 0.2.5, the adopted implementation is last-known-good location caching, inspired by the location-refresh strategy in the DMS plugin. No third-party source code, screenshots or icons are copied. The other projects are credited as design references; their licenses and technical suitability are documented in the review.
+The project now documents a review of four existing community implementations and the design decisions taken from them in [docs/COMPONENT_REVIEW.md](docs/COMPONENT_REVIEW.md). In 0.2.5, the adopted implementation is last-known-good location caching, inspired by the location-refresh strategy in the DMS plugin; 0.2.6 adds the Program AdGuard tab with update checks and guarded backup/rollback. No third-party source code, screenshots or icons are copied. The other projects are credited as design references; their licenses and technical suitability are documented in the review.
 
 Reviewed projects:
 - [SpazzRabbit/adguardvpn-gui](https://github.com/SpazzRabbit/adguardvpn-gui) — MIT; desktop UI and location-picker design.
