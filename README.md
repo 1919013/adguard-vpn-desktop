@@ -32,7 +32,7 @@ Open-source GTK desktop interface for **AdGuard VPN CLI** on Linux. This is a co
 
 ## Third-party project review
 
-The project now documents a review of four existing community implementations and the design decisions taken from them in [docs/COMPONENT_REVIEW.md](docs/COMPONENT_REVIEW.md). In 0.2.5, the adopted implementation is last-known-good location caching, inspired by the location-refresh strategy in the DMS plugin. No third-party source code, screenshots or icons are copied. The other projects are credited as design references; their licenses and technical suitability are documented in the review.
+The project now documents a review of four existing community implementations and the design decisions taken from them in [docs/COMPONENT_REVIEW.md](docs/COMPONENT_REVIEW.md). In 0.2.5, the adopted implementation is last-known-good location caching, inspired by the location-refresh strategy in the DMS plugin; 0.2.6 adds the Program AdGuard tab with update checks and guarded backup/rollback. No third-party source code, screenshots or icons are copied. The other projects are credited as design references; their licenses and technical suitability are documented in the review.
 
 Reviewed projects:
 - [SpazzRabbit/adguardvpn-gui](https://github.com/SpazzRabbit/adguardvpn-gui) — MIT; desktop UI and location-picker design.
