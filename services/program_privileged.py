@@ -232,7 +232,7 @@ def _require_disconnected() -> None:
             + (status or f"Код CLI: {code}")
         )
     # The official CLI reports an active session as "Connected to ...".
-    if re.search(r"(?im)^\\s*connected\\s+to\\b", status):
+    if re.search(r"(?im)^\s*connected\s+to\b", status):
         raise ProgramHelperError("Сначала отключите VPN через вкладку «Подключение», затем повторите операцию.")
 
 
