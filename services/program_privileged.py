@@ -248,7 +248,7 @@ def _restore(backup_id: str) -> dict:
     _ensure_backup_dir()
     # Preserve the current installation as an automatic rollback point.
     rollback = _backup_current()
-    with tempfile.TemporaryDirectory(prefix=".restore-", dir="/opt") as temp_name:
+    with tempfile.TemporaryDirectory(prefix=".restore-", dir=str(INSTALL_DIR.parent)) as temp_name:
         temp_root = Path(temp_name)
         try:
             with tarfile.open(archive, "r:gz") as bundle:
@@ -268,7 +268,7 @@ def _restore(backup_id: str) -> dict:
             restored_version = _version_from_output(output)
             if restored_version != metadata.get("version"):
                 raise ProgramHelperError("Версия в архиве не совпадает с метаданными резервной копии.")
-            displaced = Path("/opt") / f".adguardvpn_cli.previous-{os.getpid()}"
+            displaced = INSTALL_DIR.parent / f".{INSTALL_DIR.name}.previous-{os.getpid()}"
             if displaced.exists() or displaced.is_symlink():
                 raise ProgramHelperError("Найдена незавершённая предыдущая операция восстановления; автоматическая замена отменена.")
             os.replace(INSTALL_DIR, displaced)
