@@ -228,7 +228,7 @@ def _require_disconnected() -> None:
     code, status = _run([str(INSTALL_DIR / BINARY_NAME), "status"], timeout=15)
     # The official CLI reports an active session as "Connected to ...".
     # Do not match the phrase "Not connected" as an active state.
-    if code == 0 and re.search(r"(?im)^\\s*connected(?:\\s+to\\b|\\s*$)", status):
+    if code == 0 and re.search(r"(?im)^\s*connected(?:\\s+to\\b|\\s*$)", status):
         raise ProgramHelperError("Сначала отключите VPN через вкладку «Подключение», затем повторите операцию.")
 
 
