@@ -2,6 +2,8 @@
 
 Open-source GTK desktop interface for **AdGuard VPN CLI** on Linux. This is a community GUI wrapper, not the official AdGuard desktop application, and is not affiliated with AdGuard.
 
+**Before every release:** follow the mandatory [release completeness and regression checklist](docs/RELEASE_CHECKLIST.md). A release is blocked until all required tabs and features are implemented and verified.
+
 ## Current implementation
 
 - AdGuard VPN CLI connection, disconnection, status and location selection.
