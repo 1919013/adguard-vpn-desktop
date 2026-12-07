@@ -122,7 +122,7 @@ def list_backups() -> list[dict]:
     if not BACKUP_METADATA_DIR.exists():
         return []
     try:
-        directory = BACKUP_METADATA_DIR.lstat()
+        BACKUP_METADATA_DIR.lstat()
         if BACKUP_METADATA_DIR.is_symlink() or not BACKUP_METADATA_DIR.is_dir():
             return []
         results = []
