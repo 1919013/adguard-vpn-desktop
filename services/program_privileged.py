@@ -281,6 +281,9 @@ def _restore(backup_id: str) -> dict:
 def _update() -> dict:
     _require_root()
     _check_installation()
+    _require_disconnected()
+    # Keep a known-good copy before the vendor updater replaces installation files.
+    backup_before_update = _backup_current()
     uid_text = os.environ.get("PKEXEC_UID", "")
     if not uid_text.isdigit():
         raise ProgramHelperError("Не удалось определить пользователя, запустившего pkexec.")
@@ -294,7 +297,10 @@ def _update() -> dict:
     if code != 0:
         raise ProgramHelperError(output or f"Обновление завершилось с кодом {code}.")
     version = _check_installation()
-    return {"updated": True, "version": version, "output": output}
+    return {
+        "updated": True, "version": version, "output": output,
+        "backup_before_update": backup_before_update["id"],
+    }
 
 
 def main(argv=None) -> int:
