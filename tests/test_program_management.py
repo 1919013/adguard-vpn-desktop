@@ -8,6 +8,9 @@ from unittest import mock
 from services import program_manager
 from services.program_privileged import _validate_members, _version_from_output
 import tarfile
+import ast
+
+from services import program_privileged
 
 
 class ProgramManagerTests(unittest.TestCase):
@@ -97,6 +100,44 @@ class ProgramBackupValidationTests(unittest.TestCase):
     def test_parses_version_output(self):
         self.assertEqual(_version_from_output("AdGuard VPN CLI v1.8.3"), "1.8.3")
         self.assertEqual(_version_from_output("version unavailable"), "unknown")
+
+    def test_update_and_restore_fail_closed_if_status_is_unknown(self):
+        with mock.patch.object(program_privileged, "_run", return_value=(1, "status timeout")):
+            with self.assertRaises(program_privileged.ProgramHelperError):
+                program_privileged._require_disconnected()
+
+    def test_update_and_restore_refuse_connected_vpn(self):
+        with mock.patch.object(program_privileged, "_run", return_value=(0, "Connected to TALLINN in TUN mode")):
+            with self.assertRaises(program_privileged.ProgramHelperError):
+                program_privileged._require_disconnected()
+
+    def test_disconnected_state_is_accepted(self):
+        with mock.patch.object(program_privileged, "_run", return_value=(0, "Disconnected")):
+            program_privileged._require_disconnected()
+
+
+class ProgramTabRegistrationTests(unittest.TestCase):
+    def test_program_tab_is_registered_in_main_notebook(self):
+        source = (Path(__file__).parents[1] / "ui" / "tabs.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        calls = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "append_page"
+        ]
+        self.assertTrue(any(
+            isinstance(call.args[0], ast.Call)
+            and isinstance(call.args[0].func, ast.Name)
+            and call.args[0].func.id == "build_program_tab"
+            and any(
+                keyword.arg == "label"
+                and isinstance(keyword.value, ast.Constant)
+                and keyword.value.value == "Программа AdGuard"
+                for keyword in call.args[1].keywords
+            )
+            for call in calls if len(call.args) >= 2
+        ))
 
 
 if __name__ == "__main__":
