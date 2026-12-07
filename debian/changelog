@@ -1,7 +1,6 @@
 adguard-vpn-desktop (0.2.6+1) unstable; urgency=medium
 
   * Replace placeholder Debian Maintainer address with the GitHub privacy-preserving noreply address.
-  * Audit DNS protection packaging; restore only verified helper and service assets.
 
  -- ADGuard VPN Desktop contributors <351871276+1919013@users.noreply.github.com>  Mon, 07 Dec 2026 18:00:00 +0300
 
@@ -23,7 +22,6 @@ adguard-vpn-desktop (0.2.5) unstable; urgency=medium
   * Display cached locations immediately while refreshing the CLI list asynchronously.
   * Preserve the previous location list when refresh fails or returns empty/invalid data.
   * Add tests for cache validation, corruption handling and file permissions.
-  * Document review, licensing and attribution of four existing community projects.
 
  -- ADGuard VPN Desktop contributors <351871276+1919013@users.noreply.github.com>  Mon, 07 Dec 2026 11:00:00 +0300
 
