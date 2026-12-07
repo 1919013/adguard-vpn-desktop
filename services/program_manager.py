@@ -99,7 +99,7 @@ def disconnect() -> tuple[int, str]:
 def _run_privileged(operation: str, backup_id: str | None = None) -> tuple[int, str]:
     argv = ["pkexec", PROGRAM_HELPER, operation]
     if backup_id is not None:
-        if not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-v[0-9A-Za-z.+_-]+", backup_id):
+        if not re.fullmatch(r"[0-9]{8}T[0-9]{12}Z-v[0-9A-Za-z.+_-]+", backup_id):
             return 2, "Недопустимый идентификатор резервной копии."
         argv.extend(["--id", backup_id])
     return _run(argv, timeout=960)
