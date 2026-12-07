@@ -79,10 +79,7 @@ def build_program_tab():
 
     def refresh_vpn():
         def operation():
-            executable = program_manager.locate_cli()
-            if not executable:
-                return 127, "AdGuard VPN CLI не установлен."
-            return program_manager._run([executable, "status"], timeout=15)
+            return program_manager.get_status()
 
         def done(result):
             code, output = result
