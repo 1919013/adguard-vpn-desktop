@@ -101,6 +101,65 @@ class ProgramBackupValidationTests(unittest.TestCase):
         self.assertEqual(_version_from_output("AdGuard VPN CLI v1.8.3"), "1.8.3")
         self.assertEqual(_version_from_output("version unavailable"), "unknown")
 
+    def test_backup_and_restore_previous_installation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            install = root / "opt" / "adguardvpn_cli"
+            install.mkdir(parents=True)
+            backups = root / "var" / "program-backups"
+            binary = install / "adguardvpn-cli"
+
+            def write_cli(version):
+                binary.write_text(
+                    "#!/bin/sh\\n"
+                    'if [ "$1" = "--version" ]; then echo "AdGuard VPN CLI v'
+                    + version
+                    + '"; elif [ "$1" = "status" ]; then echo "Disconnected"; fi\\n',
+                    encoding="utf-8",
+                )
+                binary.chmod(0o755)
+
+            write_cli("1.8.3")
+            ensure_dir = lambda: backups.mkdir(parents=True, exist_ok=True)
+            with (
+                mock.patch.object(program_privileged, "INSTALL_DIR", install),
+                mock.patch.object(program_privileged, "BACKUP_DIR", backups),
+                mock.patch.object(program_privileged, "_require_root"),
+                mock.patch.object(program_privileged, "_ensure_backup_dir", side_effect=ensure_dir),
+            ):
+                saved = program_privileged._backup_current()
+                write_cli("1.8.4")
+                restored = program_privileged._restore(saved["id"])
+                self.assertTrue(restored["restored"])
+                self.assertEqual(restored["version"], "1.8.3")
+                self.assertEqual(restored["previous_version"], "1.8.4")
+                self.assertEqual(program_privileged._version_from_output(
+                    program_privileged._run([str(binary), "--version"])[1]
+                ), "1.8.3")
+                self.assertTrue((backups / f"{restored['rollback_backup']}.tar.gz").is_file())
+
+    def test_restore_rejects_archive_checksum_mismatch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            install = root / "opt" / "adguardvpn_cli"
+            install.mkdir(parents=True)
+            binary = install / "adguardvpn-cli"
+            binary.write_text('#!/bin/sh\\necho "AdGuard VPN CLI v1.8.3"\\n', encoding="utf-8")
+            binary.chmod(0o755)
+            backups = root / "var" / "program-backups"
+            ensure_dir = lambda: backups.mkdir(parents=True, exist_ok=True)
+            with (
+                mock.patch.object(program_privileged, "INSTALL_DIR", install),
+                mock.patch.object(program_privileged, "BACKUP_DIR", backups),
+                mock.patch.object(program_privileged, "_require_root"),
+                mock.patch.object(program_privileged, "_ensure_backup_dir", side_effect=ensure_dir),
+            ):
+                saved = program_privileged._backup_current()
+                archive = backups / saved["archive"]
+                archive.write_bytes(archive.read_bytes() + b"tamper")
+                with self.assertRaises(program_privileged.ProgramHelperError):
+                    program_privileged._verify_archive(saved["id"])
+
     def test_update_and_restore_fail_closed_if_status_is_unknown(self):
         with mock.patch.object(program_privileged, "_run", return_value=(1, "status timeout")):
             with self.assertRaises(program_privileged.ProgramHelperError):
