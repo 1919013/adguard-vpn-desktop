@@ -54,14 +54,15 @@ def _version_from_output(output: str) -> str:
 def _check_installation() -> str:
     try:
         root = INSTALL_DIR.lstat()
-        binary = (INSTALL_DIR / BINARY_NAME).lstat()
+        binary_path = INSTALL_DIR / BINARY_NAME
+        binary = binary_path.lstat()
     except FileNotFoundError as exc:
         raise ProgramHelperError("Не найдена стандартная установка /opt/adguardvpn_cli.") from exc
     if stat.S_ISLNK(root.st_mode) or not stat.S_ISDIR(root.st_mode):
         raise ProgramHelperError("Каталог установки должен быть обычным каталогом, не ссылкой.")
     if stat.S_ISLNK(binary.st_mode) or not stat.S_ISREG(binary.st_mode) or not binary.st_mode & 0o111:
         raise ProgramHelperError("Исполняемый файл AdGuard VPN CLI отсутствует или имеет небезопасный тип.")
-    code, output = _run([str(binary), "--version"], timeout=15)
+    code, output = _run([str(binary_path), "--version"], timeout=15)
     if code != 0:
         raise ProgramHelperError("Не удалось проверить установленный CLI: " + (output or f"код {code}"))
     return _version_from_output(output)
