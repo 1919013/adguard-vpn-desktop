@@ -90,7 +90,7 @@ def build_program_tab():
         backup_combo.remove_all()
         backups = program_manager.list_backups()
         for item in backups:
-            status = "доступна" if item.get("available") else "архив отсутствует"
+            status = "архив найден (проверка при восстановлении)" if item.get("available") else "архив отсутствует"
             label = f"{item.get('version', '?')} · {item.get('created_utc', '?')} · {status}"
             backup_combo.append(item["id"], label)
         if backups:
