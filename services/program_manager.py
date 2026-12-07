@@ -42,7 +42,10 @@ def locate_cli() -> str | None:
             found = str(candidate)
     if not found:
         return None
-    resolved = Path(found).resolve(strict=True)
+    try:
+        resolved = Path(found).resolve(strict=True)
+    except OSError:
+        return None
     if not resolved.is_file() or not os.access(resolved, os.X_OK):
         return None
     return str(resolved)
@@ -63,6 +66,13 @@ def inspect_installation() -> dict:
         "installed": True, "version": match.group(1) if match else "не распознана",
         "path": executable, "message": output or "AdGuard VPN CLI установлен.",
     }
+
+
+def get_status() -> tuple[int, str]:
+    executable = locate_cli()
+    if not executable:
+        return 127, "AdGuard VPN CLI не установлен."
+    return _run([executable, "status"], timeout=20)
 
 
 def check_updates() -> tuple[int, str]:
