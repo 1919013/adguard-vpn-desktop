@@ -39,7 +39,7 @@ class ProgramManagerTests(unittest.TestCase):
     def test_backup_listing_ignores_invalid_metadata(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            backup_id = "20261207T101112Z-v1.8.3"
+            backup_id = "20261207T101112123456Z-v1.8.3"
             (root / f"{backup_id}.tar.gz").write_bytes(b"archive-placeholder")
             (root / f"{backup_id}.json").write_text(json.dumps({
                 "schema": 1, "id": backup_id, "version": "1.8.3",
