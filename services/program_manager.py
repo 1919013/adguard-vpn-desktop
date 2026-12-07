@@ -137,7 +137,7 @@ def list_backups() -> list[dict]:
                     or not isinstance(backup_id, str)
                     or path.name != backup_id + ".json"
                     or data.get("archive") != backup_id + ".tar.gz"
-                    or not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-v[0-9A-Za-z.+_-]+", backup_id)
+                    or not re.fullmatch(r"[0-9]{8}T[0-9]{12}Z-v[0-9A-Za-z.+_-]+", backup_id)
                 ):
                     continue
                 archive = BACKUP_METADATA_DIR / data["archive"]
