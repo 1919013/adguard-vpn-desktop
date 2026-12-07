@@ -111,10 +111,10 @@ class ProgramBackupValidationTests(unittest.TestCase):
 
             def write_cli(version):
                 binary.write_text(
-                    "#!/bin/sh\\n"
+                    "#!/bin/sh\n"
                     'if [ "$1" = "--version" ]; then echo "AdGuard VPN CLI v'
                     + version
-                    + '"; elif [ "$1" = "status" ]; then echo "Disconnected"; fi\\n',
+                    + '"; elif [ "$1" = "status" ]; then echo "Disconnected"; fi\n',
                     encoding="utf-8",
                 )
                 binary.chmod(0o755)
@@ -144,7 +144,7 @@ class ProgramBackupValidationTests(unittest.TestCase):
             install = root / "opt" / "adguardvpn_cli"
             install.mkdir(parents=True)
             binary = install / "adguardvpn-cli"
-            binary.write_text('#!/bin/sh\\necho "AdGuard VPN CLI v1.8.3"\\n', encoding="utf-8")
+            binary.write_text('#!/bin/sh\necho "AdGuard VPN CLI v1.8.3"\n', encoding="utf-8")
             binary.chmod(0o755)
             backups = root / "var" / "program-backups"
             ensure_dir = lambda: backups.mkdir(parents=True, exist_ok=True)
