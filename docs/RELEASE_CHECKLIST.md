@@ -1,0 +1,104 @@
+# Release completeness checklist
+
+This checklist is a release gate for every version of ADGuard VPN Desktop.
+A release must not be marked ready while any required item is unchecked,
+unverified, or known to be broken. CI success alone is not a release approval.
+
+## 1. Required application tabs
+
+Verify the actual GTK notebook at runtime and compare it with this inventory:
+
+- [ ] Подключение — connect, disconnect, status, location selection.
+- [ ] Приложения — Debian/Flatpak discovery, selection, protected launch and stop-routing.
+- [ ] **Программа AdGuard** — mandatory product-management tab (see section 2).
+- [ ] Сетевые интерфейсы — discover active interfaces and show which interface the VPN uses.
+- [ ] DNS и защита — DNS inspection, protection state, safe apply/restore behavior.
+- [ ] Настройки — real settings controls; no placeholder page.
+- [ ] Информация об ADGuard — product/version/license/attribution information.
+- [ ] Помощь — in-app help and browser-openable full help.
+
+Do not silently remove, rename, merge, or replace a required tab with a placeholder.
+If a tab is intentionally deferred, the release is blocked until the project owner
+explicitly accepts that scope change.
+
+## 2. Mandatory “Программа AdGuard” functionality
+
+All six operations are required. Test each against a real Debian 13 installation
+of AdGuard VPN CLI; mocked unit tests are useful but do not replace integration tests.
+
+- [ ] **Проверка наличия:** reliably detect whether the official AdGuard VPN CLI is installed.
+- [ ] **Определение версии:** display the installed CLI version and distinguish missing,
+  unsupported, and unreadable installations.
+- [ ] **Проверка обновлений:** check for a newer supported release without blocking the GTK
+  main loop; handle offline, timeout, and malformed responses safely.
+- [ ] **Создание резервной копии:** create a complete, integrity-checked backup of the
+  program files needed for rollback; never include credentials or user VPN configuration
+  unless explicitly designed and documented.
+- [ ] **Список резервных копий:** show available backups with version, timestamp, and
+  validation status.
+- [ ] **Восстановление предыдущей версии:** restore a selected valid backup safely, with
+  confirmation, rollback-on-failure, and no deletion of user data.
+- [ ] **Запуск:** start the installed CLI using the supported service/process lifecycle.
+- [ ] **Остановка:** stop the CLI cleanly and report failures; do not kill unrelated processes.
+
+Security requirements for this tab:
+
+- [ ] Privileged file operations use a narrowly scoped, validated helper/polkit action.
+- [ ] No shell interpolation of user-controlled paths or arguments.
+- [ ] Backup and restore reject path traversal, symlinks escaping the backup root,
+  corrupt archives, and unexpected file types.
+- [ ] Restore is atomic where possible; preserve the current installation as a rollback
+  point until the restored version has passed validation.
+- [ ] Running VPN state and user configuration are handled explicitly and documented.
+
+## 3. Existing feature regression checks
+
+- [ ] VPN connect/disconnect/status and location selection still work.
+- [ ] Last-known-good location cache loads immediately; failed/empty refresh never erases it.
+- [ ] DNS changes are scoped to the active connection and are restored after disconnect,
+  helper failure, and application exit.
+- [ ] DNS leak guard does not block unrelated traffic or overwrite foreign nftables tables.
+- [ ] Split tunneling correctly gates traffic through the active TUN and fails closed.
+- [ ] Flatpak and Debian desktop applications are discovered and launched as documented.
+- [ ] VPN watcher handles disconnects, TUN changes, crashes, and timeouts.
+- [ ] Long diagnostics remain readable in resizable, scrollable dialogs.
+- [ ] Help, About/Info, attribution, license, desktop launcher, and menu entry are present.
+
+## 4. Packaging and installation
+
+- [ ] Debian package builds from a clean checkout.
+- [ ] Package contains every required Python module, helper, polkit policy, desktop file,
+  help document, and service unit.
+- [ ] Dependencies and maintainer scripts are valid for Debian 13.
+- [ ] Install, upgrade, downgrade/rollback, and purge paths are tested.
+- [ ] GUI starts from the Debian application menu as a normal user.
+- [ ] Privileged actions request authorization only when required.
+- [ ] No development paths, test fixtures, secrets, or unintended files enter the package.
+
+## 5. Automated and real-system testing
+
+- [ ] Python unit tests pass.
+- [ ] Static/syntax checks pass.
+- [ ] UI smoke test verifies the required tabs and labels exist.
+- [ ] Backup/restore tests cover valid, corrupt, truncated, and malicious archives.
+- [ ] GitHub Actions Debian package build completes successfully and artifact is present.
+- [ ] Install the exact built package on Debian 13 and run the application.
+- [ ] Test DNS behavior and DNS leak scenarios on the real system.
+- [ ] Test split tunneling with at least two applications and Flatpak.
+- [ ] Test polkit authorization, cancellation, and denied authorization.
+- [ ] Test VPN CLI absent, installed, running, stopped, offline, and timeout conditions.
+
+## 6. Release decision
+
+- [ ] All required tabs and all six program-management operations are present and tested.
+- [ ] No known regression or unchecked mandatory item remains.
+- [ ] GitHub Actions is green, including the Debian package build.
+- [ ] The exact Debian package artifact has been downloaded/inspected and its SHA-256 recorded.
+- [ ] Release notes describe implemented functionality and known limitations accurately.
+- [ ] Version, Debian changelog, package metadata, and release tag agree.
+
+**Current audit note (2026-12-07):** the current main branch does not contain a
+“Программа AdGuard” tab in ui/tabs.py; services/backup.py is only a module
+docstring, and the Settings tab is a placeholder. Therefore these items are
+currently **not verified and block a release**. Do not describe version 0.2.5
+as a complete release until the missing functionality is implemented and tested.
