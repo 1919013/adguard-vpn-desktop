@@ -17,9 +17,12 @@ from services.dns_leak_guard import DNSLeakGuard
 class DNSController:
     """Small UI-independent facade, convenient to test and reuse."""
 
-    def __init__(self, manager: DNSManager | None = None):
+    def __init__(self, manager: DNSManager | None = None, *, runtime_client=None,
+                 routing_inspector=None, dns_guard=None):
         self.manager = manager or DNSManager()
-        self.runtime_client = PolkitDNSClient()
+        self.runtime_client = runtime_client or PolkitDNSClient()
+        self.routing_inspector = routing_inspector or RoutingInspector()
+        self.dns_guard = dns_guard or DNSLeakGuard()
 
     def get_status(self) -> dict:
         return self.manager.status()
@@ -40,13 +43,12 @@ class DNSController:
         self.manager.restore()
 
     def apply_runtime_dns(self) -> dict:
-        snapshot = RoutingInspector().inspect()
+        snapshot = self.routing_inspector.inspect()
         if not snapshot.connected or not snapshot.tunnel_interface:
             raise RuntimeError("AdGuard VPN CLI не подтвердил активный TUN-туннель.")
-        guard = DNSLeakGuard()
-        servers = guard.read_cli_upstreams()
+        servers = self.dns_guard.read_cli_upstreams()
         result = self.runtime_client.apply(snapshot.tunnel_interface, servers)
-        verification = guard.inspect(snapshot.tunnel_interface)
+        verification = self.dns_guard.inspect(snapshot.tunnel_interface)
         if not verification["ready"]:
             try:
                 self.runtime_client.restore()
