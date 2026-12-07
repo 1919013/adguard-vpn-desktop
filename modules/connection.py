@@ -7,6 +7,7 @@ import threading
 from core.vpn import VPNService
 from core.servers import find_locations
 from services.location_cache import LocationCache
+from services.preferences import load_preferences
 
 
 class ConnectionController:
@@ -179,6 +180,22 @@ def build_connection_tab():
         run_async(lambda: controller.connect(city), operation_done)
 
     def disconnect_vpn(*_):
+        if load_preferences().get("confirm_before_disconnect", True):
+            dialog = Gtk.MessageDialog(
+                transient_for=root.get_toplevel() if isinstance(root.get_toplevel(), Gtk.Window) else None,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.WARNING,
+                buttons=Gtk.ButtonsType.CANCEL,
+                text="Отключить AdGuard VPN?",
+            )
+            dialog.format_secondary_text(
+                "После отключения VPN сетевой трафик больше не будет проходить через VPN-туннель."
+            )
+            dialog.add_button("Отключить", Gtk.ResponseType.OK)
+            response = dialog.run()
+            dialog.destroy()
+            if response != Gtk.ResponseType.OK:
+                return
         status_label.set_text("Отключение…")
         run_async(controller.disconnect, operation_done)
 
