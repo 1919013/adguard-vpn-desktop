@@ -130,5 +130,74 @@ class DNSControllerTests(unittest.TestCase):
         self.assertTrue(manager.restored)
 
 
+    def test_runtime_dns_requires_confirmed_tun(self):
+        from types import SimpleNamespace
+        class Inspector:
+            def inspect(self):
+                return SimpleNamespace(connected=False, tunnel_interface="")
+        class Client:
+            def apply(self, *args):
+                raise AssertionError("DNS must not be changed without TUN")
+        controller = DNSController(
+            FakeManager(), runtime_client=Client(), routing_inspector=Inspector()
+        )
+        with self.assertRaisesRegex(RuntimeError, "не подтвердил активный TUN"):
+            controller.apply_runtime_dns()
+
+    def test_runtime_dns_applies_and_verifies_real_dns(self):
+        from types import SimpleNamespace
+        class Inspector:
+            def inspect(self):
+                return SimpleNamespace(connected=True, tunnel_interface="tun0")
+        class Guard:
+            def read_cli_upstreams(self):
+                return ("46.243.231.30", "46.243.231.31")
+            def inspect(self, tunnel):
+                self.checked = tunnel
+                return {"ready": True, "probed_servers": ("46.243.231.30", "46.243.231.31"), "reasons": ()}
+        class Client:
+            def apply(self, tunnel, servers):
+                self.applied = (tunnel, servers)
+                return {"active": True, "tunnel": tunnel, "dns_servers": list(servers)}
+            def restore(self):
+                self.restored = True
+                return {"restored": True}
+        client, guard = Client(), Guard()
+        controller = DNSController(
+            FakeManager(), runtime_client=client,
+            routing_inspector=Inspector(), dns_guard=guard,
+        )
+        result = controller.apply_runtime_dns()
+        self.assertEqual(client.applied, ("tun0", ("46.243.231.30", "46.243.231.31")))
+        self.assertEqual(guard.checked, "tun0")
+        self.assertEqual(result["verification"]["probed_servers"], ["46.243.231.30", "46.243.231.31"])
+
+    def test_runtime_dns_rolls_back_when_verification_fails(self):
+        from types import SimpleNamespace
+        class Inspector:
+            def inspect(self):
+                return SimpleNamespace(connected=True, tunnel_interface="tun0")
+        class Guard:
+            def read_cli_upstreams(self):
+                return ("46.243.231.30",)
+            def inspect(self, tunnel):
+                return {"ready": False, "probed_servers": (), "reasons": ("DNS probe failed",)}
+        class Client:
+            restored = False
+            def apply(self, tunnel, servers):
+                return {"active": True}
+            def restore(self):
+                self.restored = True
+                return {"restored": True}
+        client = Client()
+        controller = DNSController(
+            FakeManager(), runtime_client=client,
+            routing_inspector=Inspector(), dns_guard=Guard(),
+        )
+        with self.assertRaisesRegex(RuntimeError, "DNS probe failed"):
+            controller.apply_runtime_dns()
+        self.assertTrue(client.restored)
+
+
 if __name__ == "__main__":
     unittest.main()
