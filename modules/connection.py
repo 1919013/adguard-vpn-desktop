@@ -6,6 +6,7 @@ import threading
 
 from core.vpn import VPNService
 from core.servers import find_locations
+from services.location_cache import LocationCache
 
 
 class ConnectionController:
@@ -39,6 +40,7 @@ def build_connection_tab():
     from gi.repository import Gtk, GLib
 
     controller = ConnectionController()
+    location_cache = LocationCache()
     root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     root.set_border_width(12)
 
@@ -81,6 +83,15 @@ def build_connection_tab():
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def display_locations(items):
+        nonlocal locations
+        locations = list(items)
+        location_combo.remove_all()
+        location_combo.append_text("Автоматически / последний сервер")
+        for item in locations:
+            location_combo.append_text(item["label"])
+        location_combo.set_active(0)
+
     def update_status(result):
         code, output = result
         clean = _clean_cli_output(output)
@@ -101,23 +112,36 @@ def build_connection_tab():
         run_async(controller.get_status, update_status)
 
     def update_locations(result):
-        nonlocal locations
         code, output, found = result
-        locations = found
-        location_combo.remove_all()
-        location_combo.append_text("Автоматически / последний сервер")
-        for item in locations:
-            location_combo.append_text(item["label"])
-        location_combo.set_active(0)
+        if code == 0 and found:
+            if location_cache.save(found):
+                display_locations(found)
+            else:
+                # The fresh list is still usable in this session even if the
+                # state directory is read-only or unavailable.
+                display_locations(found)
+            return
+
+        # Never replace a known-good list with an empty, invalid or failed
+        # response. Keep the cached rows available for connection attempts.
+        if not locations:
+            cached = location_cache.load()
+            if cached:
+                display_locations(cached)
         if code != 0:
-            show_message("Не удалось получить список серверов", output)
-        elif not locations:
-            show_message("Список серверов пуст", "Не удалось распознать формат ответа AdGuard VPN CLI.")
+            show_message("Не удалось обновить список серверов", output)
+        elif not found:
+            show_message(
+                "Список серверов не обновлён",
+                "CLI вернул пустой или нераспознанный список. "
+                "Предыдущий сохранённый список оставлен без изменений.",
+            )
 
     def load_locations(*_):
-        location_combo.remove_all()
-        location_combo.append_text("Загрузка списка…")
-        location_combo.set_active(0)
+        if not locations:
+            location_combo.remove_all()
+            location_combo.append_text("Загрузка списка…")
+            location_combo.set_active(0)
         run_async(controller.get_locations, update_locations)
 
     def operation_done(result):
@@ -156,7 +180,7 @@ def build_connection_tab():
 
     controls = Gtk.Box(spacing=8)
     root.pack_start(controls, False, False, 0)
-    load_button = Gtk.Button(label="Загрузить список")
+    load_button = Gtk.Button(label="Обновить список")
     load_button.connect("clicked", load_locations)
     controls.pack_start(load_button, False, False, 0)
     connect_button = Gtk.Button(label="Подключить")
@@ -170,11 +194,16 @@ def build_connection_tab():
     controls.pack_start(refresh_button, False, False, 0)
 
     hint = Gtk.Label(
-        label="Для подключения передаётся только название города — формат AdGuard VPN CLI.",
+        label="Последний успешно полученный список серверов показывается сразу; "
+              "обновление выполняется в фоне. При ошибке прежний список сохраняется.",
         xalign=0,
     )
     hint.set_line_wrap(True)
     root.pack_start(hint, False, False, 0)
+
+    cached_locations = location_cache.load()
+    if cached_locations:
+        display_locations(cached_locations)
 
     refresh_status()
     load_locations()
