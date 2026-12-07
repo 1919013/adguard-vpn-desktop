@@ -69,11 +69,23 @@ def _check_installation() -> str:
 
 
 def _ensure_backup_dir() -> None:
-    BACKUP_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    state_dir = BACKUP_DIR.parent
+    state_dir.mkdir(mode=0o755, parents=True, exist_ok=True)
+    state_metadata = state_dir.lstat()
+    if (
+        stat.S_ISLNK(state_metadata.st_mode) or not stat.S_ISDIR(state_metadata.st_mode)
+        or state_metadata.st_uid != 0 or state_metadata.st_mode & 0o022
+    ):
+        raise ProgramHelperError("Системный каталог состояния имеет небезопасного владельца или права.")
+    os.chmod(state_dir, 0o755)
+    BACKUP_DIR.mkdir(mode=0o755, exist_ok=True)
     metadata = BACKUP_DIR.lstat()
-    if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISDIR(metadata.st_mode):
-        raise ProgramHelperError("Каталог резервных копий имеет небезопасный тип.")
-    os.chmod(BACKUP_DIR, 0o700)
+    if (
+        stat.S_ISLNK(metadata.st_mode) or not stat.S_ISDIR(metadata.st_mode)
+        or metadata.st_uid != 0
+    ):
+        raise ProgramHelperError("Каталог резервных копий имеет небезопасный тип или владельца.")
+    os.chmod(BACKUP_DIR, 0o755)
 
 
 def _sha256(path: Path) -> str:
@@ -185,6 +197,7 @@ def _list_backups() -> list[dict]:
 
 
 def _verify_archive(backup_id: str) -> tuple[Path, dict]:
+    _ensure_backup_dir()
     if not isinstance(backup_id, str) or not BACKUP_ID_RE.fullmatch(backup_id):
         raise ProgramHelperError("Недопустимый идентификатор резервной копии.")
     metadata_path = BACKUP_DIR / f"{backup_id}.json"
