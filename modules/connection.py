@@ -112,7 +112,11 @@ def build_connection_tab():
         run_async(controller.get_status, update_status)
 
     def update_locations(result):
-        code, output, found = result
+        if len(result) == 2:
+            code, output = result
+            found = []
+        else:
+            code, output, found = result
         if code == 0 and found:
             if location_cache.save(found):
                 display_locations(found)
