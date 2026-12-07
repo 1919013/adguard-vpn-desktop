@@ -1,3 +1,13 @@
+adguard-vpn-desktop (0.2.5) unstable; urgency=medium
+
+  * Add validated last-known-good VPN location cache with atomic, private writes.
+  * Display cached locations immediately while refreshing the CLI list asynchronously.
+  * Preserve the previous location list when refresh fails or returns empty/invalid data.
+  * Add tests for cache validation, corruption handling and file permissions.
+  * Document review, licensing and attribution of four existing community projects.
+
+ -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Mon, 07 Dec 2026 11:00:00 +0300
+
 adguard-vpn-desktop (0.2.1) unstable; urgency=medium
 
   * Add Russian Help tab and browser-readable documentation.
