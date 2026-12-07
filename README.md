@@ -5,6 +5,7 @@ Open-source GTK desktop interface for **AdGuard VPN CLI** on Linux. This is a co
 ## Current implementation
 
 - AdGuard VPN CLI connection, disconnection, status and location selection.
+- Last-known-good VPN location cache: saved locations appear immediately; refresh runs asynchronously and empty/failed responses never erase the previous list.
 - Read-only discovery of network interfaces, IP addresses and NetworkManager device state.
 - Applications catalog for Debian and Flatpak desktop entries, case-insensitive prefix search, custom executable paths and persistent selection.
 - Per-application **Launch through VPN** action using a gated systemd user scope: the target process is held until routing rules are installed and independently verified.
@@ -24,6 +25,16 @@ Open-source GTK desktop interface for **AdGuard VPN CLI** on Linux. This is a co
 - The package build is exercised in GitHub Actions, but installation and real traffic tests have not yet been performed on Debian 13. Do not treat split tunneling as production-ready until those tests pass.
 - The DNS tab still has limited operations restricted to explicitly allowlisted test profiles; it is not general-purpose NetworkManager DNS management.
 - Applying selected network interfaces, full AdGuard product management and browser-based help remain unfinished.
+
+## Third-party project review
+
+The project now documents a review of four existing community implementations and the design decisions taken from them in [docs/COMPONENT_REVIEW.md](docs/COMPONENT_REVIEW.md). In 0.2.5, the adopted implementation is last-known-good location caching, inspired by the location-refresh strategy in the DMS plugin. No third-party source code, screenshots or icons are copied. The other projects are credited as design references; their licenses and technical suitability are documented in the review.
+
+Reviewed projects:
+- [SpazzRabbit/adguardvpn-gui](https://github.com/SpazzRabbit/adguardvpn-gui) — MIT; desktop UI and location-picker design.
+- [bernardopg/dms-adguard-vpn-plugin](https://github.com/bernardopg/dms-adguard-vpn-plugin) — MIT; parser/service separation and resilient location refresh.
+- [supersunho/docker-adguardvpn-cli](https://github.com/supersunho/docker-adguardvpn-cli) — no repository license declared in inspected metadata; supervisor and kill-switch design reference only.
+- [pablo-chitaksa/adguardvpn-cli-gui](https://github.com/pablo-chitaksa/adguardvpn-cli-gui) — GPL-3.0; minimal Tkinter GUI and About disclaimer reference.
 
 ## Split-tunneling design constraint
 
