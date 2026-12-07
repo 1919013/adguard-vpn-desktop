@@ -23,7 +23,7 @@ from pathlib import Path, PurePosixPath
 INSTALL_DIR = Path("/opt/adguardvpn_cli")
 BINARY_NAME = "adguardvpn-cli"
 BACKUP_DIR = Path("/var/lib/adguard-vpn-desktop/program-backups")
-BACKUP_ID_RE = re.compile(r"^\d{8}T\d{6}Z-v[0-9A-Za-z.+_-]+$")
+BACKUP_ID_RE = re.compile(r"^\d{8}T\d{12}Z-v[0-9A-Za-z.+_-]+$")
 VERSION_RE = re.compile(r"(?<![0-9])v?([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-+][0-9A-Za-z.-]+)?)")
 
 
@@ -82,7 +82,7 @@ def _ensure_backup_dir() -> None:
     metadata = BACKUP_DIR.lstat()
     if (
         stat.S_ISLNK(metadata.st_mode) or not stat.S_ISDIR(metadata.st_mode)
-        or metadata.st_uid != 0
+        or metadata.st_uid != 0 or metadata.st_mode & 0o022
     ):
         raise ProgramHelperError("Каталог резервных копий имеет небезопасный тип или владельца.")
     os.chmod(BACKUP_DIR, 0o755)
@@ -100,7 +100,7 @@ def _backup_current() -> dict:
     _require_root()
     version = _check_installation()
     _ensure_backup_dir()
-    timestamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    timestamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     safe_version = re.sub(r"[^0-9A-Za-z.+_-]", "_", version)
     backup_id = f"{timestamp}-v{safe_version}"
     archive = BACKUP_DIR / f"{backup_id}.tar.gz"
@@ -270,6 +270,8 @@ def _restore(backup_id: str) -> dict:
             if restored_version != metadata.get("version"):
                 raise ProgramHelperError("Версия в архиве не совпадает с метаданными резервной копии.")
             displaced = Path("/opt") / f".adguardvpn_cli.previous-{os.getpid()}"
+            if displaced.exists() or displaced.is_symlink():
+                raise ProgramHelperError("Найдена незавершённая предыдущая операция восстановления; автоматическая замена отменена.")
             os.replace(INSTALL_DIR, displaced)
             try:
                 os.replace(candidate, INSTALL_DIR)
@@ -310,7 +312,8 @@ def _update() -> dict:
         raise ProgramHelperError(output or f"Обновление завершилось с кодом {code}.")
     version = _check_installation()
     return {
-        "updated": True, "version": version, "output": output,
+        "updated": version != backup_before_update["version"],
+        "version": version, "previous_version": backup_before_update["version"], "output": output,
         "backup_before_update": backup_before_update["id"],
     }
 
