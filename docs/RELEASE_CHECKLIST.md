@@ -64,7 +64,34 @@ Security requirements for this tab:
 - [ ] Long diagnostics remain readable in resizable, scrollable dialogs.
 - [ ] Help, About/Info, attribution, license, desktop launcher, and menu entry are present.
 
-## 4. Packaging and installation
+## 4. Responsive window and small-screen compatibility
+
+The interface must adapt to the user's available desktop work area. Do not design
+or test only against the developer's or project owner's monitor resolution.
+
+- [ ] Determine the available work area dynamically at runtime, accounting for desktop
+  panels and reserved screen space; do not rely on a fixed monitor resolution.
+- [ ] Choose the initial window size from the available work area. The window must fit
+  within that area when opened and must not extend behind panels or beyond screen edges.
+- [ ] Keep the window resizable. Do not impose a fixed minimum width or height that makes
+  the application unusable on smaller displays; derive safe limits from the available area.
+- [ ] Ensure every required control remains reachable at small sizes. Long pages must
+  scroll vertically; wide content must not be clipped or force the window wider than
+  the available work area.
+- [ ] Keep notebook tabs accessible when their labels do not all fit; use tab scrolling
+  or another accessible navigation pattern.
+- [ ] Avoid nested scroll containers that create confusing competing scrollbars; verify
+  the scrolling behavior of each tab as a whole.
+- [ ] Check layout behavior with desktop scaling / HiDPI settings and different font sizes.
+- [ ] Verify window resizing, maximizing, restoring, and reopening after a previous
+  size/position was saved; stale saved geometry must not place the window off-screen.
+- [ ] Test at minimum these display resolutions: 1366×768, 1024×600, 800×600, and
+  640×480. Also test at least one configuration with desktop panels reducing the
+  usable work area.
+- [ ] Record which resolutions and desktop environments were actually tested. Do not
+  mark untested configurations as passed.
+
+## 5. Packaging and installation
 
 - [ ] Debian package builds from a clean checkout.
 - [ ] Package contains every required Python module, helper, polkit policy, desktop file,
@@ -75,7 +102,7 @@ Security requirements for this tab:
 - [ ] Privileged actions request authorization only when required.
 - [ ] No development paths, test fixtures, secrets, or unintended files enter the package.
 
-## 5. Automated and real-system testing
+## 6. Automated and real-system testing
 
 - [ ] Python unit tests pass.
 - [ ] Static/syntax checks pass.
@@ -87,8 +114,9 @@ Security requirements for this tab:
 - [ ] Test split tunneling with at least two applications and Flatpak.
 - [ ] Test polkit authorization, cancellation, and denied authorization.
 - [ ] Test VPN CLI absent, installed, running, stopped, offline, and timeout conditions.
+- [ ] Run the responsive-window test matrix from section 4 and record the results.
 
-## 6. Release decision
+## 7. Release decision
 
 - [ ] All required tabs and all six program-management operations are present and tested.
 - [ ] No known regression or unchecked mandatory item remains.
@@ -96,6 +124,7 @@ Security requirements for this tab:
 - [ ] The exact Debian package artifact has been downloaded/inspected and its SHA-256 recorded.
 - [ ] Release notes describe implemented functionality and known limitations accurately.
 - [ ] Version, Debian changelog, package metadata, and release tag agree.
+- [ ] Responsive-window requirements are verified on the documented screen-size matrix.
 
 **Current audit note (2026-12-07):** the current main branch does not contain a
 “Программа AdGuard” tab in ui/tabs.py; services/backup.py is only a module
