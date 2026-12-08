@@ -45,7 +45,7 @@ def _dns_question(domain: str, transaction_id: int) -> bytes:
     labels = domain.rstrip(".").split(".")
     if not labels or any(not label or len(label.encode("idna")) > 63 for label in labels):
         raise ValueError("Некорректное доменное имя для DNS-проверки.")
-    qname = b"".join(bytes([len(label.encode("idna"))]) + label.encode("idna") for label in labels) + b"\\0"
+    qname = b"".join(bytes([len(label.encode("idna"))]) + label.encode("idna") for label in labels) + b"\x00"
     return struct.pack("!HHHHHH", transaction_id, 0x0100, 1, 0, 0, 0) + qname + struct.pack("!HH", 1, 1)
 
 
