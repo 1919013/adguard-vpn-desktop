@@ -149,5 +149,7 @@ def list_backups() -> list[dict]:
             except (OSError, ValueError, TypeError):
                 continue
         return results
-    except OSError:
-        return []
+    except OSError as exc:
+        raise ProgramManagerError(
+            "Нет доступа к каталогу резервных копий: " + str(exc)
+        ) from exc
