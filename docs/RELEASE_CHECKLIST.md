@@ -109,9 +109,13 @@ Security requirements:
 - [ ] Release notes accurately state limitations and test coverage.
 - [ ] Package version, changelog, application version and release tag agree.
 
-**Current 0.2.7 status (2026-12-08):** Python checks, unit tests and Debian
-package build pass in GitHub Actions. Documentation is being aligned with the
-implemented runtime DNS workflow and actual UI labels. Real Debian 13
-integration tests (Polkit, NetworkManager DNS recovery, VPN loss/reboot,
-native/Flatpak routing and traffic leak checks) have not been performed here;
-therefore CI success does not authorize declaring the release production-ready.
+**Current 0.2.7 status (2026-12-08):** the English/Russian READMEs, in-app
+help, installed HTML manual, installation guide, troubleshooting, DNS guide,
+architecture and split-tunneling guide have been reconciled with the actual UI
+and packaged implementation. Python checks, 94 unit tests on Python 3.11 and
+3.13, and the Debian package build pass in GitHub Actions. The exact .deb has
+been inspected for metadata, required helpers/policies/service/manual and file
+permissions; 45 Python files compile. Real Debian 13 integration tests (Polkit,
+NetworkManager DNS recovery, VPN loss/reboot, native/Flatpak routing and traffic
+leak checks) have not been performed here; therefore CI success does not
+authorize declaring the release production-ready.
