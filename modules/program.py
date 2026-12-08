@@ -90,7 +90,7 @@ def build_program_tab():
         backup_combo.remove_all()
         try:
             backups = program_manager.list_backups()
-        except OSError as exc:
+        except program_manager.ProgramManagerError as exc:
             backup_summary.set_text(
                 "Не удалось прочитать каталог резервных копий. "
                 "Проверьте права доступа к /var/lib/adguard-vpn-desktop: " + str(exc)
