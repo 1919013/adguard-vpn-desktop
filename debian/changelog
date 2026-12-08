@@ -1,3 +1,13 @@
+adguard-vpn-desktop (0.2.9) unstable; urgency=medium
+
+  * Keep the main window within the active monitor work area on startup and resize.
+  * Calculate a screen-aware initial window size for smaller displays.
+  * Make notebook pages scrollable and keep tab navigation accessible.
+  * Add geometry helper tests for small work areas and window positioning.
+  * Document the small-screen test matrix and remaining GTK runtime checks.
+
+ -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Tue, 08 Dec 2026 19:00:00 +0300
+
 adguard-vpn-desktop (0.2.6) unstable; urgency=medium
 
   * Restore the dedicated Program AdGuard tab with CLI detection and version display.
