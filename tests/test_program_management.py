@@ -40,10 +40,12 @@ class ProgramManagerTests(unittest.TestCase):
         )
 
     def test_backup_listing_permission_error_is_reported(self):
+        class InaccessibleDirectory:
+            def exists(self):
+                raise PermissionError(13, "Permission denied")
+
         with mock.patch.object(
-            program_manager.BACKUP_METADATA_DIR,
-            "exists",
-            side_effect=PermissionError(13, "Permission denied"),
+            program_manager, "BACKUP_METADATA_DIR", InaccessibleDirectory()
         ):
             with self.assertRaises(program_manager.ProgramManagerError):
                 program_manager.list_backups()
