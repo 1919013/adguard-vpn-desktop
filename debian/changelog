@@ -3,6 +3,7 @@ adguard-vpn-desktop (0.2.7) unstable; urgency=medium
   * Restore the complete temporary runtime DNS workflow in the DNS tab.
   * Apply DNS only to active physical Ethernet/Wi-Fi devices without changing persistent NetworkManager profiles.
   * Verify AdGuard VPN TUN routing and real DNS queries before reporting protection as active.
+  * Correct DNS probe wire-format termination and add a packet-encoding regression test.
   * Add Polkit-isolated DNS helper and systemd recovery monitor for VPN loss, service stop and reboot recovery.
   * Keep the separate allowlisted test-profile DNS backup, dry-run, apply and restore tools.
   * Retain the last-known-good VPN location cache and asynchronous refresh behavior.
