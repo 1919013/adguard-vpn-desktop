@@ -182,20 +182,19 @@ class ProgramTabRegistrationTests(unittest.TestCase):
         calls = [
             node for node in ast.walk(tree)
             if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "append_page"
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "_append_scrollable_tab"
         ]
         self.assertTrue(any(
-            isinstance(call.args[0], ast.Call)
-            and isinstance(call.args[0].func, ast.Name)
-            and call.args[0].func.id == "build_program_tab"
-            and any(
-                keyword.arg == "label"
-                and isinstance(keyword.value, ast.Constant)
-                and keyword.value.value == "Программа AdGuard"
-                for keyword in call.args[1].keywords
-            )
-            for call in calls if len(call.args) >= 2
+            len(call.args) == 3
+            and isinstance(call.args[0], ast.Name)
+            and call.args[0].id == "notebook"
+            and isinstance(call.args[1], ast.Call)
+            and isinstance(call.args[1].func, ast.Name)
+            and call.args[1].func.id == "build_program_tab"
+            and isinstance(call.args[2], ast.Constant)
+            and call.args[2].value == "Программа AdGuard"
+            for call in calls
         ))
 
 
