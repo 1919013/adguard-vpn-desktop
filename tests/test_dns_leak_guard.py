@@ -10,7 +10,7 @@ class DNSLeakGuardTests(unittest.TestCase):
     def test_dns_question_uses_wire_format_terminator(self):
         packet = _dns_question("example.com", 0x1234)
         self.assertEqual(packet[:2], b"\x12\x34")
-        self.assertEqual(packet[-5:], b"\x00\x01\x00\x01")
+        self.assertEqual(packet[-5:], b"\x00\x00\x01\x00\x01")
         self.assertIn(b"\x07example\x03com\x00", packet)
 
     def test_ready_only_when_cli_and_system_dns_match_and_route_over_tun(self):
