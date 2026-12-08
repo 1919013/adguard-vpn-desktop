@@ -88,7 +88,14 @@ def build_program_tab():
 
     def refresh_backups(*_):
         backup_combo.remove_all()
-        backups = program_manager.list_backups()
+        try:
+            backups = program_manager.list_backups()
+        except program_manager.ProgramManagerError as exc:
+            backup_summary.set_text(
+                "Не удалось прочитать каталог резервных копий. "
+                "Проверьте права доступа к /var/lib/adguard-vpn-desktop: " + str(exc)
+            )
+            return
         for item in backups:
             status = "архив найден (проверка при восстановлении)" if item.get("available") else "архив отсутствует"
             label = f"{item.get('version', '?')} · {item.get('created_utc', '?')} · {status}"

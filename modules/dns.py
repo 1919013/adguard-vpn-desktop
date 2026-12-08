@@ -9,13 +9,20 @@ import threading
 from typing import Callable
 
 from services.dns_manager import DNSManager, DNSManagerError, TEST_PROFILES
+from services.polkit_dns import PolkitDNSClient
+from services.routing_inspector import RoutingInspector
+from services.dns_leak_guard import DNSLeakGuard
 
 
 class DNSController:
     """Small UI-independent facade, convenient to test and reuse."""
 
-    def __init__(self, manager: DNSManager | None = None):
+    def __init__(self, manager: DNSManager | None = None, *, runtime_client=None,
+                 routing_inspector=None, dns_guard=None):
         self.manager = manager or DNSManager()
+        self.runtime_client = runtime_client or PolkitDNSClient()
+        self.routing_inspector = routing_inspector or RoutingInspector()
+        self.dns_guard = dns_guard or DNSLeakGuard()
 
     def get_status(self) -> dict:
         return self.manager.status()
@@ -34,6 +41,32 @@ class DNSController:
 
     def restore(self) -> None:
         self.manager.restore()
+
+    def apply_runtime_dns(self) -> dict:
+        snapshot = self.routing_inspector.inspect()
+        if not snapshot.connected or not snapshot.tunnel_interface:
+            raise RuntimeError("AdGuard VPN CLI не подтвердил активный TUN-туннель.")
+        servers = self.dns_guard.read_cli_upstreams()
+        result = self.runtime_client.apply(snapshot.tunnel_interface, servers)
+        verification = self.dns_guard.inspect(snapshot.tunnel_interface)
+        if not verification["ready"]:
+            try:
+                self.runtime_client.restore()
+                recovery = "Временные настройки DNS восстановлены."
+            except Exception as restore_error:
+                recovery = "КРИТИЧЕСКИ: автоматическое восстановление не подтверждено: " + str(restore_error)
+            raise RuntimeError(
+                "После применения системный DNS не прошёл проверку маршрута и реального DNS-запроса: "
+                + "; ".join(verification["reasons"]) + " " + recovery
+            )
+        result["verification"] = {
+            "ready": True,
+            "probed_servers": list(verification.get("probed_servers", [])),
+        }
+        return result
+
+    def restore_runtime_dns(self) -> dict:
+        return self.runtime_client.restore()
 
 
 def build_dns_tab(manager: DNSManager | None = None):
@@ -59,13 +92,18 @@ def build_dns_tab(manager: DNSManager | None = None):
     warning.set_xalign(0)
     warning.set_line_wrap(True)
     warning.set_markup(
-        "<b>Безопасный тестовый режим.</b> Изменения разрешены только для "
+        "<b>Два отдельных механизма.</b> Тестовые операции с профилями ниже разрешены только для "
         + ", ".join(TEST_PROFILES)
-        + ". Активные пользовательские профили не изменяются."
+        + ". Кнопки временного системного DNS меняют runtime-настройки активных Ethernet/Wi-Fi "
+        "устройств NetworkManager, но не записывают изменения в постоянные профили. "
+        "Для них используется отдельный Polkit helper и служба аварийного восстановления."
     )
     root.pack_start(warning, False, False, 0)
 
-    profile_label = Gtk.Label(label="DNS AdGuard: 46.243.231.30, 46.243.231.31")
+    profile_label = Gtk.Label(
+        label="Системный DNS временно берётся из upstream-файла AdGuard VPN CLI "
+              "(обычно 46.243.231.30 и 46.243.231.31)."
+    )
     profile_label.set_xalign(0)
     root.pack_start(profile_label, False, False, 0)
 
@@ -87,6 +125,8 @@ def build_dns_tab(manager: DNSManager | None = None):
     root.pack_start(action_row, False, False, 0)
     action_row2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
     root.pack_start(action_row2, False, False, 0)
+    action_row3 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    root.pack_start(action_row3, False, False, 0)
 
     buttons = []
 
@@ -242,6 +282,50 @@ def build_dns_tab(manager: DNSManager | None = None):
             "Сначала будет проверена копия; при ошибке выполняется откат.",
             lambda: run_async("Восстановление DNS", controller.restore,
                               lambda _result: "Исходные DNS-параметры восстановлены и проверены."),
+        ),
+    )
+
+    add_button(
+        action_row3, "Временно включить системный DNS AdGuard",
+        "Временно настроить DNS на активных Ethernet/Wi-Fi устройствах без изменения профилей NetworkManager",
+        lambda: confirm(
+            "Будут временно изменены только активные Ethernet/Wi-Fi устройства NetworkManager. "
+            "Постоянные профили не изменяются. DNS-helper проверит маршрут к upstream через TUN "
+            "и запустит системную службу, которая восстановит настройки при отключении VPN, "
+            "остановке службы или следующей загрузке системы.",
+            lambda: run_async(
+                "Временное применение системного DNS",
+                controller.apply_runtime_dns,
+                lambda data: (
+                    "ВРЕМЕННЫЙ DNS ВКЛЮЧЁН\n"
+                    + "TUN: " + str(data.get("tunnel")) + "\n"
+                    + "DNS: " + ", ".join(data.get("dns_servers", [])) + "\n"
+                    + "Устройства: " + ", ".join(x["ifname"] for x in data.get("devices", []))
+                    + "\nПроверенные DNS-запросы: "
+                    + ", ".join(data.get("verification", {}).get("probed_servers", []))
+                    + "\n\nПостоянные профили NetworkManager не изменялись. "
+                    "Служба восстановления запущена."
+                ),
+            ),
+        ),
+    )
+    add_button(
+        action_row3, "Восстановить временный DNS",
+        "Повторно применить текущие профили NetworkManager к затронутым устройствам",
+        lambda: confirm(
+            "Временные DNS-переопределения будут сняты командой NetworkManager reapply. "
+            "Текущие постоянные настройки и DHCP-параметры профилей будут применены заново.",
+            lambda: run_async(
+                "Восстановление временного системного DNS",
+                controller.restore_runtime_dns,
+                lambda data: (
+                    "Временный DNS восстановлен.\n"
+                    + "\n".join(
+                        f"{item['ifname']}: {item['result']}"
+                        for item in data.get("devices", [])
+                    )
+                ),
+            ),
         ),
     )
 

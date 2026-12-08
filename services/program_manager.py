@@ -119,9 +119,12 @@ def install_update() -> tuple[int, str]:
 
 def list_backups() -> list[dict]:
     """Read public backup metadata; archive contents remain root-only."""
-    if not BACKUP_METADATA_DIR.exists():
-        return []
     try:
+        # Even a metadata directory intended for public reading can be hidden by
+        # an inaccessible parent (for example, after an older root-only setup).
+        # Keep this failure from aborting construction of the entire GTK window.
+        if not BACKUP_METADATA_DIR.exists():
+            return []
         BACKUP_METADATA_DIR.lstat()
         if BACKUP_METADATA_DIR.is_symlink() or not BACKUP_METADATA_DIR.is_dir():
             return []
@@ -146,5 +149,7 @@ def list_backups() -> list[dict]:
             except (OSError, ValueError, TypeError):
                 continue
         return results
-    except OSError:
-        return []
+    except OSError as exc:
+        raise ProgramManagerError(
+            "Нет доступа к каталогу резервных копий: " + str(exc)
+        ) from exc

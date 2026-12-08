@@ -1,73 +1,77 @@
 # ADGuard VPN Desktop
 
-Open-source GTK desktop interface for **AdGuard VPN CLI** on Linux. This is a community GUI wrapper, not the official AdGuard desktop application, and is not affiliated with AdGuard.
+Open-source GTK wrapper for **AdGuard VPN CLI** on Linux. This is a community project, not the official AdGuard desktop application, and is not affiliated with AdGuard.
 
-**Before every release:** follow the mandatory [release completeness and regression checklist](docs/RELEASE_CHECKLIST.md). A release is blocked until all required tabs and features are implemented and verified.
+Documentation version: 0.2.7. Every release is gated by the [release completeness and regression checklist](docs/RELEASE_CHECKLIST.md).
 
-## Current implementation
+## Application tabs
 
-- AdGuard VPN CLI connection, disconnection, status and location selection.
-- **Program AdGuard** tab: detect the CLI and its version, check updates with the vendor command, update with an automatic pre-update backup, create and list installation backups, and restore a selected version with an automatic rollback point.
-- Last-known-good VPN location cache: saved locations appear immediately; refresh runs asynchronously and empty/failed responses never erase the previous list.
-- Read-only discovery of network interfaces, IP addresses and NetworkManager device state.
-- Applications catalog for Debian and Flatpak desktop entries, case-insensitive prefix search, custom executable paths and persistent selection.
-- Per-application **Launch through VPN** action using a gated systemd user scope: the target process is held until routing rules are installed and independently verified.
-- Narrow root helper invoked through pkexec and a dedicated polkit action.
-- VPN status watcher. If the CLI disconnects or changes TUN interface, the application scope is stopped.
-- DNS preflight: the active /etc/resolv.conf must exactly match the AdGuard VPN CLI resolver file, and each resolver address must route through the active TUN.
-- nftables guards mark the selected app's sockets and DNS packets to the verified CLI resolver addresses. Marked app traffic and those DNS requests are dropped if their output interface is not the active TUN.
-- Debian package metadata and CI package-build workflow.
+- **Connection:** CLI status, location selection/search, connect/disconnect, location-list refresh and status refresh. The last-known-good location list is shown immediately; refresh is asynchronous and failed/empty responses do not erase the cache.
+- **Applications:** Debian and Flatpak desktop catalog, case-insensitive prefix search, persistent selection, custom executable path, select/clear all and rescan. Launch-through-VPN uses a dedicated systemd user scope and checks TUN, routes, DNS and protection rules. Stop-routing removes the project's rules without terminating the application.
+- **Program AdGuard:** manages the installed official CLI: detect/version, vendor update check, administrator-authorized update with pre-update backup (VPN must be disconnected), create/list backups, restore a selected backup with rollback point (VPN must be disconnected), and CLI connect/disconnect.
+- **Settings:** currently stores one GUI preference: ask for confirmation before disconnecting VPN. It does not change CLI or network settings.
+- **DNS & Protection:** two distinct workflows. Runtime DNS temporarily overrides active physical Ethernet/Wi-Fi device settings after TUN, upstream-route and real DNS-probe checks; persistent NetworkManager profiles are not edited. A systemd recovery monitor attempts restoration after VPN loss, service stop or next boot. Separate backup/dry-run/apply/restore controls are restricted to allowlisted test profiles.
+- **Network Interfaces:** read-only device/address/NetworkManager discovery and active AdGuard TUN identification. Device checkboxes are informational and do not change routing.
+- **Info ADGuard:** wrapper version, unofficial status, license, authorship and repository link.
+- **Help:** short in-app guide and browser-openable full HTML manual.
 
-## Important limitations
+## Button reference
 
-- Only **one protected application at a time** is currently supported. Concurrent Chrome and Telegram sessions need a shared routing-session/refcount design.
-- D-Bus-activatable applications and already-running instances are refused to avoid forwarding requests to processes outside the protected cgroup.
-- Local DNS stub resolvers such as systemd-resolved/dnsmasq are refused until their upstream servers can be verified safely.
-- The VPN watcher polls CLI status. If the GUI supervisor remains alive, it terminates the app on disconnect; kernel egress guards remain as the fail-closed backstop if the TUN route disappears.
-- The DNS preflight is deliberately strict. If system DNS is not set to the AdGuard VPN CLI resolver addresses and routed through TUN, the app is not launched.
-- The package build is exercised in GitHub Actions, but installation and real traffic tests have not yet been performed on Debian 13. Do not treat split tunneling as production-ready until those tests pass.
-- The DNS tab still has limited operations restricted to explicitly allowlisted test profiles; it is not general-purpose NetworkManager DNS management.
-- Program update, backup and restore currently support the vendor's standard `/opt/adguardvpn_cli` installation only; custom install paths are not yet supported by these operations.
-- Real Debian 13 integration tests for the program-management tab, including polkit and archive restoration, remain mandatory before release.
+The Russian UI labels are kept verbatim so they can be matched on screen.
 
-## Third-party project review
+### Connection
+- **Обновить список** — ask the CLI for locations again; retain the previous cache on failure.
+- **Подключить** — connect to the selected location; automatic/last server passes no explicit city.
+- **Отключить** — disconnect VPN; may ask for confirmation according to Settings.
+- **Обновить статус** — request CLI status again.
 
-The project now documents a review of four existing community implementations and the design decisions taken from them in [docs/COMPONENT_REVIEW.md](docs/COMPONENT_REVIEW.md). In 0.2.5, the adopted implementation is last-known-good location caching, inspired by the location-refresh strategy in the DMS plugin; 0.2.6 adds the Program AdGuard tab with update checks and guarded backup/rollback. No third-party source code, screenshots or icons are copied. The other projects are credited as design references; their licenses and technical suitability are documented in the review.
+### Applications
+- **Добавить путь** — add an existing executable by absolute path.
+- **Выбрать все / Снять все** — change selection among the currently filtered results.
+- **Обновить список** — rescan desktop entries and Flatpak exports.
+- **Запустить через VPN** — start the selected app in an isolated user scope; only one protected app at a time, no D-Bus activation or already-running instances.
+- **Прекратить работу приложения через VPN** — remove VPN routing rules while leaving the process running.
 
-Reviewed projects:
-- [SpazzRabbit/adguardvpn-gui](https://github.com/SpazzRabbit/adguardvpn-gui) — MIT; desktop UI and location-picker design.
-- [bernardopg/dms-adguard-vpn-plugin](https://github.com/bernardopg/dms-adguard-vpn-plugin) — MIT; parser/service separation and resilient location refresh.
-- [supersunho/docker-adguardvpn-cli](https://github.com/supersunho/docker-adguardvpn-cli) — no repository license declared in inspected metadata; supervisor and kill-switch design reference only.
-- [pablo-chitaksa/adguardvpn-cli-gui](https://github.com/pablo-chitaksa/adguardvpn-cli-gui) — GPL-3.0; minimal Tkinter GUI and About disclaimer reference.
+### Program AdGuard
+- **Проверить наличие** — detect the CLI installation and read its version.
+- **Проверить обновления** — call the vendor CLI update-check command.
+- **Установить обновление** — run the vendor update command through a narrow Polkit helper after creating a backup.
+- **Создать резервную копию** — archive installed CLI program files with metadata and SHA-256; user credentials/configuration are excluded.
+- **Обновить список** — reload available backup records.
+- **Восстановить выбранную версию** — validate the archive, require VPN disconnected, save a rollback point, and restore the selected version.
+- **Запустить VPN / Остановить VPN** — invoke CLI connect/disconnect; the GUI remains open.
 
-## Split-tunneling design constraint
+### DNS & Protection
+- **Проверить состояние** — read VPN status and allowlisted test-profile settings.
+- **Пробный план** — show a dry-run plan without changing settings.
+- **Создать резервную копию** — save original settings for test profiles.
+- **Проверить копию** — validate backup structure, owner and permissions.
+- **Применить AdGuard DNS** — change only allowlisted test profiles after confirmation.
+- **Восстановить из копии** — restore test-profile settings from the validated backup.
+- **Временно включить системный DNS AdGuard** — temporarily apply CLI upstreams to active physical Ethernet/Wi-Fi devices without editing persistent profiles; TUN, routes and real DNS queries are verified.
+- **Восстановить временный DNS** — remove runtime overrides and reapply current NetworkManager profile settings.
 
-AdGuard VPN CLI provides TUN/SOCKS modes, tunnel routing modes (AUTO, SCRIPT, NONE) and domain exclusions through site-exclusions. Domain exclusions are not a per-process application selector. The process-aware routing in this project is a separate Linux mechanism layered on top of the CLI.
+### Network Interfaces
+- **Обновить интерфейсы и статус** — rescan devices, addresses, NetworkManager state and AdGuard TUN. Checkboxes are informational only.
 
-See the [AdGuard VPN for Linux settings documentation](https://adguard-vpn.com/kb/adguard-vpn-for-linux/settings/) and [exclusions documentation](https://adguard-vpn.com/kb/adguard-vpn-for-linux/exclusions/).
+### Help
+- **Открыть полную справку в браузере** — open the installed local HTML manual.
 
-## Architecture
+## Known limitations
 
-- core/: CLI integration and application logic.
-- modules/: user-facing features.
-- services/: operating-system integration.
-- ui/: GTK interface.
-- i18n/: translations.
-- docs/: documentation.
-- tests/: automated tests.
+- Only one protected application can be active at a time; concurrent protected Chrome and Telegram sessions are not implemented.
+- D-Bus-activatable apps and already-running instances are refused.
+- The current process-routing design requires a supported CLI SCRIPT configuration and valid IPv4/IPv6 routes. AUTO may route all system traffic through VPN and must not be assumed to mean split tunneling.
+- Local DNS stub resolvers (for example systemd-resolved/dnsmasq) are refused until their upstream can be verified safely.
+- Network Interfaces is currently diagnostic; selecting an interface does not apply routes.
+- CLI update/backup/restore support the standard `/opt/adguardvpn_cli` installation.
+- Runtime DNS requires NetworkManager, Polkit/pkexec and a confirmed active TUN.
+- GitHub Actions covers syntax checks, unit tests and .deb build; it does not replace Debian 13 integration tests for Polkit, DNS recovery, VPN loss/reboot, IPv4/IPv6, native apps and Flatpak.
 
-The UI must not execute privileged operating-system commands directly. Privileged operations are restricted to the fixed helper and validated arguments.
+## Safety and license
 
-## Safety
+Privileged actions use narrow helpers through Polkit. Do not publish passwords, tokens, keys, personal DNS addresses or network snapshots. The project is licensed under GPL-3.0-or-later.
 
-- Network interface discovery and DNS preflight are read-only.
-- DNS firewall guards apply only to the active protected-app session and the resolver addresses verified before launch.
-- Existing nftables tables are never adopted or overwritten.
-- Helper-owned routing state is stored with restrictive permissions and removed after the protected application exits.
-- Never commit credentials, private keys or local DNS snapshots.
-
-## License
-
-The project is intended to use **GPL-3.0-or-later**. See Debian copyright metadata; the canonical full license text should be included before release.
+Idea: Karpushin Viktor — https://t.me/Karpuschin
 
 See [README.ru.md](README.ru.md) for Russian.

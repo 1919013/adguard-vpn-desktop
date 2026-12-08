@@ -1,8 +1,7 @@
-"""Fail-closed launch coordinator for per-application VPN routing.
+"""Fail-closed launch coordinator used by the Applications GTK tab.
 
-The target process is not executed until its systemd scope is visible in cgroup
-v2 and the caller has applied AND independently verified the routing policy.
-This module is deliberately not wired into the GUI or polkit yet.
+The target process is held until its systemd scope is visible in cgroup v2 and
+the caller has applied AND independently verified the routing policy.
 """
 from __future__ import annotations
 

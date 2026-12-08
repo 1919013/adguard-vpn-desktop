@@ -1,6 +1,7 @@
-"""GTK application catalog for the split-tunneling workflow.
+"""GTK application catalog and process-aware VPN launch workflow.
 
-The selected list is persisted locally, but is not yet applied to VPN routing.
+Selected desktop IDs and custom executable paths are persisted locally. Launch
+and stop-routing actions are coordinated by SplitTunnelRuntime.
 """
 from __future__ import annotations
 

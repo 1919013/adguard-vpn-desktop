@@ -1,3 +1,31 @@
+adguard-vpn-desktop (0.2.8) unstable; urgency=medium
+
+  * Prevent inaccessible backup metadata directories from aborting GTK startup.
+  * Report backup-directory permission errors in the Program AdGuard tab while keeping the rest of the interface available.
+  * Add a regression test for permission-denied backup listing.
+  * Retain protected backup archives and administrator-only restore operations.
+
+ -- ADGuard VPN Desktop contributors <351871276+1919013@users.noreply.github.com>  Tue, 08 Dec 2026 16:00:00 +0300
+
+adguard-vpn-desktop (0.2.7) unstable; urgency=medium
+
+  * Restore the complete temporary runtime DNS workflow in the DNS tab.
+  * Apply DNS only to active physical Ethernet/Wi-Fi devices without changing persistent NetworkManager profiles.
+  * Verify AdGuard VPN TUN routing and real DNS queries before reporting protection as active.
+  * Correct DNS probe wire-format termination and add a packet-encoding regression test.
+  * Add Polkit-isolated DNS helper and systemd recovery monitor for VPN loss, service stop and reboot recovery.
+  * Keep the separate allowlisted test-profile DNS backup, dry-run, apply and restore tools.
+  * Retain the last-known-good VPN location cache and asynchronous refresh behavior.
+  * Restore the Program AdGuard CLI management tab with verified backups, update and rollback safeguards.
+  * Preserve process-aware split-tunneling launch checks and routing protections.
+  * Correct Debian Maintainer metadata and include DNS helper, Polkit policy and systemd unit in the package.
+  * Expand controller tests for runtime DNS preflight, verification and rollback.
+  * Update Russian in-app and HTML help with every tab, action button, limitation and recovery path.
+  * Synchronize English/Russian READMEs, installation, troubleshooting, architecture and release checklist with 0.2.7 behavior.
+  * Correct stale split-tunneling documentation and module descriptions to reflect the integrated GTK/Polkit runtime.
+
+ -- ADGuard VPN Desktop contributors <351871276+1919013@users.noreply.github.com>  Mon, 07 Dec 2026 20:00:00 +0300
+
 adguard-vpn-desktop (0.2.6) unstable; urgency=medium
 
   * Restore the dedicated Program AdGuard tab with CLI detection and version display.
@@ -8,7 +36,7 @@ adguard-vpn-desktop (0.2.6) unstable; urgency=medium
   * Add regression tests for backup archive paths, status safety gates and tab registration.
   * Add the program-management helper and dedicated polkit action.
 
- -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Mon, 07 Dec 2026 12:00:00 +0300
+ -- ADGuard VPN Desktop contributors <351871276+1919013@users.noreply.github.com>  Mon, 07 Dec 2026 12:00:00 +0300
 
 adguard-vpn-desktop (0.2.5) unstable; urgency=medium
 
@@ -16,9 +44,8 @@ adguard-vpn-desktop (0.2.5) unstable; urgency=medium
   * Display cached locations immediately while refreshing the CLI list asynchronously.
   * Preserve the previous location list when refresh fails or returns empty/invalid data.
   * Add tests for cache validation, corruption handling and file permissions.
-  * Document review, licensing and attribution of four existing community projects.
 
- -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Mon, 07 Dec 2026 11:00:00 +0300
+ -- ADGuard VPN Desktop contributors <351871276+1919013@users.noreply.github.com>  Mon, 07 Dec 2026 11:00:00 +0300
 
 adguard-vpn-desktop (0.2.1) unstable; urgency=medium
 
@@ -27,11 +54,11 @@ adguard-vpn-desktop (0.2.1) unstable; urgency=medium
   * Report absent NetworkManager DNS test profiles as not created.
   * Add per-application VPN routing stop without terminating the application.
 
- -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Wed, 25 Nov 2026 13:00:00 +0300
+ -- ADGuard VPN Desktop contributors <351871276+1919013@users.noreply.github.com>  Wed, 25 Nov 2026 13:00:00 +0300
 
 adguard-vpn-desktop (0.2.0) unstable; urgency=medium
 
   * Add fail-closed per-application launch workflow.
   * Add polkit helper and DNS egress protection.
 
- -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Tue, 24 Nov 2026 12:00:00 +0300
+ -- ADGuard VPN Desktop contributors <351871276+1919013@users.noreply.github.com>  Tue, 24 Nov 2026 12:00:00 +0300

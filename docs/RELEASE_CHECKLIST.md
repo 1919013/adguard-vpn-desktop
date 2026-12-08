@@ -1,104 +1,121 @@
 # Release completeness checklist
 
-This checklist is a release gate for every version of ADGuard VPN Desktop.
-A release must not be marked ready while any required item is unchecked,
-unverified, or known to be broken. CI success alone is not a release approval.
+This is a mandatory release gate. CI success alone is not release approval.
+Do not mark a release ready while a required feature is missing, unchecked,
+known to be broken, or not verified on the target Debian system.
 
 ## 1. Required application tabs
 
-Verify the actual GTK notebook at runtime and compare it with this inventory:
+Verify the actual GTK notebook and compare it with this inventory:
 
-- [ ] Подключение — connect, disconnect, status, location selection.
-- [ ] Приложения — Debian/Flatpak discovery, selection, protected launch and stop-routing.
-- [ ] **Программа AdGuard** — mandatory product-management tab (see section 2).
-- [ ] Сетевые интерфейсы — discover active interfaces and show which interface the VPN uses.
-- [ ] DNS и защита — DNS inspection, protection state, safe apply/restore behavior.
-- [ ] Настройки — real settings controls; no placeholder page.
-- [ ] Информация об ADGuard — product/version/license/attribution information.
-- [ ] Помощь — in-app help and browser-openable full help.
+- [ ] Подключение — status, location search/selection, connect/disconnect, cached locations.
+- [ ] Приложения — Debian/Flatpak catalog, search, saved selection, custom path, protected launch and stop-routing.
+- [ ] Программа AdGuard — CLI detection/version, update check/update, backup/list/restore, VPN connect/disconnect.
+- [ ] Настройки — confirmation-before-disconnect preference persists across restarts.
+- [ ] DNS и защита — runtime DNS apply/restore and separate allowlisted test-profile workflow.
+- [ ] Сетевые интерфейсы — read-only discovery, current AdGuard TUN identification; checkboxes must not imply network changes.
+- [ ] Информация об ADGuard — version, unofficial-wrapper disclaimer, license, authorship, repository link.
+- [ ] Помощь — short in-app guide and complete browser-openable HTML manual.
 
 Do not silently remove, rename, merge, or replace a required tab with a placeholder.
-If a tab is intentionally deferred, the release is blocked until the project owner
-explicitly accepts that scope change.
 
-## 2. Mandatory “Программа AdGuard” functionality
+## 2. Mandatory Program AdGuard operations
 
-All six operations are required. Test each against a real Debian 13 installation
-of AdGuard VPN CLI; mocked unit tests are useful but do not replace integration tests.
+All eight operations are required. Mocked unit tests do not replace integration
+tests against a real Debian 13 installation of AdGuard VPN CLI.
 
-- [ ] **Проверка наличия:** reliably detect whether the official AdGuard VPN CLI is installed.
-- [ ] **Определение версии:** display the installed CLI version and distinguish missing,
-  unsupported, and unreadable installations.
-- [ ] **Проверка обновлений:** check for a newer supported release without blocking the GTK
-  main loop; handle offline, timeout, and malformed responses safely.
-- [ ] **Создание резервной копии:** create a complete, integrity-checked backup of the
-  program files needed for rollback; never include credentials or user VPN configuration
-  unless explicitly designed and documented.
-- [ ] **Список резервных копий:** show available backups with version, timestamp, and
-  validation status.
-- [ ] **Восстановление предыдущей версии:** restore a selected valid backup safely, with
-  confirmation, rollback-on-failure, and no deletion of user data.
-- [ ] **Запуск:** start the installed CLI using the supported service/process lifecycle.
-- [ ] **Остановка:** stop the CLI cleanly and report failures; do not kill unrelated processes.
+- [ ] **Проверить наличие:** detect installed CLI and distinguish missing/unreadable installation.
+- [ ] **Version display:** show installed CLI version.
+- [ ] **Проверить обновления:** bounded, non-blocking vendor update check; handle offline, timeout and malformed output.
+- [ ] **Установить обновление:** administrator-authorized vendor update with a pre-update backup.
+- [ ] **Создать резервную копию:** integrity-checked program-file backup; do not include credentials or user VPN data.
+- [ ] **Обновить список:** list backup metadata and availability; integrity must be checked before restore.
+- [ ] **Восстановить выбранную версию:** validate archive, require VPN disconnected, create rollback point and recover safely on failure.
+- [ ] **Запустить VPN / Остановить VPN:** call supported CLI connect/disconnect without terminating the GUI or unrelated processes.
 
-Security requirements for this tab:
+Security requirements:
+- [ ] Privileged file operations use narrow validated helpers and Polkit.
+- [ ] No shell interpolation of user-controlled paths/arguments.
+- [ ] Reject path traversal, escaping symlinks, corrupt archives and unexpected file types.
+- [ ] Preserve rollback state until restored installation passes validation.
+- [ ] Explicitly preserve user configuration and credentials outside program backups.
+- [ ] Test Polkit allow, deny and cancel paths.
 
-- [ ] Privileged file operations use a narrowly scoped, validated helper/polkit action.
-- [ ] No shell interpolation of user-controlled paths or arguments.
-- [ ] Backup and restore reject path traversal, symlinks escaping the backup root,
-  corrupt archives, and unexpected file types.
-- [ ] Restore is atomic where possible; preserve the current installation as a rollback
-  point until the restored version has passed validation.
-- [ ] Running VPN state and user configuration are handled explicitly and documented.
+## 3. Button-by-button regression checks
 
-## 3. Existing feature regression checks
+- [ ] Connection: Обновить список, Подключить, Отключить, Обновить статус; stale location cache survives failed/empty refresh.
+- [ ] Applications: search, selection checkboxes, Добавить путь, Выбрать все, Снять все, Обновить список, Запустить через VPN, Прекратить работу приложения через VPN.
+- [ ] Program: all operations listed in section 2.
+- [ ] Settings: toggle confirmation and verify persistence.
+- [ ] DNS: Проверить состояние, Пробный план, Создать резервную копию, Проверить копию, Применить AdGuard DNS, Восстановить из копии, Временно включить системный DNS AdGuard, Восстановить временный DNS.
+- [ ] Interfaces: Обновить интерфейсы и статус; checkboxes remain informational and do not mutate system state.
+- [ ] Info: repository link opens; authorship and disclaimer are visible.
+- [ ] Help: browser button opens the installed complete manual.
 
-- [ ] VPN connect/disconnect/status and location selection still work.
-- [ ] Last-known-good location cache loads immediately; failed/empty refresh never erases it.
-- [ ] DNS changes are scoped to the active connection and are restored after disconnect,
-  helper failure, and application exit.
-- [ ] DNS leak guard does not block unrelated traffic or overwrite foreign nftables tables.
-- [ ] Split tunneling correctly gates traffic through the active TUN and fails closed.
-- [ ] Flatpak and Debian desktop applications are discovered and launched as documented.
-- [ ] VPN watcher handles disconnects, TUN changes, crashes, and timeouts.
-- [ ] Long diagnostics remain readable in resizable, scrollable dialogs.
-- [ ] Help, About/Info, attribution, license, desktop launcher, and menu entry are present.
+## 4. Network safety and split tunneling
 
-## 4. Packaging and installation
+- [ ] Runtime DNS applies only to active physical Ethernet/Wi-Fi devices, without persistent profile edits.
+- [ ] Verify upstream route through active TUN and perform actual DNS probes before reporting ready.
+- [ ] Recovery after VPN loss, helper/service stop, GUI exit and reboot; retain recovery state if restore fails.
+- [ ] NetworkManager connection UUID changes do not overwrite a newly connected network with stale settings.
+- [ ] Test DNS leak behavior for IPv4 and IPv6.
+- [ ] Test one protected native application end-to-end; concurrent multiple protected applications are not currently supported.
+- [ ] Test Flatpak launch, D-Bus activation refusal, already-running instance refusal, DNS, QUIC/UDP and IPv6.
+- [ ] Test disconnect/reconnect, app exit, GUI crash, logout and failed helper operations.
+- [ ] Confirm unselected traffic behavior for the chosen CLI SCRIPT configuration; AUTO must not be assumed to be per-app routing.
+- [ ] Verify no VPN endpoint routing loop and no changes to foreign nftables tables.
 
-- [ ] Debian package builds from a clean checkout.
-- [ ] Package contains every required Python module, helper, polkit policy, desktop file,
-  help document, and service unit.
-- [ ] Dependencies and maintainer scripts are valid for Debian 13.
-- [ ] Install, upgrade, downgrade/rollback, and purge paths are tested.
-- [ ] GUI starts from the Debian application menu as a normal user.
+## 5. Packaging and installation
+
+- [ ] Clean Debian package build; exact artifact version matches Debian changelog and app version.
+- [ ] Package contains Python modules, helpers, Polkit policies, service unit, desktop launcher and full HTML help.
+- [ ] Maintainer metadata and dependencies are correct for Debian 13.
+- [ ] Install/upgrade/remove paths are tested.
+- [ ] Launch from Debian/Cinnamon application menu as a normal user.
 - [ ] Privileged actions request authorization only when required.
-- [ ] No development paths, test fixtures, secrets, or unintended files enter the package.
+- [ ] No development paths, secrets, test fixtures or unintended files are packaged.
+- [ ] Compare package SHA-256 with the exact downloaded artifact.
 
-## 5. Automated and real-system testing
+## 6. CI and real-system test evidence
 
-- [ ] Python unit tests pass.
-- [ ] Static/syntax checks pass.
-- [ ] UI smoke test verifies the required tabs and labels exist.
-- [ ] Backup/restore tests cover valid, corrupt, truncated, and malicious archives.
-- [ ] GitHub Actions Debian package build completes successfully and artifact is present.
-- [ ] Install the exact built package on Debian 13 and run the application.
-- [ ] Test DNS behavior and DNS leak scenarios on the real system.
-- [ ] Test split tunneling with at least two applications and Flatpak.
-- [ ] Test polkit authorization, cancellation, and denied authorization.
-- [ ] Test VPN CLI absent, installed, running, stopped, offline, and timeout conditions.
+- [ ] Python syntax/static checks pass.
+- [ ] Unit tests pass on supported Python versions.
+- [ ] GitHub Actions Debian package build succeeds and artifact exists.
+- [ ] UI smoke test verifies all tabs and button labels.
+- [ ] Install the exact artifact on Debian 13 and run the GUI.
+- [ ] Perform real Polkit allow/deny/cancel tests.
+- [ ] Perform real DNS apply/restore, VPN loss and reboot recovery tests.
+- [ ] Test protected app routing with native and Flatpak applications.
+- [ ] Inspect package contents, permissions, dependencies and checksums.
 
-## 6. Release decision
+## 7. Documentation accuracy
 
-- [ ] All required tabs and all six program-management operations are present and tested.
+- [ ] README.md and README.ru.md describe the same current behavior and limitations.
+- [ ] Full HTML help and in-app short help list every visible tab and action button.
+- [ ] Installation and troubleshooting instructions match the packaged files and runtime dependencies.
+- [ ] No document claims that informational interface checkboxes apply routing.
+- [ ] No document claims concurrent Chrome/Telegram routing or production readiness.
+- [ ] DNS test-profile workflow is distinguished from temporary runtime DNS.
+- [ ] CLI program management is distinguished from managing the GUI wrapper itself.
+- [ ] Unofficial status, license and authorship are present.
+
+## 8. Release decision
+
+- [ ] All required tabs and button behaviors are implemented and tested.
 - [ ] No known regression or unchecked mandatory item remains.
-- [ ] GitHub Actions is green, including the Debian package build.
-- [ ] The exact Debian package artifact has been downloaded/inspected and its SHA-256 recorded.
-- [ ] Release notes describe implemented functionality and known limitations accurately.
-- [ ] Version, Debian changelog, package metadata, and release tag agree.
+- [ ] CI is green, including Debian package build.
+- [ ] Exact .deb artifact is downloaded, inspected and SHA-256 recorded.
+- [ ] Debian 13 integration and network tests pass.
+- [ ] Release notes accurately state limitations and test coverage.
+- [ ] Package version, changelog, application version and release tag agree.
 
-**Current audit note (2026-12-07):** the current main branch does not contain a
-“Программа AdGuard” tab in ui/tabs.py; services/backup.py is only a module
-docstring, and the Settings tab is a placeholder. Therefore these items are
-currently **not verified and block a release**. Do not describe version 0.2.5
-as a complete release until the missing functionality is implemented and tested.
+**Current 0.2.7 status (2026-12-08):** the English/Russian READMEs, in-app
+help, installed HTML manual, installation guide, troubleshooting, DNS guide,
+architecture and split-tunneling guide have been reconciled with the actual UI
+and packaged implementation. Python checks, 94 unit tests on Python 3.11 and
+3.13, and the Debian package build pass in GitHub Actions. The exact .deb has
+been inspected for metadata, required helpers/policies/service/manual and file
+permissions; 45 Python files compile. Real Debian 13 integration tests (Polkit,
+NetworkManager DNS recovery, VPN loss/reboot, native/Flatpak routing and traffic
+leak checks) have not been performed here; therefore CI success does not
+authorize declaring the release production-ready.

@@ -1,9 +1,8 @@
-"""Process-aware split-tunneling primitives for Linux.
+"""Linux process-routing primitives used by the split-tunnel runtime.
 
-This module is intentionally non-mutating. It discovers cgroup-v2 support,
-builds launch commands that place an application (and its descendants) in a
-dedicated systemd user scope, and describes the policy-routing operations
-needed by a future privileged helper. It never edits routes or nftables.
+This module discovers cgroup-v2 support, builds safe systemd-scope argv,
+validates process cgroups and constructs nftables/policy-routing arguments.
+It does not itself execute privileged commands or mutate host routing state.
 """
 from __future__ import annotations
 

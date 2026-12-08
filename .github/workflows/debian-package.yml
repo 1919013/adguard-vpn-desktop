@@ -16,7 +16,7 @@ jobs:
           sudo apt-get install -y build-essential debhelper dpkg-dev
       - name: Build binary package
         run: |
-          chmod 0755 debian/rules tools/adguard-vpn-desktop tools/adguard-vpn-desktop-helper tools/adguard-vpn-desktop-program-helper
+          chmod 0755 debian/rules tools/adguard-vpn-desktop tools/adguard-vpn-desktop-helper tools/adguard-vpn-desktop-program-helper tools/adguard-vpn-desktop-dns-helper
           dpkg-buildpackage --build=binary --no-sign
           mkdir -p dist
           cp ../adguard-vpn-desktop_*.deb dist/

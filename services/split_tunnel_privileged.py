@@ -1,8 +1,8 @@
-"""Narrow, fail-closed root helper for process split-tunnel rules.
+"""Narrow, fail-closed root helper used by the GUI through Polkit.
 
-The helper accepts only a fixed operation and validated numeric/scope values.
-It does not accept arbitrary shell commands, nft snippets, or file paths.
-It is not wired into the GUI until packaging and polkit policy are reviewed.
+The helper accepts only fixed operations and validated scope/routing values.
+It does not accept arbitrary shell commands, nft snippets, or user file paths.
+It is installed as the dedicated pkexec entry point for process routing.
 """
 from __future__ import annotations
 
