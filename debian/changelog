@@ -11,6 +11,9 @@ adguard-vpn-desktop (0.2.7) unstable; urgency=medium
   * Preserve process-aware split-tunneling launch checks and routing protections.
   * Correct Debian Maintainer metadata and include DNS helper, Polkit policy and systemd unit in the package.
   * Expand controller tests for runtime DNS preflight, verification and rollback.
+  * Update Russian in-app and HTML help with every tab, action button, limitation and recovery path.
+  * Synchronize English/Russian READMEs, installation, troubleshooting, architecture and release checklist with 0.2.7 behavior.
+  * Correct stale split-tunneling documentation and module descriptions to reflect the integrated GTK/Polkit runtime.
 
  -- ADGuard VPN Desktop contributors <351871276+1919013@users.noreply.github.com>  Mon, 07 Dec 2026 20:00:00 +0300
 
