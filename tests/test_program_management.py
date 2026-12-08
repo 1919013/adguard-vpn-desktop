@@ -39,6 +39,15 @@ class ProgramManagerTests(unittest.TestCase):
             ["/opt/adguardvpn_cli/adguardvpn-cli", "check-update"], timeout=90
         )
 
+    def test_backup_listing_permission_error_does_not_crash_window(self):
+        with mock.patch.object(
+            program_manager.BACKUP_METADATA_DIR,
+            "exists",
+            side_effect=PermissionError(13, "Permission denied"),
+        ):
+            with self.assertRaises(PermissionError):
+                program_manager.list_backups()
+
     def test_backup_listing_ignores_invalid_metadata(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
