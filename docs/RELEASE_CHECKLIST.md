@@ -126,8 +126,11 @@ or test only against the developer's or project owner's monitor resolution.
 - [ ] Version, Debian changelog, package metadata, and release tag agree.
 - [ ] Responsive-window requirements are verified on the documented screen-size matrix.
 
-**Current audit note (2026-12-07):** the current main branch does not contain a
-“Программа AdGuard” tab in ui/tabs.py; services/backup.py is only a module
-docstring, and the Settings tab is a placeholder. Therefore these items are
-currently **not verified and block a release**. Do not describe version 0.2.5
-as a complete release until the missing functionality is implemented and tested.
+**Current audit note (2026-12-08):** the current main branch now contains the
+“Программа AdGuard” tab and its program-management service. However,
+services/backup.py is still only a module docstring and the Settings tab remains
+a placeholder. The responsive window implementation now derives its initial
+size from the monitor work area and includes pure geometry unit tests, but GTK
+runtime behavior and the required real-screen matrix have not yet been verified.
+These unchecked items block a release. Do not mark the release complete until
+the remaining implementation and real Debian 13 tests are finished.
