@@ -83,8 +83,8 @@ this change. The projects above are credited as references and inspiration.
 
 ## Follow-up UI direction
 
-The next UI iteration should consider the SpazzRabbit-style connection-state
-indicator, a favorites filter, a compact searchable location list, and a proper
-About page with project authorship, repository link, license and explicit
-unofficial-wrapper disclaimer. These are recommendations, not features claimed
-as implemented in 0.2.5.
+The 0.2.7 interface includes an Info tab with version, project authorship,
+repository link, license and an explicit unofficial-wrapper disclaimer.
+Remaining UI ideas for later iterations include a favorites filter, a compact
+searchable location picker, tray integration and richer connection-state
+indicators. These are recommendations, not features claimed as implemented.
