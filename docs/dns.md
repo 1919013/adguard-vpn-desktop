@@ -1,17 +1,61 @@
-# DNS and protection
+# DNS и защита
 
-The DNS tab exposes two separate mechanisms.
+Вкладка «DNS и защита» содержит два независимых сценария. Временный системный
+DNS предназначен для активных пользовательских Ethernet/Wi-Fi устройств.
+Резервирование и операции с тестовыми профилями — отдельный ограниченный
+инструмент разработки/проверки.
 
-## Temporary system DNS
+## Кнопки временного системного DNS
 
-The runtime mode reads the DNS upstream addresses from the official AdGuard VPN CLI resolver file. It requires a confirmed active TUN interface and verifies that every upstream is routed through that tunnel before requesting elevated privileges.
+- **Временно включить системный DNS AdGuard** — читает DNS upstream из файла
+  официального AdGuard VPN CLI; проверяет подтверждённый активный TUN и маршрут
+  к каждому upstream через этот TUN; вызывает отдельный Polkit helper. Helper
+  применяет runtime overrides только к активным физическим Ethernet/Wi-Fi
+  устройствам NetworkManager. Постоянные connection profiles не редактируются.
+  После применения проверяются эффективные DNS адреса и выполняются реальные
+  DNS-запросы к upstream.
+- **Восстановить временный DNS** — вызывает NetworkManager reapply, чтобы снять
+  runtime overrides и вернуть настройки текущего профиля/DHCP; проверяет
+  результат. При ошибке запись состояния сохраняется для повторного восстановления.
 
-A dedicated Polkit helper temporarily overrides DNS on active physical Ethernet/Wi-Fi devices only. It does not modify persistent NetworkManager connection profiles. Before reporting success, the application checks the active resolver, route selection and a real DNS query to the configured upstreams.
+Перед первым изменением helper записывает защищённое состояние с исходными
+DNS, UUID подключений, адресами upstream и списком изменяемых устройств.
+Аварийный monitor запускается до первой модификации устройства. Частичное
+применение откатывается; если откат не подтверждён, recovery record остаётся.
 
-A systemd recovery monitor watches the VPN state and restores the previous runtime DNS settings after VPN loss, service shutdown or a subsequent boot. Restoration is guarded by the NetworkManager connection UUID so a newly connected network is not blindly overwritten. If restoration cannot be verified, the recovery state is retained for another attempt.
+## Автоматическое восстановление
 
-## Test-profile tools
+Служба `adguard-vpn-desktop-dns-guard.service` периодически проверяет состояние
+VPN и пытается восстановить DNS при потере TUN или завершении службы. При
+остановке службы helper обрабатывает SIGTERM и пытается выполнить восстановление;
+сохранённая запись позволяет повторить попытку при следующем запуске/загрузке.
 
-The backup, dry-run, apply and restore controls remain a separate development/testing workflow. They are restricted to the explicitly allowlisted test profiles and do not target everyday user profiles.
+Перед восстановлением проверяется UUID активного подключения. Если устройство
+уже подключено к другой сети, старые параметры не записываются поверх нового
+подключения. Если DNS уже отличается от временно применённого значения, helper
+не перезаписывает его безусловно. При невозможности подтвердить восстановление
+состояние сохраняется для диагностики и повторной попытки.
 
-Reading resolver configuration alone is not a DNS leak test. The runtime protection mode requires route verification and successful DNS probes.
+## Тестовые профили NetworkManager
+
+Следующие кнопки относятся только к профилям из жёсткого allowlist и не должны
+использоваться для обычных пользовательских подключений:
+
+- **Проверить состояние** — прочитать VPN/TUN и параметры тестовых профилей.
+- **Пробный план** — показать план без изменения сети.
+- **Создать резервную копию** — сохранить исходные параметры разрешённых тестовых профилей.
+- **Проверить копию** — проверить структуру, владельца и права резервной копии.
+- **Применить AdGuard DNS** — изменить только разрешённые тестовые профили после подтверждения.
+- **Восстановить из копии** — проверить резервную копию и вернуть исходные параметры тестовых профилей.
+
+Отсутствующий тестовый профиль является нормальным состоянием. Чтение
+`/etc/resolv.conf` или профиля NetworkManager не является полноценным DNS leak
+test: runtime-защита требует подтверждения маршрута через TUN и реальных DNS probes.
+
+## Ограничения и испытания
+
+Runtime режим зависит от NetworkManager, Polkit/pkexec, systemd и активного TUN.
+Реальное поведение нужно проверить на Debian 13: Polkit allow/deny/cancel,
+несколько физических интерфейсов, DHCP renew, смена UUID подключения, VPN loss,
+остановка службы, перезагрузка, IPv4/IPv6 и фактические DNS-запросы. Успешная
+сборка пакета и unit tests не заменяют эти испытания.
