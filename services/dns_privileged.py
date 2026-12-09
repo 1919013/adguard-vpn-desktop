@@ -321,7 +321,7 @@ class TemporaryDNSHelper:
             "owner": "adguard-vpn-desktop-dns", "version": 1,
             "provider": provider, "servers": normalized, "tunnel": tunnel,
             "vpn_uid": vpn_uid, "firewall_table": NFT_TABLE, "firewall_installed": False,
-            "devices": snapshots, "phase": "intent",
+            "devices": snapshots, "applied_devices": [], "phase": "intent",
         }
         self._write_state(state)
         applied = []
@@ -338,12 +338,12 @@ class TemporaryDNSHelper:
                         "ipv4.dns-priority", "-32768",
                         "ipv6.dns", v6, "ipv6.ignore-auto-dns", "yes",
                         "ipv6.dns-priority", "-32768"]
-                self._exec(args)
-                self._verify_device_dns(dev, normalized)
-                applied.append(item)
+                state["applied_devices"] = [x["device"] for x in applied] + [dev]
                 state["phase"] = "applying"
-                state["applied_devices"] = [x["device"] for x in applied]
                 self._write_state(state)
+                self._exec(args)
+                applied.append(item)
+                self._verify_device_dns(dev, normalized)
             state["phase"] = "active"
             state["applied_devices"] = [x["device"] for x in applied]
             self._write_state(state)
@@ -374,8 +374,14 @@ class TemporaryDNSHelper:
             return {"restored": True, "already_clear": True}
         failures, restored = [], []
         active = {device: uuid for device, _kind, uuid in self._active_devices()}
+        applied_devices = state.get("applied_devices")
+        if applied_devices is None:
+            applied_devices = [item.get("device") for item in state.get("devices", [])]
+        applied_set = set(applied_devices)
         for item in reversed(state.get("devices", [])):
             device, uuid = item.get("device"), item.get("uuid")
+            if device not in applied_set:
+                continue
             if not isinstance(device, str) or not DEVICE_RE.fullmatch(device):
                 failures.append("Некорректное имя устройства в резервной копии.")
                 continue
