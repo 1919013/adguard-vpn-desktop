@@ -9,5 +9,9 @@ docs/help.html usr/share/doc/adguard-vpn-desktop
 tools/adguard-vpn-desktop usr/bin
 tools/adguard-vpn-desktop-helper usr/libexec
 tools/adguard-vpn-desktop-program-helper usr/libexec
+tools/adguard-vpn-desktop-dns-helper usr/libexec
+tools/adguard-vpn-desktop-dns-guard usr/libexec
 data/polkit-1/actions/org.adguard-vpn-desktop.policy usr/share/polkit-1/actions
+data/polkit-1/actions/org.adguard-vpn-desktop-dns.policy usr/share/polkit-1/actions
+debian/adguard-vpn-desktop-dns-guard.service lib/systemd/system
 adguard-vpn-desktop.desktop usr/share/applications
