@@ -1,3 +1,15 @@
+adguard-vpn-desktop (0.2.11) unstable; urgency=medium
+
+  * Add DNS provider and mode selection for AdGuard, Google, Cloudflare, Quad9, OpenDNS and Mullvad.
+  * Add custom IPv4/IPv6 DNS address validation and system-DNS restoration option.
+  * Add a dedicated polkit-authorized helper for temporary NetworkManager device DNS changes.
+  * Snapshot active connection DNS settings in a root-owned 0600 state file before applying changes.
+  * Verify VPN TUN routing and DNS server reachability before applying temporary DNS.
+  * Add a systemd watchdog to restore DNS after VPN loss and recover pending restoration after reboot.
+  * Keep NetworkManager connection profiles on disk unchanged.
+
+ -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Wed, 09 Dec 2026 20:00:00 +0300
+
 adguard-vpn-desktop (0.2.10) unstable; urgency=medium
 
   * Prevent the Program AdGuard tab from crashing when backup metadata is inaccessible.
@@ -35,7 +47,6 @@ adguard-vpn-desktop (0.2.5) unstable; urgency=medium
   * Display cached locations immediately while refreshing the CLI list asynchronously.
   * Preserve the previous location list when refresh fails or returns empty/invalid data.
   * Add tests for cache validation, corruption handling and file permissions.
-  * Document review, licensing and attribution of four existing community projects.
 
  -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Mon, 07 Dec 2026 11:00:00 +0300
 
