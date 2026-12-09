@@ -8,6 +8,7 @@ application crash, or reboot.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import ipaddress
 import json
 import os
@@ -53,6 +54,22 @@ class TemporaryDNSHelper:
         self.state_file = Path(state_file)
         self.runner, self.euid, self.which = runner, euid, which
         self.state_owner = state_owner
+
+    def _locked(self) -> int:
+        self.state_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        lock_path = self.state_file.with_name("dns-runtime.lock")
+        flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(lock_path, flags, 0o600)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != self.state_owner():
+                raise DNSHelperError("Небезопасный файл блокировки DNS.")
+            os.fchmod(fd, 0o600)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except Exception:
+            os.close(fd)
+            raise DNSHelperError("Другая операция DNS уже выполняется или файл блокировки небезопасен.")
 
     def _exec(self, argv: list[str]) -> str:
         code, output = _run(argv, runner=self.runner)
@@ -226,6 +243,14 @@ class TemporaryDNSHelper:
 
     def apply(self, *, provider: str, servers: list[str], tunnel: str) -> dict:
         self._require_root()
+        lock_fd = self._locked()
+        try:
+            return self._apply_locked(provider=provider, servers=servers, tunnel=tunnel)
+        finally:
+            os.close(lock_fd)
+
+    def _apply_locked(self, *, provider: str, servers: list[str], tunnel: str) -> dict:
+        self._require_root()
         if not PROVIDER_RE.fullmatch(provider or ""):
             raise DNSHelperError("Недопустимый идентификатор DNS-провайдера.")
         if not TUN_RE.fullmatch(tunnel or ""):
@@ -288,7 +313,7 @@ class TemporaryDNSHelper:
                     "servers": normalized, "tunnel": tunnel}
         except Exception as exc:
             try:
-                self.restore()
+                self._restore_locked()
             except Exception as rollback_exc:
                 raise DNSHelperError(
                     f"Применение DNS не завершено; критическая ошибка отката: {rollback_exc}. "
@@ -297,6 +322,14 @@ class TemporaryDNSHelper:
             raise DNSHelperError(f"DNS не применён; исходные настройки восстановлены: {exc}") from exc
 
     def restore(self) -> dict:
+        self._require_root()
+        lock_fd = self._locked()
+        try:
+            return self._restore_locked()
+        finally:
+            os.close(lock_fd)
+
+    def _restore_locked(self) -> dict:
         self._require_root()
         state = self._read_state()
         if state is None:
