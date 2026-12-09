@@ -14,6 +14,7 @@ class FakeNetwork:
         self.commands = []
         self.fail_once = False
         self.vpn_connected = True
+        self.runtime_dns = {}
 
     def runner(self, argv, **kwargs):
         self.commands.append(list(argv))
@@ -36,6 +37,10 @@ class FakeNetwork:
             if self.fail_once and "wlp2s0" in argv:
                 self.fail_once = False
                 return SimpleNamespace(returncode=1, stdout="simulated failure")
+            dev = argv[3]
+            v4 = argv[argv.index("ipv4.dns") + 1].split()
+            v6 = argv[argv.index("ipv6.dns") + 1].split()
+            self.runtime_dns[dev] = (v4, v6)
             return SimpleNamespace(returncode=0, stdout="success")
         return SimpleNamespace(returncode=0, stdout="")
 
