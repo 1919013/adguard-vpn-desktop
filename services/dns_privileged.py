@@ -199,7 +199,7 @@ class TemporaryDNSHelper:
         actual = set()
         for line in output.splitlines():
             value = line.split(":", 1)[1] if ":" in line else line
-            for token in re.split(r"[,;\\s]+", value.strip()):
+            for token in re.split(r"[,;\s]+", value.strip()):
                 if not token:
                     continue
                 try:
