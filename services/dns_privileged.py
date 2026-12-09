@@ -427,15 +427,25 @@ class TemporaryDNSHelper:
                 "servers": state.get("servers", []), "phase": state.get("phase")}
 
     def watchdog_once(self) -> bool:
-        """Restore when VPN is no longer connected to the recorded TUN."""
+        """Restore on VPN loss and re-install DNS egress protection if nftables was reset."""
         self._require_root()
-        state = self._read_state()
-        if state is None:
+        lock_fd = self._locked()
+        try:
+            state = self._read_state()
+            if state is None:
+                return False
+            if self._vpn_interface(state.get("vpn_uid")) != state.get("tunnel"):
+                self._restore_locked()
+                return True
+            if state.get("firewall_installed"):
+                code, _ = _run(["nft", "list", "table", "inet", NFT_TABLE], runner=self.runner)
+                if code != 0:
+                    devices = [item.get("device") for item in state.get("devices", [])]
+                    self._install_dns_egress_guard(devices, state)
+                    return True
             return False
-        if self._vpn_interface(state.get("vpn_uid")) != state.get("tunnel"):
-            self.restore()
-            return True
-        return False
+        finally:
+            os.close(lock_fd)
 
 
 def main(argv=None) -> int:
