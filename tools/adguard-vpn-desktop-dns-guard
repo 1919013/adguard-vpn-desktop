@@ -1,0 +1,16 @@
+#!/usr/bin/python3
+"""Root watchdog: restore temporary DNS whenever AdGuard VPN disappears."""
+import sys
+import time
+
+sys.path.insert(0, "/usr/lib/adguard-vpn-desktop")
+
+from services.dns_privileged import TemporaryDNSHelper, DNSHelperError
+
+helper = TemporaryDNSHelper()
+while True:
+    try:
+        helper.watchdog_once()
+    except DNSHelperError as exc:
+        print(f"DNS watchdog: {exc}", file=sys.stderr, flush=True)
+    time.sleep(2)
