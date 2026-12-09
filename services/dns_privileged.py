@@ -174,6 +174,27 @@ class TemporaryDNSHelper:
             raise DNSHelperError(f"Не удалось полностью сохранить DNS-параметры подключения {uuid}.")
         return values
 
+    def _verify_device_dns(self, device: str, expected: list[str]):
+        output = self._exec([
+            "nmcli", "--colors", "no", "--terse", "--escape", "no",
+            "--fields", "IP4.DNS,IP6.DNS", "device", "show", device,
+        ])
+        actual = set()
+        for line in output.splitlines():
+            value = line.split(":", 1)[1] if ":" in line else line
+            for token in re.split(r"[,;\\s]+", value.strip()):
+                if not token:
+                    continue
+                try:
+                    actual.add(str(ipaddress.ip_address(token)))
+                except ValueError:
+                    continue
+        if actual != set(expected):
+            raise DNSHelperError(
+                f"Проверка DNS на устройстве {device} не пройдена: "
+                f"ожидались {', '.join(expected)}, получены {', '.join(sorted(actual)) or 'пусто'}."
+            )
+
     def _route_via_tun(self, servers: list[str], tunnel: str):
         for server in servers:
             family = "-6" if ":" in server else "-4"
@@ -255,6 +276,7 @@ class TemporaryDNSHelper:
                         "ipv4.dns", v4, "ipv4.ignore-auto-dns", "yes",
                         "ipv6.dns", v6, "ipv6.ignore-auto-dns", "yes"]
                 self._exec(args)
+                self._verify_device_dns(dev, normalized)
                 applied.append(item)
                 state["phase"] = "applying"
                 state["applied_devices"] = [x["device"] for x in applied]
