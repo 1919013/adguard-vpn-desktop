@@ -302,13 +302,6 @@ class TemporaryDNSHelper:
             raise DNSHelperError("AdGuard VPN CLI не подтверждает указанный активный TUN.")
         if self._read_state() is not None:
             raise DNSHelperError("Временный DNS уже применён. Сначала восстановите исходные настройки.")
-        self._route_via_tun(normalized, tunnel)
-        for server in normalized:
-            try:
-                self._probe_dns(server)
-            except (OSError, DNSHelperError) as exc:
-                raise DNSHelperError(f"Проверка доступности DNS {server} не пройдена: {exc}") from exc
-
         snapshots = []
         for device, kind, uuid in self._active_devices():
             snapshots.append({
@@ -329,6 +322,12 @@ class TemporaryDNSHelper:
             self._install_dns_egress_guard([item["device"] for item in snapshots], state)
             state["phase"] = "guarded"
             self._write_state(state)
+            self._route_via_tun(normalized, tunnel)
+            for server in normalized:
+                try:
+                    self._probe_dns(server)
+                except (OSError, DNSHelperError) as exc:
+                    raise DNSHelperError(f"Проверка доступности DNS {server} не пройдена: {exc}") from exc
             v4 = " ".join(x for x in normalized if ":" not in x)
             v6 = " ".join(x for x in normalized if ":" in x)
             for item in snapshots:
