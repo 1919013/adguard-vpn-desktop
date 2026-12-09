@@ -15,9 +15,22 @@ class FakeNetwork:
         self.fail_once = False
         self.vpn_connected = True
         self.runtime_dns = {}
+        self.nft_exists = False
+        self.nft_rules = []
 
     def runner(self, argv, **kwargs):
         self.commands.append(list(argv))
+        if argv[:3] == ["nft", "list", "table"]:
+            return SimpleNamespace(returncode=0 if self.nft_exists else 1, stdout="" if self.nft_exists else "table not found")
+        if argv[:3] == ["nft", "add", "table"]:
+            self.nft_exists = True
+            return SimpleNamespace(returncode=0, stdout="")
+        if argv[:3] == ["nft", "add", "chain"] or argv[:3] == ["nft", "add", "rule"]:
+            self.nft_rules.append(list(argv))
+            return SimpleNamespace(returncode=0, stdout="")
+        if argv[:3] == ["nft", "delete", "table"]:
+            self.nft_exists = False
+            return SimpleNamespace(returncode=0, stdout="")
         if argv[:2] == ["adguardvpn-cli", "status"]:
             out = "Connected to TALLINN in TUN mode, running on tun0" if self.vpn_connected else "Disconnected"
             return SimpleNamespace(returncode=0, stdout=out)
@@ -109,6 +122,7 @@ class TemporaryDNSHelperTests(unittest.TestCase):
             with self.assertRaises(DNSHelperError):
                 self._apply()
         self.assertFalse(os.path.exists(self.state_file))
+        self.assertFalse(self.fake.nft_exists)
         self.assertGreaterEqual(sum(1 for c in self.fake.commands if c[:3] == ["nmcli", "device", "modify"]), 3)
 
     def test_watchdog_restores_after_vpn_disconnect(self):
@@ -127,6 +141,7 @@ class TemporaryDNSHelperTests(unittest.TestCase):
         with self.assertRaises(DNSHelperError):
             self.helper.restore()
         self.assertTrue(os.path.exists(self.state_file))
+        self.assertTrue(self.fake.nft_exists)
 
 
 if __name__ == "__main__":
