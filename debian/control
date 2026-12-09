@@ -12,9 +12,11 @@ Depends: ${misc:Depends},
          python3 (>= 3.11),
          python3-gi,
          gir1.2-gtk-3.0,
+         network-manager,
          iproute2,
          nftables,
          systemd,
+         util-linux,
          pkexec,
          polkitd
 Description: community GTK wrapper for AdGuard VPN CLI
