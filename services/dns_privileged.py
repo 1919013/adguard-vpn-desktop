@@ -241,9 +241,13 @@ class TemporaryDNSHelper:
                 ])
 
     def _remove_dns_egress_guard(self):
-        code, _ = _run(["nft", "list", "table", "inet", NFT_TABLE], runner=self.runner)
+        code, output = _run(["nft", "list", "table", "inet", NFT_TABLE], runner=self.runner)
         if code == 0:
             self._exec(["nft", "delete", "table", "inet", NFT_TABLE])
+        elif not any(marker in output.casefold() for marker in (
+            "no such file or directory", "not found", "does not exist",
+        )):
+            raise DNSHelperError("Не удалось проверить таблицу DNS-защиты: " + (output or "неизвестная ошибка"))
 
     def _route_via_tun(self, servers: list[str], tunnel: str):
         for server in servers:
