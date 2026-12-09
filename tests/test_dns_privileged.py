@@ -131,6 +131,7 @@ class TemporaryDNSHelperTests(unittest.TestCase):
             with self.assertRaises(DNSHelperError):
                 self._apply()
         self.assertTrue(self.fake.nft_exists)
+        self.assertFalse(any(c[:3] == ["nmcli", "device", "modify"] for c in self.fake.commands))
         self.assertFalse(os.path.exists(self.state_file))
 
     def test_watchdog_restores_after_vpn_disconnect(self):
