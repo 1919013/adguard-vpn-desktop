@@ -134,7 +134,7 @@ class TemporaryDNSHelper:
         code, output = _run(command, runner=self.runner)
         if code:
             return None
-        clean = re.sub(r"\\x1b\\[[0-9;]*m", "", output)
+        clean = re.sub(r"\x1b\[[0-9;]*m", "", output)
         match = re.search(r"Connected to .+?running on ([A-Za-z0-9_.:-]+)", clean, re.I)
         return match.group(1) if match else None
 
