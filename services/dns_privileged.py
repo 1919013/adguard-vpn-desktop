@@ -28,6 +28,7 @@ STATE_FILE = STATE_DIR / "dns-runtime.json"
 DEVICE_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,15}$")
 TUN_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,15}$")
 PROVIDER_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
+NFT_TABLE = "adguard_vpn_desktop_dns"
 
 
 class DNSHelperError(RuntimeError):
@@ -82,6 +83,8 @@ class TemporaryDNSHelper:
             raise DNSHelperError("DNS helper должен выполняться через pkexec от root.")
         if not self.which("nmcli"):
             raise DNSHelperError("NetworkManager CLI (nmcli) не найден.")
+        if not self.which("nft"):
+            raise DNSHelperError("nftables (nft) не найден; безопасная DNS-защита недоступна.")
 
     def _read_state(self) -> dict | None:
         try:
@@ -216,6 +219,33 @@ class TemporaryDNSHelper:
                 f"ожидались {', '.join(expected)}, получены {', '.join(sorted(actual)) or 'пусто'}."
             )
 
+    def _install_dns_egress_guard(self, devices: list[str]):
+        """Block classic DNS leaving physical devices while temporary DNS is active."""
+        code, _ = _run(["nft", "list", "table", "inet", NFT_TABLE], runner=self.runner)
+        if code == 0:
+            raise DNSHelperError("Таблица DNS-защиты уже существует; автоматическое изменение отменено.")
+        self._exec(["nft", "add", "table", "inet", NFT_TABLE])
+        self._exec([
+            "nft", "add", "chain", "inet", NFT_TABLE, "output",
+            "{ type filter hook output priority -150; policy accept; }",
+        ])
+        for device in devices:
+            if not DEVICE_RE.fullmatch(device):
+                raise DNSHelperError("Недопустимое имя сетевого устройства для DNS-защиты.")
+            for protocol in ("udp", "tcp"):
+                self._exec([
+                    "nft", "add", "rule", "inet", NFT_TABLE, "output",
+                    "oifname", device, protocol, "dport", "53", "drop",
+                ])
+
+    def _remove_dns_egress_guard(self):
+        code, output = _run(["nft", "list", "table", "inet", NFT_TABLE], runner=self.runner)
+        if code == 0:
+            self._exec(["nft", "delete", "table", "inet", NFT_TABLE])
+        elif "not found" not in output.casefold() and "does not exist" not in output.casefold():
+            if output:
+                raise DNSHelperError("Не удалось проверить таблицу DNS-защиты: " + output)
+
     def _route_via_tun(self, servers: list[str], tunnel: str):
         for server in servers:
             family = "-6" if ":" in server else "-4"
@@ -291,12 +321,15 @@ class TemporaryDNSHelper:
         state = {
             "owner": "adguard-vpn-desktop-dns", "version": 1,
             "provider": provider, "servers": normalized, "tunnel": tunnel,
-            "vpn_uid": vpn_uid,
+            "vpn_uid": vpn_uid, "firewall_table": NFT_TABLE,
             "devices": snapshots, "phase": "intent",
         }
         self._write_state(state)
         applied = []
         try:
+            self._install_dns_egress_guard([item["device"] for item in snapshots])
+            state["phase"] = "guarded"
+            self._write_state(state)
             v4 = " ".join(x for x in normalized if ":" not in x)
             v6 = " ".join(x for x in normalized if ":" in x)
             for item in snapshots:
@@ -367,7 +400,13 @@ class TemporaryDNSHelper:
         if failures:
             state["phase"] = "restore-pending"
             self._write_state(state)
-            raise DNSHelperError("Не удалось восстановить все подключения; watchdog повторит попытку: " + "; ".join(failures))
+            raise DNSHelperError("Не удалось восстановить все подключения; DNS-защита оставлена включённой, watchdog повторит попытку: " + "; ".join(failures))
+        try:
+            self._remove_dns_egress_guard()
+        except DNSHelperError as exc:
+            state["phase"] = "restore-pending"
+            self._write_state(state)
+            raise DNSHelperError("Исходные DNS восстановлены, но DNS-защита пока не снята; watchdog повторит попытку: " + str(exc)) from exc
         self.state_file.unlink(missing_ok=True)
         return {"restored": True, "devices": restored}
 
