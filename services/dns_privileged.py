@@ -219,12 +219,14 @@ class TemporaryDNSHelper:
                 f"ожидались {', '.join(expected)}, получены {', '.join(sorted(actual)) or 'пусто'}."
             )
 
-    def _install_dns_egress_guard(self, devices: list[str]):
+    def _install_dns_egress_guard(self, devices: list[str], state: dict):
         """Block classic DNS leaving physical devices while temporary DNS is active."""
         code, _ = _run(["nft", "list", "table", "inet", NFT_TABLE], runner=self.runner)
         if code == 0:
             raise DNSHelperError("Таблица DNS-защиты уже существует; автоматическое изменение отменено.")
         self._exec(["nft", "add", "table", "inet", NFT_TABLE])
+        state["firewall_installed"] = True
+        self._write_state(state)
         self._exec([
             "nft", "add", "chain", "inet", NFT_TABLE, "output",
             "{ type filter hook output priority -150; policy accept; }",
@@ -239,12 +241,9 @@ class TemporaryDNSHelper:
                 ])
 
     def _remove_dns_egress_guard(self):
-        code, output = _run(["nft", "list", "table", "inet", NFT_TABLE], runner=self.runner)
+        code, _ = _run(["nft", "list", "table", "inet", NFT_TABLE], runner=self.runner)
         if code == 0:
             self._exec(["nft", "delete", "table", "inet", NFT_TABLE])
-        elif "not found" not in output.casefold() and "does not exist" not in output.casefold():
-            if output:
-                raise DNSHelperError("Не удалось проверить таблицу DNS-защиты: " + output)
 
     def _route_via_tun(self, servers: list[str], tunnel: str):
         for server in servers:
@@ -321,13 +320,13 @@ class TemporaryDNSHelper:
         state = {
             "owner": "adguard-vpn-desktop-dns", "version": 1,
             "provider": provider, "servers": normalized, "tunnel": tunnel,
-            "vpn_uid": vpn_uid, "firewall_table": NFT_TABLE,
+            "vpn_uid": vpn_uid, "firewall_table": NFT_TABLE, "firewall_installed": False,
             "devices": snapshots, "phase": "intent",
         }
         self._write_state(state)
         applied = []
         try:
-            self._install_dns_egress_guard([item["device"] for item in snapshots])
+            self._install_dns_egress_guard([item["device"] for item in snapshots], state)
             state["phase"] = "guarded"
             self._write_state(state)
             v4 = " ".join(x for x in normalized if ":" not in x)
@@ -401,12 +400,14 @@ class TemporaryDNSHelper:
             state["phase"] = "restore-pending"
             self._write_state(state)
             raise DNSHelperError("Не удалось восстановить все подключения; DNS-защита оставлена включённой, watchdog повторит попытку: " + "; ".join(failures))
-        try:
-            self._remove_dns_egress_guard()
-        except DNSHelperError as exc:
-            state["phase"] = "restore-pending"
-            self._write_state(state)
-            raise DNSHelperError("Исходные DNS восстановлены, но DNS-защита пока не снята; watchdog повторит попытку: " + str(exc)) from exc
+        if state.get("firewall_installed"):
+            try:
+                self._remove_dns_egress_guard()
+                state["firewall_installed"] = False
+            except DNSHelperError as exc:
+                state["phase"] = "restore-pending"
+                self._write_state(state)
+                raise DNSHelperError("Исходные DNS восстановлены, но DNS-защита пока не снята; watchdog повторит попытку: " + str(exc)) from exc
         self.state_file.unlink(missing_ok=True)
         return {"restored": True, "devices": restored}
 
