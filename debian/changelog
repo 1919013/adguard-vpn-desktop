@@ -1,3 +1,12 @@
+adguard-vpn-desktop (0.2.10) unstable; urgency=medium
+
+  * Prevent the Program AdGuard tab from crashing when backup metadata is inaccessible.
+  * Report backup-list permission errors clearly instead of presenting them as an empty list.
+  * Preserve root-only access to backup archives while allowing safe metadata inspection.
+  * Add regression coverage for PermissionError during backup directory inspection.
+
+ -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Wed, 09 Dec 2026 16:00:00 +0300
+
 adguard-vpn-desktop (0.2.9) unstable; urgency=medium
 
   * Keep the main window within the active monitor work area on startup and resize.
