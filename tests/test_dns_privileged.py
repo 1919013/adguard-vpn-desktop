@@ -46,7 +46,7 @@ class FakeNetwork:
 
     def helper(self, state_file):
         return TemporaryDNSHelper(state_file=state_file, runner=self.runner,
-                                   euid=lambda: 0, which=lambda name: "/usr/bin/" + name)
+                                   euid=lambda: 0, which=lambda name: "/usr/bin/" + name,\n                                   state_owner=os.getuid)
 
 
 class TemporaryDNSHelperTests(unittest.TestCase):
