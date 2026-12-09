@@ -88,16 +88,27 @@ def build_program_tab():
 
     def refresh_backups(*_):
         backup_combo.remove_all()
-        backups = program_manager.list_backups()
+        backups, listing_error = program_manager.list_backups_with_status()
         for item in backups:
             status = "архив найден (проверка при восстановлении)" if item.get("available") else "архив отсутствует"
             label = f"{item.get('version', '?')} · {item.get('created_utc', '?')} · {status}"
             backup_combo.append(item["id"], label)
         if backups:
             backup_combo.set_active(0)
-        backup_summary.set_text(
-            f"Найдено резервных копий: {len(backups)}. Архивы хранятся в системном каталоге и доступны только администратору."
-        )
+        if listing_error:
+            backup_summary.set_text(
+                "Список резервных копий сейчас недоступен. "
+                + listing_error
+                + " Проверьте права системного каталога; само приложение продолжит работу."
+            )
+        elif backups:
+            backup_summary.set_text(
+                f"Найдено резервных копий: {len(backups)}. Архивы доступны только администратору."
+            )
+        else:
+            backup_summary.set_text(
+                "Резервных копий пока нет. Они появятся здесь после создания первой копии."
+            )
 
     def run_cli_action(label, operation, heading):
         def done(result):
