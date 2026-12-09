@@ -39,6 +39,16 @@ class ProgramManagerTests(unittest.TestCase):
             ["/opt/adguardvpn_cli/adguardvpn-cli", "check-update"], timeout=90
         )
 
+    def test_backup_listing_handles_permission_denied(self):
+        with mock.patch.object(
+            program_manager.BACKUP_METADATA_DIR,
+            "lstat",
+            side_effect=PermissionError(13, "Permission denied"),
+        ):
+            items, error = program_manager.list_backups_with_status()
+        self.assertEqual(items, [])
+        self.assertIn("Нет доступа к каталогу резервных копий", error)
+
     def test_backup_listing_ignores_invalid_metadata(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
