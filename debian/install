@@ -12,6 +12,6 @@ tools/adguard-vpn-desktop-program-helper usr/libexec
 tools/adguard-vpn-desktop-dns-helper usr/libexec
 tools/adguard-vpn-desktop-dns-guard usr/libexec
 data/polkit-1/actions/org.adguard-vpn-desktop.policy usr/share/polkit-1/actions
-data/polkit-1/actions/org.adguard-vpn-desktop-dns.policy usr/share/polkit-1/actions
 debian/adguard-vpn-desktop-dns-guard.service lib/systemd/system
+debian/adguard-vpn-desktop.tmpfiles usr/lib/tmpfiles.d/adguard-vpn-desktop.conf
 adguard-vpn-desktop.desktop usr/share/applications
