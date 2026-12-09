@@ -219,8 +219,8 @@ class TemporaryDNSHelper:
                 f"ожидались {', '.join(expected)}, получены {', '.join(sorted(actual)) or 'пусто'}."
             )
 
-    def _install_dns_egress_guard(self, devices: list[str], state: dict):
-        """Block classic DNS leaving physical devices while temporary DNS is active."""
+    def _install_dns_egress_guard(self, tunnel: str, state: dict):
+        """Block classic DNS leaving every interface except loopback and the VPN TUN."""
         code, _ = _run(["nft", "list", "table", "inet", NFT_TABLE], runner=self.runner)
         if code == 0:
             raise DNSHelperError("Таблица DNS-защиты уже существует; автоматическое изменение отменено.")
@@ -231,14 +231,14 @@ class TemporaryDNSHelper:
             "nft", "add", "chain", "inet", NFT_TABLE, "output",
             "{ type filter hook output priority -150; policy accept; }",
         ])
-        for device in devices:
-            if not DEVICE_RE.fullmatch(device):
-                raise DNSHelperError("Недопустимое имя сетевого устройства для DNS-защиты.")
-            for protocol in ("udp", "tcp"):
-                self._exec([
-                    "nft", "add", "rule", "inet", NFT_TABLE, "output",
-                    "oifname", device, protocol, "dport", "53", "drop",
-                ])
+        if not TUN_RE.fullmatch(tunnel or ""):
+            raise DNSHelperError("Недопустимое имя TUN для DNS-защиты.")
+        for protocol in ("udp", "tcp"):
+            self._exec([
+                "nft", "add", "rule", "inet", NFT_TABLE, "output",
+                "oifname", "!=", "lo", "oifname", "!=", tunnel,
+                protocol, "dport", "53", "drop",
+            ])
 
     def _remove_dns_egress_guard(self):
         code, output = _run(["nft", "list", "table", "inet", NFT_TABLE], runner=self.runner)
@@ -323,7 +323,7 @@ class TemporaryDNSHelper:
         self._write_state(state)
         applied = []
         try:
-            self._install_dns_egress_guard([item["device"] for item in snapshots], state)
+            self._install_dns_egress_guard(tunnel, state)
             state["phase"] = "guarded"
             self._write_state(state)
             self._route_via_tun(normalized, tunnel)
@@ -444,7 +444,7 @@ class TemporaryDNSHelper:
                 code, _ = _run(["nft", "list", "table", "inet", NFT_TABLE], runner=self.runner)
                 if code != 0:
                     devices = [item.get("device") for item in state.get("devices", [])]
-                    self._install_dns_egress_guard(devices, state)
+                    self._install_dns_egress_guard(state.get("tunnel"), state)
                     return True
             return False
         finally:
