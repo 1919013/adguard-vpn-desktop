@@ -125,6 +125,14 @@ class TemporaryDNSHelperTests(unittest.TestCase):
         self.assertFalse(self.fake.nft_exists)
         self.assertGreaterEqual(sum(1 for c in self.fake.commands if c[:3] == ["nmcli", "device", "modify"]), 3)
 
+    def test_refuses_preexisting_firewall_table_without_deleting_it(self):
+        self.fake.nft_exists = True
+        with patch.object(TemporaryDNSHelper, "_probe_dns", return_value=None):
+            with self.assertRaises(DNSHelperError):
+                self._apply()
+        self.assertTrue(self.fake.nft_exists)
+        self.assertFalse(os.path.exists(self.state_file))
+
     def test_watchdog_restores_after_vpn_disconnect(self):
         self._apply()
         self.fake.vpn_connected = False
