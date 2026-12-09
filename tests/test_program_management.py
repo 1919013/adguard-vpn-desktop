@@ -40,11 +40,9 @@ class ProgramManagerTests(unittest.TestCase):
         )
 
     def test_backup_listing_handles_permission_denied(self):
-        with mock.patch.object(
-            program_manager.BACKUP_METADATA_DIR,
-            "lstat",
-            side_effect=PermissionError(13, "Permission denied"),
-        ):
+        inaccessible_dir = mock.Mock()
+        inaccessible_dir.lstat.side_effect = PermissionError(13, "Permission denied")
+        with mock.patch.object(program_manager, "BACKUP_METADATA_DIR", inaccessible_dir):
             items, error = program_manager.list_backups_with_status()
         self.assertEqual(items, [])
         self.assertIn("Нет доступа к каталогу резервных копий", error)
