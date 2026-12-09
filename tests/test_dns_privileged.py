@@ -1,0 +1,116 @@
+"""Tests for transactional, runtime-only NetworkManager DNS helper."""
+import json
+import os
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from services.dns_privileged import DNSHelperError, TemporaryDNSHelper
+
+
+class FakeNetwork:
+    def __init__(self):
+        self.commands = []
+        self.fail_once = False
+        self.vpn_connected = True
+
+    def runner(self, argv, **kwargs):
+        self.commands.append(list(argv))
+        if argv[:2] == ["adguardvpn-cli", "status"]:
+            out = "Connected to TALLINN in TUN mode, running on tun0" if self.vpn_connected else "Disconnected"
+            return SimpleNamespace(returncode=0, stdout=out)
+        if argv[:2] == ["nmcli", "--colors"]:
+            return SimpleNamespace(returncode=0, stdout="enp1s0:ethernet:connected\nwlp2s0:wifi:connected\ntun0:tun:connected")
+        if argv[:2] == ["nmcli", "--get-values"]:
+            dev = argv[-1]
+            return SimpleNamespace(returncode=0, stdout=("uuid-wired" if dev == "enp1s0" else "uuid-wifi"))
+        if "connection" in argv and "show" in argv:
+            return SimpleNamespace(returncode=0, stdout=(
+                "ipv4.dns:192.168.1.1\nipv4.ignore-auto-dns:no\n"
+                "ipv6.dns:2001:db8::1\nipv6.ignore-auto-dns:no"
+            ))
+        if argv[:3] in (["ip", "-4", "route"], ["ip", "-6", "route"]):
+            return SimpleNamespace(returncode=0, stdout='[{"dev":"tun0"}]')
+        if argv[:3] == ["nmcli", "device", "modify"]:
+            if self.fail_once and "wlp2s0" in argv:
+                self.fail_once = False
+                return SimpleNamespace(returncode=1, stdout="simulated failure")
+            return SimpleNamespace(returncode=0, stdout="success")
+        return SimpleNamespace(returncode=0, stdout="")
+
+    def helper(self, state_file):
+        return TemporaryDNSHelper(state_file=state_file, runner=self.runner,
+                                   euid=lambda: 0, which=lambda name: "/usr/bin/" + name)
+
+
+class TemporaryDNSHelperTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.state_file = os.path.join(self.tmp.name, "dns-runtime.json")
+        self.fake = FakeNetwork()
+        self.helper = self.fake.helper(self.state_file)
+        self.env = patch.dict(os.environ, {"PKEXEC_UID": "0"})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def _apply(self):
+        with patch.object(TemporaryDNSHelper, "_probe_dns", return_value=None):
+            return self.helper.apply(provider="cloudflare",
+                servers=["1.1.1.1", "2606:4700:4700::1111"], tunnel="tun0")
+
+    def test_apply_and_restore_are_runtime_only_and_private(self):
+        result = self._apply()
+        self.assertTrue(result["active"])
+        self.assertEqual(set(result["devices"]), {"enp1s0", "wlp2s0"})
+        with open(self.state_file, encoding="utf-8") as stream:
+            state = json.load(stream)
+        self.assertEqual(state["owner"], "adguard-vpn-desktop-dns")
+        self.assertEqual(os.stat(self.state_file).st_mode & 0o777, 0o600)
+        self.assertTrue(any(c[:3] == ["nmcli", "device", "modify"] for c in self.fake.commands))
+        self.assertFalse(any("connection" in c and "modify" in c for c in self.fake.commands))
+        self.assertTrue(self.helper.restore()["restored"])
+        self.assertFalse(os.path.exists(self.state_file))
+
+    def test_refuses_dns_server_route_outside_vpn(self):
+        original = self.fake.runner
+        def runner(argv, **kwargs):
+            if argv[:3] == ["ip", "-4", "route"]:
+                return SimpleNamespace(returncode=0, stdout='[{"dev":"enp1s0"}]')
+            return original(argv, **kwargs)
+        self.helper.runner = runner
+        with patch.object(TemporaryDNSHelper, "_probe_dns", return_value=None):
+            with self.assertRaises(DNSHelperError):
+                self._apply()
+        self.assertFalse(os.path.exists(self.state_file))
+        self.assertFalse(any(c[:3] == ["nmcli", "device", "modify"] for c in self.fake.commands))
+
+    def test_partial_apply_failure_rolls_back_all_devices(self):
+        self.fake.fail_once = True
+        with patch.object(TemporaryDNSHelper, "_probe_dns", return_value=None):
+            with self.assertRaises(DNSHelperError):
+                self._apply()
+        self.assertFalse(os.path.exists(self.state_file))
+        self.assertGreaterEqual(sum(1 for c in self.fake.commands if c[:3] == ["nmcli", "device", "modify"]), 3)
+
+    def test_watchdog_restores_after_vpn_disconnect(self):
+        self._apply()
+        self.fake.vpn_connected = False
+        self.assertTrue(self.helper.watchdog_once())
+        self.assertFalse(os.path.exists(self.state_file))
+
+    def test_restore_keeps_state_if_nmcli_cannot_be_queried(self):
+        self._apply()
+        def failed_runner(argv, **kwargs):
+            if argv[:2] == ["nmcli", "--colors"]:
+                return SimpleNamespace(returncode=1, stdout="NetworkManager unavailable")
+            return self.fake.runner(argv, **kwargs)
+        self.helper.runner = failed_runner
+        with self.assertRaises(DNSHelperError):
+            self.helper.restore()
+        self.assertTrue(os.path.exists(self.state_file))
+
+
+if __name__ == "__main__":
+    unittest.main()
