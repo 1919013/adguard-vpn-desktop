@@ -21,7 +21,7 @@ class FakeNetwork:
         if argv[:2] == ["adguardvpn-cli", "status"]:
             out = "Connected to TALLINN in TUN mode, running on tun0" if self.vpn_connected else "Disconnected"
             return SimpleNamespace(returncode=0, stdout=out)
-        if argv[:2] == ["nmcli", "--colors"]:
+        if argv[:2] == ["nmcli", "--colors"] and argv[-2:] == ["device", "status"]:
             return SimpleNamespace(returncode=0, stdout="enp1s0:ethernet:connected\nwlp2s0:wifi:connected\ntun0:tun:connected")
         if argv[:2] == ["nmcli", "--get-values"]:
             dev = argv[-1]
