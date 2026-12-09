@@ -11,6 +11,7 @@ import argparse
 import ipaddress
 import json
 import os
+import pwd
 import re
 import shutil
 import socket
@@ -105,34 +106,58 @@ class TemporaryDNSHelper:
             except FileNotFoundError:
                 pass
 
-    def _vpn_interface(self) -> str | None:
-        code, output = _run(["adguardvpn-cli", "status"], runner=self.runner)
+    def _vpn_interface(self, uid: int | None = None) -> str | None:
+        if uid is None:
+            state = self._read_state()
+            uid = state.get("vpn_uid") if state else None
+        if uid is None:
+            raw_uid = os.environ.get("PKEXEC_UID")
+            if raw_uid is None or not raw_uid.isdigit():
+                return None
+            uid = int(raw_uid)
+        try:
+            account = pwd.getpwuid(int(uid))
+        except (KeyError, TypeError, ValueError):
+            return None
+        if int(uid) == 0:
+            command = ["adguardvpn-cli", "status"]
+        else:
+            runuser = self.which("runuser")
+            if not runuser:
+                return None
+            command = [
+                runuser, "-u", account.pw_name, "--", "env",
+                f"HOME={account.pw_dir}",
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "adguardvpn-cli", "status",
+            ]
+        code, output = _run(command, runner=self.runner)
         if code:
             return None
-        clean = re.sub(r"\x1b\[[0-9;]*m", "", output)
+        clean = re.sub(r"\\x1b\\[[0-9;]*m", "", output)
         match = re.search(r"Connected to .+?running on ([A-Za-z0-9_.:-]+)", clean, re.I)
         return match.group(1) if match else None
 
     def _active_devices(self) -> list[tuple[str, str, str]]:
-        output = self._exec(["nmcli", "--colors", "no", "--terse",
-                             "--fields", "DEVICE,TYPE,STATE,CON-UUID", "device", "status"])
+        output = self._exec([
+            "nmcli", "--colors", "no", "--terse", "--escape", "yes",
+            "--fields", "DEVICE,TYPE,STATE", "device", "status",
+        ])
         devices = []
         for line in output.splitlines():
             fields = line.split(":")
-            if len(fields) < 4:
+            if len(fields) < 3:
                 continue
-            device, kind, state, uuid = (x.replace(r"\\:", ":") for x in fields[:4])
+            device, kind, state = (x.replace(r"\\:", ":") for x in fields[:3])
             if not DEVICE_RE.fullmatch(device):
                 continue
             if state.casefold() not in ("connected", "100 (connected)"):
                 continue
             if kind.casefold() not in ("ethernet", "wifi"):
                 continue
-            if not uuid or uuid == "--":
-                continue
-            devices.append((device, kind.casefold(), uuid))
-        if not devices:
-            raise DNSHelperError("Не найдено активных Ethernet/Wi-Fi подключений NetworkManager.")
+            uuid = self._exec(["nmcli", "--get-values", "GENERAL.CON-UUID", "device", "show", device]).strip()
+            if uuid and uuid != "--":
+                devices.append((device, kind.casefold(), uuid))
         return devices
 
     def _connection_settings(self, uuid: str) -> dict:
@@ -189,7 +214,11 @@ class TemporaryDNSHelper:
             raise DNSHelperError("Список DNS содержит некорректный IP-адрес.") from exc
         if not normalized:
             raise DNSHelperError("Список DNS-серверов пуст.")
-        if self._vpn_interface() != tunnel:
+        raw_uid = os.environ.get("PKEXEC_UID")
+        if raw_uid is None or not raw_uid.isdigit():
+            raise DNSHelperError("Polkit не передал UID пользователя, запустившего DNS-применение.")
+        vpn_uid = int(raw_uid)
+        if self._vpn_interface(vpn_uid) != tunnel:
             raise DNSHelperError("AdGuard VPN CLI не подтверждает указанный активный TUN.")
         if self._read_state() is not None:
             raise DNSHelperError("Временный DNS уже применён. Сначала восстановите исходные настройки.")
@@ -206,9 +235,12 @@ class TemporaryDNSHelper:
                 "device": device, "type": kind, "uuid": uuid,
                 "settings": self._connection_settings(uuid),
             })
+        if not snapshots:
+            raise DNSHelperError("Не найдено активных Ethernet/Wi-Fi подключений для временного DNS.")
         state = {
             "owner": "adguard-vpn-desktop-dns", "version": 1,
             "provider": provider, "servers": normalized, "tunnel": tunnel,
+            "vpn_uid": vpn_uid,
             "devices": snapshots, "phase": "intent",
         }
         self._write_state(state)
@@ -247,12 +279,7 @@ class TemporaryDNSHelper:
         if state is None:
             return {"restored": True, "already_clear": True}
         failures, restored = [], []
-        active = {}
-        try:
-            active = {device: uuid for device, _kind, uuid in self._active_devices()}
-        except DNSHelperError:
-            # Disconnected devices have already lost their runtime overrides.
-            active = {}
+        active = {device: uuid for device, _kind, uuid in self._active_devices()}
         for item in reversed(state.get("devices", [])):
             device, uuid = item.get("device"), item.get("uuid")
             if not isinstance(device, str) or not DEVICE_RE.fullmatch(device):
@@ -295,7 +322,7 @@ class TemporaryDNSHelper:
         state = self._read_state()
         if state is None:
             return False
-        if self._vpn_interface() != state.get("tunnel"):
+        if self._vpn_interface(state.get("vpn_uid")) != state.get("tunnel"):
             self.restore()
             return True
         return False
