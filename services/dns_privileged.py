@@ -49,9 +49,10 @@ def _split_nmcli(value: str) -> list[str]:
 class TemporaryDNSHelper:
     def __init__(self, *, state_file: Path = STATE_FILE,
                  runner: Callable = subprocess.run, euid: Callable = os.geteuid,
-                 which: Callable = shutil.which):
+                 which: Callable = shutil.which, state_owner: Callable[[], int] = lambda: 0):
         self.state_file = Path(state_file)
         self.runner, self.euid, self.which = runner, euid, which
+        self.state_owner = state_owner
 
     def _exec(self, argv: list[str]) -> str:
         code, output = _run(argv, runner=self.runner)
@@ -72,7 +73,7 @@ class TemporaryDNSHelper:
             return None
         if not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode):
             raise DNSHelperError("Файл DNS-состояния должен быть обычным файлом.")
-        if info.st_uid != 0 or stat.S_IMODE(info.st_mode) != 0o600:
+        if info.st_uid != self.state_owner() or stat.S_IMODE(info.st_mode) != 0o600:
             raise DNSHelperError("Небезопасный владелец или права файла DNS-состояния.")
         try:
             data = json.loads(self.state_file.read_text(encoding="utf-8"))
