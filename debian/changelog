@@ -6,7 +6,7 @@ adguard-vpn-desktop (0.2.11) unstable; urgency=medium
   * Snapshot active connection DNS settings in a root-owned 0600 state file before applying changes.
   * Verify VPN TUN routing and DNS server reachability before applying temporary DNS.
   * Add a systemd watchdog to restore DNS after VPN loss and recover pending restoration after reboot.
-  * Block UDP/TCP DNS traffic on physical interfaces with a dedicated temporary nftables table while the selected DNS is active.
+  * Block UDP/TCP DNS traffic outside loopback and the active VPN TUN with a dedicated temporary nftables table while the selected DNS is active.
   * Restore DNS and remove the temporary firewall table when the watchdog service stops.
   * Keep NetworkManager connection profiles on disk unchanged.
 
