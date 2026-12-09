@@ -117,19 +117,23 @@ def install_update() -> tuple[int, str]:
     return _run_privileged("update")
 
 
-def list_backups() -> list[dict]:
-    """Read public backup metadata; archive contents remain root-only."""
-    if not BACKUP_METADATA_DIR.exists():
-        return []
+def list_backups_with_status() -> tuple[list[dict], str | None]:
+    """Read public metadata without allowing filesystem permissions to crash the GUI."""
     try:
-        BACKUP_METADATA_DIR.lstat()
+        metadata = BACKUP_METADATA_DIR.lstat()
+    except FileNotFoundError:
+        return [], None
+    except OSError as exc:
+        return [], f"Нет доступа к каталогу резервных копий: {exc}"
+
+    try:
         if BACKUP_METADATA_DIR.is_symlink() or not BACKUP_METADATA_DIR.is_dir():
-            return []
+            return [], "Каталог резервных копий имеет небезопасный тип."
         results = []
         for path in sorted(BACKUP_METADATA_DIR.glob("*.json"), reverse=True):
-            if path.is_symlink() or not path.is_file():
-                continue
             try:
+                if path.is_symlink() or not path.is_file():
+                    continue
                 data = json.loads(path.read_text(encoding="utf-8"))
                 backup_id = data.get("id")
                 if (
@@ -145,6 +149,11 @@ def list_backups() -> list[dict]:
                 results.append(data)
             except (OSError, ValueError, TypeError):
                 continue
-        return results
-    except OSError:
-        return []
+        return results, None
+    except OSError as exc:
+        return [], f"Не удалось прочитать список резервных копий: {exc}"
+
+
+def list_backups() -> list[dict]:
+    """Backward-compatible metadata listing; archives remain root-only."""
+    return list_backups_with_status()[0]
