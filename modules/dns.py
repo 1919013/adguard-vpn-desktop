@@ -1,248 +1,249 @@
-"""DNS and protection tab.
-
-The GTK view is deliberately thin: all NetworkManager changes are delegated to
-services.dns_manager.DNSManager, which enforces the test-profile allowlist.
-"""
+"""DNS provider selection and temporary NetworkManager DNS controls."""
 from __future__ import annotations
 
 import threading
 from typing import Callable
 
-from services.dns_manager import DNSManager, DNSManagerError, TEST_PROFILES
+from core.commands import run_cli
+from services.dns_catalog import PROVIDERS, resolve, validate_custom
+from services.polkit_dns import PolkitDNSClient
 
 
 class DNSController:
-    """Small UI-independent facade, convenient to test and reuse."""
+    """UI-independent DNS selection and privileged runtime operations."""
 
-    def __init__(self, manager: DNSManager | None = None):
-        self.manager = manager or DNSManager()
+    def __init__(self, client=None, cli_runner=run_cli):
+        self.client = client or PolkitDNSClient()
+        self.cli_runner = cli_runner
 
-    def get_status(self) -> dict:
-        return self.manager.status()
+    def vpn_interface(self) -> str:
+        code, output = self.cli_runner(["status"], timeout=8)
+        if code:
+            raise RuntimeError("Не удалось проверить состояние AdGuard VPN CLI: " + output)
+        import re
+        clean = re.sub(r"\x1b\[[0-9;]*m", "", output or "")
+        match = re.search(r"Connected to .+?running on ([A-Za-z0-9_.:-]+)", clean, re.I)
+        if not match:
+            raise RuntimeError("Сначала подключите AdGuard VPN в режиме TUN.")
+        return match.group(1)
 
-    def get_dry_run(self) -> dict:
-        return self.manager.dry_run()
+    def apply(self, provider: str, mode: str, custom_v4: str = "", custom_v6: str = "") -> dict:
+        if provider == "system":
+            return self.restore()
+        if provider == "custom":
+            addresses = validate_custom(custom_v4, custom_v6)
+        else:
+            addresses = resolve(provider, mode)
+        servers = tuple(addresses["ipv4"] + addresses["ipv6"])
+        return self.client.apply(provider, self.vpn_interface(), servers)
 
-    def create_backup(self):
-        return self.manager.create_backup()
+    def restore(self) -> dict:
+        return self.client.restore()
 
-    def apply(self) -> None:
-        self.manager.apply_adguard_dns()
-
-    def validate_backup(self) -> dict:
-        return self.manager.validate_backup()
-
-    def restore(self) -> None:
-        self.manager.restore()
+    def status(self) -> dict:
+        return self.client.status()
 
 
-def build_dns_tab(manager: DNSManager | None = None):
-    """Build and return a GTK 3 DNS tab widget.
-
-    GTK is imported lazily so the controller remains importable in headless
-    test environments. Long-running operations execute on worker threads.
-    """
+def build_dns_tab(client=None):
+    """Build the DNS tab. GTK is imported lazily for headless tests."""
     import gi
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gtk, GLib
 
-    controller = DNSController(manager)
+    controller = DNSController(client)
     root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     root.set_border_width(14)
 
-    title = Gtk.Label()
-    title.set_markup("<b>DNS и защита</b>")
-    title.set_xalign(0)
-    root.pack_start(title, False, False, 0)
+    heading = Gtk.Label()
+    heading.set_markup("<b>DNS и защита</b>")
+    heading.set_xalign(0)
+    root.pack_start(heading, False, False, 0)
 
-    warning = Gtk.Label()
-    warning.set_xalign(0)
-    warning.set_line_wrap(True)
-    warning.set_markup(
-        "<b>Безопасный тестовый режим.</b> Изменения разрешены только для "
-        + ", ".join(TEST_PROFILES)
-        + ". Активные пользовательские профили не изменяются."
+    note = Gtk.Label()
+    note.set_xalign(0)
+    note.set_line_wrap(True)
+    note.set_markup(
+        "DNS применяется <b>временно</b> только к активным Ethernet/Wi-Fi "
+        "подключениям NetworkManager. Профили на диске не изменяются. "
+        "При отключении VPN или перезапуске системы служба восстановления "
+        "возвращает исходные параметры. DNS-over-HTTPS/TLS здесь не включён."
     )
-    root.pack_start(warning, False, False, 0)
+    root.pack_start(note, False, False, 0)
 
-    profile_label = Gtk.Label(label="DNS AdGuard: 46.243.231.30, 46.243.231.31")
-    profile_label.set_xalign(0)
-    root.pack_start(profile_label, False, False, 0)
+    grid = Gtk.Grid(column_spacing=10, row_spacing=8)
+    root.pack_start(grid, False, False, 0)
 
-    status_view = Gtk.TextView()
-    status_view.set_editable(False)
-    status_view.set_cursor_visible(False)
-    status_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
-    status_view.get_buffer().set_text(
-        "Нажмите «Проверить состояние», чтобы прочитать настройки. "
-        "До этого момента сетевые параметры не меняются."
-    )
+    provider_label = Gtk.Label(label="Провайдер:")
+    provider_label.set_xalign(0)
+    grid.attach(provider_label, 0, 0, 1, 1)
+    provider = Gtk.ComboBoxText()
+    provider_items = [(key, item["label"]) for key, item in PROVIDERS.items()]
+    provider_items.extend([("custom", "Собственный DNS"), ("system", "Системный DNS (восстановить)")])
+    for key, label in provider_items:
+        provider.append(key, label)
+    provider.set_active_id("adguard")
+    grid.attach(provider, 1, 0, 1, 1)
+
+    mode_label = Gtk.Label(label="Режим:")
+    mode_label.set_xalign(0)
+    grid.attach(mode_label, 0, 1, 1, 1)
+    mode = Gtk.ComboBoxText()
+    grid.attach(mode, 1, 1, 1, 1)
+
+    custom_v4_label = Gtk.Label(label="IPv4:")
+    custom_v4_label.set_xalign(0)
+    custom_v4 = Gtk.Entry()
+    custom_v4.set_placeholder_text("Например: 1.1.1.1, 1.0.0.1")
+    grid.attach(custom_v4_label, 0, 2, 1, 1)
+    grid.attach(custom_v4, 1, 2, 1, 1)
+
+    custom_v6_label = Gtk.Label(label="IPv6:")
+    custom_v6_label.set_xalign(0)
+    custom_v6 = Gtk.Entry()
+    custom_v6.set_placeholder_text("Необязательно: IPv6 DNS-адреса")
+    grid.attach(custom_v6_label, 0, 3, 1, 1)
+    grid.attach(custom_v6, 1, 3, 1, 1)
+
+    preview = Gtk.Label()
+    preview.set_xalign(0)
+    preview.set_line_wrap(True)
+    root.pack_start(preview, False, False, 0)
+
+    output = Gtk.TextView()
+    output.set_editable(False)
+    output.set_cursor_visible(False)
+    output.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+    output.get_buffer().set_text("DNS не изменён. Выберите провайдера и нажмите «Проверить состояние».")
     scroller = Gtk.ScrolledWindow()
     scroller.set_hexpand(True)
     scroller.set_vexpand(True)
-    scroller.add(status_view)
+    scroller.add(output)
     root.pack_start(scroller, True, True, 0)
 
-    action_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-    root.pack_start(action_row, False, False, 0)
-    action_row2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-    root.pack_start(action_row2, False, False, 0)
-
+    row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    root.pack_start(row, False, False, 0)
     buttons = []
 
-    def set_text(value: str):
-        status_view.get_buffer().set_text(value)
+    def set_output(text: str):
+        output.get_buffer().set_text(text)
 
-    def show_error(exc: Exception):
-        set_text("ОШИБКА\n\n" + str(exc))
+    def update_modes(*_args):
+        selected = provider.get_active_id()
+        mode.remove_all()
+        if selected in PROVIDERS:
+            for key, item in PROVIDERS[selected]["modes"].items():
+                mode.append(key, item["label"])
+            mode.set_active(0)
+        is_custom = selected == "custom"
+        custom_v4_label.set_visible(is_custom)
+        custom_v4.set_visible(is_custom)
+        custom_v6_label.set_visible(is_custom)
+        custom_v6.set_visible(is_custom)
+        mode_label.set_visible(selected in PROVIDERS)
+        mode.set_visible(selected in PROVIDERS)
+        if selected == "system":
+            preview.set_text("Системный DNS: будут восстановлены исходные параметры подключений.")
+        elif selected == "custom":
+            preview.set_text("Укажите собственные IPv4/IPv6 DNS-адреса.")
+        else:
+            preview.set_text("")
+
+    provider.connect("changed", update_modes)
+    update_modes()
 
     def run_async(label: str, operation: Callable, formatter: Callable = str):
         for button in buttons:
             button.set_sensitive(False)
-        set_text(label + "\n\nВыполняется…")
+        set_output(label + "\n\nВыполняется…")
 
         def worker():
             try:
                 result = operation()
-                message = formatter(result)
-                GLib.idle_add(finish, message, None)
+                message, error = formatter(result), None
             except Exception as exc:
-                GLib.idle_add(finish, None, exc)
+                message, error = None, exc
+            GLib.idle_add(finish, message, error)
 
         def finish(message, error):
             for button in buttons:
                 button.set_sensitive(True)
-            if error is not None:
-                show_error(error)
-            else:
-                set_text(message)
+            set_output(("ОШИБКА\n\n" + str(error)) if error else message)
             return False
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def format_status(data: dict) -> str:
-        lines = [
-            "СОСТОЯНИЕ DNS",
-            "",
-            "VPN TUN: " + ("подтверждён" if data["vpn_connected_tun"] else "не подтверждён"),
-            "",
-            "Ответ AdGuard VPN CLI:",
-            data["vpn_output"] or "Нет данных",
-            "",
-            "ТЕСТОВЫЕ ПРОФИЛИ NETWORKMANAGER",
-        ]
-        for profile, details in data["profiles"].items():
-            lines.extend(["", f"[{profile}]"])
-            if details.get("not_created"):
-                lines.append("Статус: тестовый профиль ещё не создан.")
-                lines.append("Это не ошибка: NetworkManager пока не содержит такой профиль.")
-            elif "error" in details:
-                lines.append("Ошибка чтения существующего профиля: " + details["error"])
-            else:
-                lines.append("Статус: профиль найден.")
-                lines.append("Активное устройство: " + str(details["active_device"] or "нет"))
-                for key, value in details["settings"].items():
-                    lines.append(f"{key}: {value}")
-        lines.extend([
-            "",
-            "Примечание: чтение конфигурации не является полноценным DNS leak test.",
-        ])
-        return "\n".join(lines)
+    def format_status(data):
+        if not data.get("active"):
+            return "Временный DNS не активирован. Системные DNS-параметры не изменялись."
+        return (
+            "ВРЕМЕННЫЙ DNS АКТИВЕН\n"
+            f"Провайдер: {data.get('provider')}\n"
+            f"Устройства: {', '.join(data.get('devices', []))}\n"
+            f"Серверы: {', '.join(data.get('servers', []))}\n"
+            f"Состояние: {data.get('phase')}"
+        )
 
-    def format_dry_run(data: dict) -> str:
-        lines = [
-            "ПРЕДВАРИТЕЛЬНЫЙ ПЛАН — DRY RUN",
-            "Изменения запрещены.",
-            "VPN TUN: " + ("да" if data["vpn_connected_tun"] else "нет"),
-            "",
-        ]
-        for profile, details in data["profiles"].items():
-            lines.append(profile)
-            if details.get("not_created"):
-                lines.append("Статус: тестовый профиль ещё не создан; изменений не требуется.")
-            else:
-                lines.append("Активное устройство: " + str(details["active_device"] or "нет"))
-                lines.append(
-                    "Планируемый DNS: "
-                    + (", ".join(details["planned_dns"]) if details["planned_dns"] else "не применяется: профиль не активен")
-                )
-            lines.append("")
-        lines.append("Сетевые настройки не изменялись.")
-        return "\n".join(lines)
+    def format_apply(data):
+        return (
+            "DNS ВРЕМЕННО ПРИМЕНЁН\n"
+            f"Провайдер: {data.get('provider')}\n"
+            f"Устройства: {', '.join(data.get('devices', []))}\n"
+            f"Серверы: {', '.join(data.get('servers', []))}\n"
+            "Исходные параметры сохранены в защищённом системном состоянии."
+        )
 
-    def confirm(message: str, callback: Callable):
+    def add_button(label, callback):
+        button = Gtk.Button(label=label)
+        button.connect("clicked", lambda *_: callback())
+        row.pack_start(button, False, False, 0)
+        buttons.append(button)
+
+    def confirm(parent, title, detail, callback):
         dialog = Gtk.MessageDialog(
-            transient_for=root.get_toplevel() if isinstance(root.get_toplevel(), Gtk.Window) else None,
+            transient_for=parent if isinstance(parent, Gtk.Window) else None,
             flags=Gtk.DialogFlags.MODAL,
             message_type=Gtk.MessageType.WARNING,
             buttons=Gtk.ButtonsType.CANCEL,
-            text="Подтвердите операцию",
+            text=title,
         )
-        dialog.format_secondary_text(message)
+        dialog.format_secondary_text(detail)
         dialog.add_button("Продолжить", Gtk.ResponseType.OK)
         response = dialog.run()
         dialog.destroy()
         if response == Gtk.ResponseType.OK:
             callback()
 
-    def add_button(parent, label, tooltip, callback):
-        button = Gtk.Button(label=label)
-        button.set_tooltip_text(tooltip)
-        button.connect("clicked", lambda _button: callback())
-        parent.pack_start(button, False, False, 0)
-        buttons.append(button)
-        return button
-
-    add_button(
-        action_row, "Проверить состояние",
-        "Прочитать статус VPN и настройки тестовых профилей",
-        lambda: run_async("Чтение состояния", controller.get_status, format_status),
-    )
-    add_button(
-        action_row, "Пробный план",
-        "Показать план без изменения настроек",
-        lambda: run_async("Подготовка плана", controller.get_dry_run, format_dry_run),
-    )
-    add_button(
-        action_row, "Создать резервную копию",
-        "Сохранить исходные настройки; существующая копия не перезаписывается",
-        lambda: run_async(
-            "Создание резервной копии", controller.create_backup,
-            lambda path: "Резервная копия создана:\n" + str(path)
-        ),
-    )
-    add_button(
-        action_row2, "Проверить копию",
-        "Проверить структуру, владельца и права резервной копии",
-        lambda: run_async(
-            "Проверка резервной копии", controller.validate_backup,
-            lambda data: (
-                "РЕЗЕРВНАЯ КОПИЯ КОРРЕКТНА\n"
-                + "Создана: " + data["created"] + "\n"
-                + "Профили: " + ", ".join(data["profiles"])
+    def apply_selected():
+        selected = provider.get_active_id()
+        selected_mode = mode.get_active_id() or ""
+        v4, v6 = custom_v4.get_text(), custom_v6.get_text()
+        if selected == "system":
+            confirm(root.get_toplevel(), "Восстановить системный DNS?",
+                    "Будут возвращены исходные DNS-параметры активных подключений. "
+                    "Если VPN уже отключён, watchdog мог выполнить это автоматически.",
+                    lambda: run_async("Восстановление исходного DNS", controller.restore,
+                                      lambda data: "Исходные DNS-параметры восстановлены."))
+            return
+        confirm(
+            root.get_toplevel(), "Временно применить DNS?",
+            "Будут изменены только текущие активные Ethernet/Wi-Fi устройства. "
+            "Профили NetworkManager на диске не изменяются. Продолжение возможно "
+            "только если VPN TUN активен, DNS-серверы доступны через туннель, "
+            "и создана защищённая резервная копия.",
+            lambda: run_async(
+                "Проверка VPN, маршрутов и DNS-серверов",
+                lambda: controller.apply(selected, selected_mode, v4, v6),
+                format_apply,
             ),
-        ),
-    )
-    add_button(
-        action_row2, "Применить AdGuard DNS",
-        "Изменить только разрешённые неактивные тестовые профили",
-        lambda: confirm(
-            "Будут изменены DNS-параметры только тестовых профилей. "
-            "Перед применением убедитесь, что резервная копия создана. "
-            "Рабочие профили не затрагиваются.",
-            lambda: run_async("Применение AdGuard DNS", controller.apply,
-                              lambda _result: "AdGuard DNS применён. IPv6-параметры сохранены."),
-        ),
-    )
-    add_button(
-        action_row2, "Восстановить из копии",
-        "Восстановить DNS-параметры тестовых профилей из проверенной копии",
-        lambda: confirm(
-            "Будут восстановлены DNS-параметры тестовых профилей из резервной копии. "
-            "Сначала будет проверена копия; при ошибке выполняется откат.",
-            lambda: run_async("Восстановление DNS", controller.restore,
-                              lambda _result: "Исходные DNS-параметры восстановлены и проверены."),
-        ),
-    )
+        )
 
+    add_button("Проверить состояние", lambda: run_async(
+        "Проверка временного DNS", controller.status, format_status))
+    add_button("Применить выбранный DNS", apply_selected)
+    add_button("Восстановить исходный DNS", lambda: confirm(
+        root.get_toplevel(), "Восстановить исходный DNS?",
+        "Текущие временные DNS-параметры будут отменены.",
+        lambda: run_async("Восстановление DNS", controller.restore,
+                          lambda _data: "Исходные DNS-параметры восстановлены."),
+    ))
     return root
