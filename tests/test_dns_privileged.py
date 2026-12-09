@@ -31,7 +31,7 @@ class FakeNetwork:
                 "ipv4.dns:192.168.1.1\nipv4.ignore-auto-dns:no\n"
                 "ipv6.dns:2001:db8::1\nipv6.ignore-auto-dns:no"
             ))
-        if argv[:3] in (["ip", "-4", "route"], ["ip", "-6", "route"]):
+        if argv[:4] in (["ip", "-j", "-4", "route"], ["ip", "-j", "-6", "route"]):
             return SimpleNamespace(returncode=0, stdout='[{"dev":"tun0"}]')
         if argv[:3] == ["nmcli", "device", "modify"]:
             if self.fail_once and "wlp2s0" in argv:
