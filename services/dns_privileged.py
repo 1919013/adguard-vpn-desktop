@@ -143,9 +143,13 @@ class TemporaryDNSHelper:
             runuser = self.which("runuser")
             if not runuser:
                 return None
+            runtime_dir = f"/run/user/{int(uid)}"
             command = [
                 runuser, "-u", account.pw_name, "--", "env",
                 f"HOME={account.pw_dir}",
+                f"XDG_DATA_HOME={account.pw_dir}/.local/share",
+                f"XDG_RUNTIME_DIR={runtime_dir}",
+                f"DBUS_SESSION_BUS_ADDRESS=unix:path={runtime_dir}/bus",
                 "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
                 "adguardvpn-cli", "status",
             ]
