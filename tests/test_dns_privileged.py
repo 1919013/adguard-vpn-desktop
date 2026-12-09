@@ -28,8 +28,8 @@ class FakeNetwork:
             return SimpleNamespace(returncode=0, stdout=("uuid-wired" if dev == "enp1s0" else "uuid-wifi"))
         if "connection" in argv and "show" in argv:
             return SimpleNamespace(returncode=0, stdout=(
-                "ipv4.dns:192.168.1.1\nipv4.ignore-auto-dns:no\n"
-                "ipv6.dns:2001:db8::1\nipv6.ignore-auto-dns:no"
+                "ipv4.dns:192.168.1.1\nipv4.ignore-auto-dns:no\nipv4.dns-priority:100\n"
+                "ipv6.dns:2001:db8::1\nipv6.ignore-auto-dns:no\nipv6.dns-priority:100"
             ))
         if argv[:4] in (["ip", "-j", "-4", "route"], ["ip", "-j", "-6", "route"]):
             return SimpleNamespace(returncode=0, stdout='[{"dev":"tun0"}]')
@@ -75,6 +75,10 @@ class TemporaryDNSHelperTests(unittest.TestCase):
         self.assertEqual(state["owner"], "adguard-vpn-desktop-dns")
         self.assertEqual(os.stat(self.state_file).st_mode & 0o777, 0o600)
         self.assertTrue(any(c[:3] == ["nmcli", "device", "modify"] for c in self.fake.commands))
+        apply_commands = [c for c in self.fake.commands if c[:3] == ["nmcli", "device", "modify"]]
+        self.assertIn("-32768", apply_commands[0])
+        self.assertIn("ipv4.dns-priority", apply_commands[0])
+        self.assertIn("ipv6.dns-priority", apply_commands[0])
         self.assertFalse(any("connection" in c and "modify" in c for c in self.fake.commands))
         self.assertTrue(self.helper.restore()["restored"])
         self.assertFalse(os.path.exists(self.state_file))
