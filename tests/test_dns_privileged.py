@@ -26,6 +26,11 @@ class FakeNetwork:
         if argv[:2] == ["nmcli", "--get-values"]:
             dev = argv[-1]
             return SimpleNamespace(returncode=0, stdout=("uuid-wired" if dev == "enp1s0" else "uuid-wifi"))
+        if argv[:2] == ["nmcli", "--colors"] and "IP4.DNS,IP6.DNS" in argv:
+            dev = argv[-1]
+            v4, v6 = self.runtime_dns.get(dev, ([], []))
+            output = "IP4.DNS:" + ",".join(v4) + "\nIP6.DNS:" + ",".join(v6)
+            return SimpleNamespace(returncode=0, stdout=output)
         if "connection" in argv and "show" in argv:
             return SimpleNamespace(returncode=0, stdout=(
                 "ipv4.dns:192.168.1.1\nipv4.ignore-auto-dns:no\nipv4.dns-priority:100\n"
@@ -81,12 +86,14 @@ class TemporaryDNSHelperTests(unittest.TestCase):
         self.assertIn("ipv6.dns-priority", apply_commands[0])
         self.assertFalse(any("connection" in c and "modify" in c for c in self.fake.commands))
         self.assertTrue(self.helper.restore()["restored"])
+        restore_commands = [c for c in self.fake.commands if c[:3] == ["nmcli", "device", "modify"]]
+        self.assertIn("100", restore_commands[-1])
         self.assertFalse(os.path.exists(self.state_file))
 
     def test_refuses_dns_server_route_outside_vpn(self):
         original = self.fake.runner
         def runner(argv, **kwargs):
-            if argv[:3] == ["ip", "-4", "route"]:
+            if argv[:4] == ["ip", "-j", "-4", "route"]:
                 return SimpleNamespace(returncode=0, stdout='[{"dev":"enp1s0"}]')
             return original(argv, **kwargs)
         self.helper.runner = runner
