@@ -183,7 +183,7 @@ class TemporaryDNSHelper:
         return devices
 
     def _connection_settings(self, uuid: str) -> dict:
-        fields = ("ipv4.dns", "ipv4.ignore-auto-dns", "ipv6.dns", "ipv6.ignore-auto-dns")
+        fields = ("ipv4.dns", "ipv4.ignore-auto-dns", "ipv4.dns-priority", "ipv6.dns", "ipv6.ignore-auto-dns", "ipv6.dns-priority")
         output = self._exec(["nmcli", "--colors", "no", "--terse", "--escape", "no",
                              "--fields", ",".join(fields), "connection", "show", "uuid", uuid])
         values = {}
@@ -303,7 +303,9 @@ class TemporaryDNSHelper:
                 dev = item["device"]
                 args = ["nmcli", "device", "modify", dev,
                         "ipv4.dns", v4, "ipv4.ignore-auto-dns", "yes",
-                        "ipv6.dns", v6, "ipv6.ignore-auto-dns", "yes"]
+                        "ipv4.dns-priority", "-32768",
+                        "ipv6.dns", v6, "ipv6.ignore-auto-dns", "yes",
+                        "ipv6.dns-priority", "-32768"]
                 self._exec(args)
                 self._verify_device_dns(dev, normalized)
                 applied.append(item)
@@ -354,8 +356,10 @@ class TemporaryDNSHelper:
                     "nmcli", "device", "modify", device,
                     "ipv4.dns", settings["ipv4.dns"],
                     "ipv4.ignore-auto-dns", settings["ipv4.ignore-auto-dns"],
+                    "ipv4.dns-priority", settings["ipv4.dns-priority"],
                     "ipv6.dns", settings["ipv6.dns"],
                     "ipv6.ignore-auto-dns", settings["ipv6.ignore-auto-dns"],
+                    "ipv6.dns-priority", settings["ipv6.dns-priority"],
                 ])
                 restored.append(device)
             except Exception as exc:
