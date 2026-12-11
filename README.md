@@ -15,13 +15,15 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 - Plain-DNS provider catalog: AdGuard DNS (default/non-filtering/family), Google Public DNS, Cloudflare (standard/security/family), Quad9 (security/unsecured), and OpenDNS.
 - Fixed privileged helper and polkit authorization; original DNS settings are stored in a root-owned mode-0600 state file. Saved NetworkManager profiles are not modified.
 - Temporary nftables guard drops classic UDP/TCP DNS port 53 outside loopback and the active VPN TUN; a watchdog monitors VPN state and retries restoration.
+- About tab with project purpose, version, license and author attribution.
+- Settings tab with three persisted options: check VPN status at startup, refresh VPN locations at startup, and keep the last-known-good location cache. Save, reset-to-defaults and save-and-restart controls are provided.
+- User settings are stored under ~/.config/adguard-vpn-desktop/settings.json with restrictive directory/file permissions.
 - In-app help and browser-openable HTML documentation, including the author attribution and feature limitations.
 - Work-area-aware window sizing and scrollable tab pages.
 
 ## Limitations and release status
 
-- Version 0.2.11 is a **preview build for controlled testing**, not a production-ready release. CI passed, but real Debian 13 integration tests remain outstanding.
-- The Settings tab is still an informational placeholder; persistent user settings are not implemented. This blocks completion of the release checklist.
+- Version 0.2.11 is a **preview build for controlled testing**, not a production-ready release. The latest settings/About changes still need their own CI run and Debian 13 runtime checks.
 - Only one protected application at a time is supported. D-Bus activation and already-running instances are refused.
 - Program update/backup/restore support the standard /opt/adguardvpn_cli installation only. User settings and credentials are not included in installation backups.
 - DNS apply requires a confirmed active VPN TUN. Resolver routes and DNS responses are checked before applying; failure triggers rollback.
