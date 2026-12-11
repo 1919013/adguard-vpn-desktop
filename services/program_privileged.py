@@ -196,6 +196,21 @@ def _list_backups() -> list[dict]:
     return results
 
 
+def _list_backup_metadata() -> dict:
+    """List only safe backup metadata through the privileged boundary."""
+    _require_root()
+    _ensure_backup_dir()
+    visible = []
+    for item in _list_backups():
+        visible.append({
+            "id": item["id"],
+            "version": item["version"],
+            "created_utc": item.get("created_utc", "unknown"),
+            "available": item.get("available") is True,
+        })
+    return {"backups": visible}
+
+
 def _verify_archive(backup_id: str) -> tuple[Path, dict]:
     _ensure_backup_dir()
     if not isinstance(backup_id, str) or not BACKUP_ID_RE.fullmatch(backup_id):
@@ -320,6 +335,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="adguard-vpn-desktop-program-helper")
     sub = parser.add_subparsers(dest="operation", required=True)
     sub.add_parser("prepare")
+    sub.add_parser("list")
     sub.add_parser("backup")
     sub.add_parser("update")
     restore = sub.add_parser("restore")
@@ -330,6 +346,8 @@ def main(argv=None) -> int:
             _require_root()
             _ensure_backup_dir()
             result = {"prepared": True, "backup_directory": str(BACKUP_DIR)}
+        elif args.operation == "list":
+            result = _list_backup_metadata()
         elif args.operation == "backup":
             result = _backup_current()
         elif args.operation == "update":
