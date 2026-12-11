@@ -88,27 +88,34 @@ def build_program_tab():
 
     def refresh_backups(*_):
         backup_combo.remove_all()
-        backups, listing_error = program_manager.list_backups_with_status()
-        for item in backups:
-            status = "архив найден (проверка при восстановлении)" if item.get("available") else "архив отсутствует"
-            label = f"{item.get('version', '?')} · {item.get('created_utc', '?')} · {status}"
-            backup_combo.append(item["id"], label)
-        if backups:
-            backup_combo.set_active(0)
-        if listing_error:
-            backup_summary.set_text(
-                "Список резервных копий сейчас недоступен. "
-                + listing_error
-                + " Проверьте права системного каталога; само приложение продолжит работу."
-            )
-        elif backups:
-            backup_summary.set_text(
-                f"Найдено резервных копий: {len(backups)}. Архивы доступны только администратору."
-            )
-        else:
-            backup_summary.set_text(
-                "Резервных копий пока нет. Они появятся здесь после создания первой копии."
-            )
+        backup_summary.set_text("Запрашиваю список резервных копий через системную авторизацию…")
+
+        def done(result):
+            backups, listing_error = result
+            backup_combo.remove_all()
+            for item in backups:
+                status = "архив найден (проверка при восстановлении)" if item.get("available") else "архив отсутствует"
+                label = f"{item.get('version', '?')} · {item.get('created_utc', '?')} · {status}"
+                backup_combo.append(item["id"], label)
+            if backups:
+                backup_combo.set_active(0)
+            if listing_error:
+                backup_summary.set_text(
+                    "Список резервных копий недоступен. " + listing_error
+                    + " Архивы и права системного каталога не открываются для обычного пользователя."
+                )
+            elif backups:
+                backup_summary.set_text(
+                    f"Найдено резервных копий: {len(backups)}. Метаданные получены через polkit; архивы остаются закрытыми."
+                )
+            else:
+                backup_summary.set_text("Резервных копий пока нет. Они появятся здесь после создания первой копии.")
+            return False
+
+        async_task(
+            "Запрашиваю список резервных копий через polkit…",
+            program_manager.list_backups_with_status, done,
+        )
 
     def run_cli_action(label, operation, heading):
         def done(result):
