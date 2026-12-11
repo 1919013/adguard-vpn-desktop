@@ -4,11 +4,11 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 **Before every release:** follow the [release completeness and regression checklist](docs/RELEASE_CHECKLIST.md). A green CI build does not prove that the application works safely on a real Debian system.
 
-## Implemented in branch 0.2.11
+## Implemented in branch 0.2.12
 
 - AdGuard VPN CLI connection, disconnection, status and location selection.
 - Last-known-good location cache: saved locations appear immediately; refresh is asynchronous and failed/empty responses never erase the previous list.
-- Program AdGuard tab: CLI detection/version, update checks, update with pre-update backup, installation backup/list/restore with rollback point, and VPN connect/disconnect via CLI.
+- Program AdGuard tab: CLI detection, version, build ID and calculated SHA-256 of the executable, update checks, update with pre-update backup, installation backup/list/restore with rollback point, and VPN connect/disconnect via CLI.
 - Read-only discovery of network interfaces, IP addresses and NetworkManager device state.
 - Debian/Flatpak application catalog, search, custom executable paths, protected launch through VPN, and stop-routing without terminating the application.
 - DNS & Protection tab: provider/mode selection, custom IPv4/IPv6 resolver addresses, temporary DNS application to active Ethernet/Wi-Fi NetworkManager devices, and restoration.
@@ -20,10 +20,11 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 - User settings are stored under ~/.config/adguard-vpn-desktop/settings.json with restrictive directory/file permissions.
 - In-app help and browser-openable HTML documentation, including the author attribution and feature limitations.
 - Work-area-aware window sizing and scrollable tab pages.
+- Debian/Cinnamon menu launcher uses the installed /usr/bin/adguard-vpn-desktop wrapper with Terminal=false; no interactive terminal is required.
 
 ## Limitations and release status
 
-- Version 0.2.11 is a **preview build for controlled testing**, not a production-ready release. The latest settings/About changes still need their own CI run and Debian 13 runtime checks.
+- Version 0.2.12 is a **preview build for controlled testing**, not a production-ready release. Python checks passed on Python 3.11 and 3.13, and the Debian package was built and inspected. Real Debian 13 runtime checks are still required.
 - Only one protected application at a time is supported. D-Bus activation and already-running instances are refused.
 - Program update/backup/restore support the standard /opt/adguardvpn_cli installation only. User settings and credentials are not included in installation backups.
 - DNS apply requires a confirmed active VPN TUN. Resolver routes and DNS responses are checked before applying; failure triggers rollback.

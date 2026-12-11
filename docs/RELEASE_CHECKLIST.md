@@ -316,3 +316,27 @@ or test only against the developer's or project owner's monitor resolution.
 - [ ] Release tag and published release have not been created.
 
 **Decision:** 0.2.11 is a CI-built preview for controlled Debian 13 testing, not a production-ready release. Do not mark the release checklist complete or claim DNS leak protection beyond classic UDP/TCP port 53.
+
+
+## 0.2.12 follow-up work (2026-12-11)
+
+- [x] Correct JSON boolean normalization in the split-tunnel configuration parser; valid JSON true/false and uppercase TRUE/FALSE tokens emitted by CLI variants are recognized without weakening prerequisite checks.
+- [x] Add installed CLI build-ID extraction and calculate the SHA-256 digest of the actual executable for the Program tab.
+- [x] Point the Debian menu launcher at the packaged /usr/bin/adguard-vpn-desktop executable, retain Terminal=false, and disable D-Bus activation so the launcher does not depend on an interactive terminal.
+- [x] Add automated regression coverage for JSON false values and CLI build-ID/SHA-256 reporting.
+- [x] Add an automated desktop-entry regression test for Terminal=false, the installed launcher path and exec-based wrapper.
+- [ ] Manually confirm on Debian 13 Cinnamon that no terminal window appears and closing an unrelated terminal does not terminate the GUI.
+- [ ] Verify the displayed CLI build ID and SHA-256 against the installed v1.8.3 binary on the target Debian 13 machine.
+- [ ] Complete the existing 0.2.11 real-system acceptance tests; do not treat CI or package construction as proof of GTK, polkit, DNS, split-tunnel or small-screen runtime behavior.
+
+
+### 0.2.12 CI/package record (2026-12-11)
+
+- [x] Python unit tests passed on Python 3.11 and 3.13 for commit 38728bb97c526d7a644dd20aeb7872e22edc910b (workflow run 48840542836; duplicate run 48840531775).
+- [x] Python compile/static checks passed for commit 38728bb97c526d7a644dd20aeb7872e22edc910b (workflow run 48840542463).
+- [x] Debian package build passed for commit 38728bb97c526d7a644dd20aeb7872e22edc910b (workflow run 48840542827; artifact ID 16554191360).
+- [x] Downloaded and inspected adguard-vpn-desktop_0.2.12_all.deb: Version 0.2.12, Architecture all, expected Maintainer, desktop launcher Terminal=false and Exec=/usr/bin/adguard-vpn-desktop; required GUI/helper/help/checklist files are present.
+- [x] SHA-256 of adguard-vpn-desktop_0.2.12_all.deb: 79a246a8a0e11bf266606fc84c611dfdef6df45c35537daf41c91c4f69fbf885.
+- [ ] Install and test this exact package on Debian 13/Cinnamon; verify no terminal window appears and closing unrelated terminals does not close the GUI.
+- [ ] Verify the Program tab shows the actual installed CLI version, build ID and binary SHA-256 on the target machine.
+- [ ] Complete the outstanding real-system DNS, polkit, backup/restore, split-tunnel, responsive-window and install/upgrade acceptance tests.
