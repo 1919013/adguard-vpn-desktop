@@ -84,6 +84,24 @@ class TemporaryDNSHelperTests(unittest.TestCase):
             return self.helper.apply(provider="cloudflare",
                 servers=["1.1.1.1", "2606:4700:4700::1111"], tunnel="tun0")
 
+
+    def test_state_directory_must_not_be_a_symlink(self):
+        real_dir = os.path.join(self.tmp.name, "real-state")
+        os.mkdir(real_dir, 0o700)
+        link_dir = os.path.join(self.tmp.name, "linked-state")
+        os.symlink(real_dir, link_dir)
+        helper = self.fake.helper(os.path.join(link_dir, "dns-runtime.json"))
+        with self.assertRaises(DNSHelperError):
+            helper._locked()
+
+    def test_state_directory_permissions_are_restricted(self):
+        directory = os.path.join(self.tmp.name, "open-state")
+        os.mkdir(directory, 0o755)
+        helper = self.fake.helper(os.path.join(directory, "dns-runtime.json"))
+        fd = helper._locked()
+        os.close(fd)
+        self.assertEqual(os.stat(directory).st_mode & 0o777, 0o700)
+
     def test_apply_and_restore_are_runtime_only_and_private(self):
         result = self._apply()
         self.assertTrue(result["active"])
