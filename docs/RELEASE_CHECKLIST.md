@@ -66,6 +66,56 @@ Acceptance tests:
   recovery without silently replacing valid saved data.
 - [ ] Verify persistence after upgrading the Debian package to a newer version.
 
+
+### Applications tab — split-tunneling configuration validation (new user-reported error)
+
+During testing, launching an application from the “Приложения” tab was cancelled with
+this message:
+
+> ChatGPT: запуск отменён. Раздельный туннель заблокирован. Требуются режим TUN,
+> режим маршрутизации SCRIPT и Change system DNS: on. Текущая конфигурация не
+> распознана или не соответствует требованиям.
+
+This must be investigated and corrected. The error indicates that the application
+currently cannot recognize or validate the active AdGuard VPN CLI configuration,
+or that one or more required settings are not enabled. Do not simply suppress the
+warning or bypass the safety check.
+
+- [ ] Inspect how the installed AdGuard VPN CLI v1.8.3 reports its actual connection
+  mode, routing mode, and “Change system DNS” setting; use supported CLI commands
+  and documented output rather than guessed configuration-file values.
+- [ ] Identify the exact source of truth for each prerequisite: TUN mode, routing
+  mode SCRIPT, and Change system DNS enabled.
+- [ ] Correct the configuration parser/detector so it recognizes valid real-world
+  CLI output and configuration formats, including whitespace, capitalization,
+  localization, and version-specific output differences where applicable.
+- [ ] Distinguish the three possible failures in diagnostics: TUN is not active,
+  routing mode is not SCRIPT, and system DNS changes are disabled. Do not report
+  only a generic “configuration not recognized” message when the cause is known.
+- [ ] If the configuration cannot be read or verified, fail safely and explain
+  which check could not be completed; do not silently assume that prerequisites
+  are satisfied.
+- [ ] Explain to the user how to enable the required settings using supported
+  AdGuard VPN CLI commands or the existing GUI controls. Do not modify the user's
+  CLI settings automatically without explicit confirmation.
+- [ ] Re-check the active configuration immediately before protected application
+  launch so stale startup results do not authorize or block the operation.
+- [ ] Ensure the validation does not confuse the VPN's connected/disconnected
+  state with its configured TUN/routing/DNS modes.
+- [ ] Add automated tests for valid SCRIPT+TUN+DNS-on configuration, each
+  individual missing prerequisite, malformed/unavailable CLI output, CLI timeout,
+  and supported output variations.
+- [ ] Run integration tests on Debian 13 with the actual installed CLI v1.8.3:
+  verify the three required settings, then launch and stop a protected application.
+- [ ] Confirm that an invalid configuration blocks protected launch with a precise,
+  actionable explanation, while a valid configuration no longer produces a
+  false-positive block.
+
+Acceptance criterion: with AdGuard VPN CLI configured for TUN mode, SCRIPT routing,
+and Change system DNS enabled, the Applications tab recognizes the configuration
+and permits the protected launch; if any prerequisite is genuinely missing, it
+identifies that specific prerequisite and explains how to correct it.
+
 ## 2. Mandatory “Программа AdGuard” functionality
 
 All six operations are required. Test each against a real Debian 13 installation
