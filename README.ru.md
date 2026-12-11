@@ -57,7 +57,7 @@
 
 ## Лицензия и авторство
 
-Лицензия проекта: GPL-3.0-or-later.
+Лицензия проекта: GPL-3.0-or-later. Полный текст: [LICENSE](LICENSE).
 
 idea: Karpushin Viktor — https://t.me/Karpuschin
 
