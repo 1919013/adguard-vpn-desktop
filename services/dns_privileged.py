@@ -56,8 +56,20 @@ class TemporaryDNSHelper:
         self.runner, self.euid, self.which = runner, euid, which
         self.state_owner = state_owner
 
-    def _locked(self) -> int:
+    def _ensure_state_dir(self):
         self.state_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            info = self.state_file.parent.lstat()
+        except OSError as exc:
+            raise DNSHelperError(f"Не удалось проверить системный каталог DNS-состояния: {exc}") from exc
+        if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
+            raise DNSHelperError("Каталог DNS-состояния должен быть обычным каталогом, не символической ссылкой.")
+        if info.st_uid != self.state_owner():
+            raise DNSHelperError("Каталог DNS-состояния принадлежит неожиданному пользователю.")
+        os.chmod(self.state_file.parent, 0o700)
+
+    def _locked(self) -> int:
+        self._ensure_state_dir()
         lock_path = self.state_file.with_name("dns-runtime.lock")
         flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
         fd = os.open(lock_path, flags, 0o600)
@@ -104,8 +116,7 @@ class TemporaryDNSHelper:
         return data
 
     def _write_state(self, data: dict):
-        self.state_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        os.chmod(self.state_file.parent, 0o700)
+        self._ensure_state_dir()
         fd, tmp = tempfile.mkstemp(prefix=".dns-runtime-", dir=self.state_file.parent)
         try:
             os.fchmod(fd, 0o600)
