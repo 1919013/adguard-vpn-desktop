@@ -118,40 +118,40 @@ def install_update() -> tuple[int, str]:
 
 
 def list_backups_with_status() -> tuple[list[dict], str | None]:
-    """Read public metadata without allowing filesystem permissions to crash the GUI."""
+    """Request backup metadata through pkexec; never read the protected directory as the GUI user."""
+    code, output = _run_privileged("list")
+    if code != 0:
+        detail = output or "Авторизация отменена или helper завершился с ошибкой."
+        try:
+            payload = json.loads(output)
+            detail = payload.get("error", detail) if isinstance(payload, dict) else detail
+        except (ValueError, TypeError):
+            pass
+        return [], detail
     try:
-        metadata = BACKUP_METADATA_DIR.lstat()
-    except FileNotFoundError:
-        return [], None
-    except OSError as exc:
-        return [], f"Нет доступа к каталогу резервных копий: {exc}"
-
-    try:
-        if BACKUP_METADATA_DIR.is_symlink() or not BACKUP_METADATA_DIR.is_dir():
-            return [], "Каталог резервных копий имеет небезопасный тип."
-        results = []
-        for path in sorted(BACKUP_METADATA_DIR.glob("*.json"), reverse=True):
-            try:
-                if path.is_symlink() or not path.is_file():
-                    continue
-                data = json.loads(path.read_text(encoding="utf-8"))
-                backup_id = data.get("id")
-                if (
-                    data.get("schema") != 1
-                    or not isinstance(backup_id, str)
-                    or path.name != backup_id + ".json"
-                    or data.get("archive") != backup_id + ".tar.gz"
-                    or not re.fullmatch(r"[0-9]{8}T[0-9]{12}Z-v[0-9A-Za-z.+_-]+", backup_id)
-                ):
-                    continue
-                archive = BACKUP_METADATA_DIR / data["archive"]
-                data["available"] = archive.is_file() and not archive.is_symlink()
-                results.append(data)
-            except (OSError, ValueError, TypeError):
-                continue
-        return results, None
-    except OSError as exc:
-        return [], f"Не удалось прочитать список резервных копий: {exc}"
+        payload = json.loads(output)
+    except json.JSONDecodeError:
+        return [], "Привилегированный helper вернул некорректный список резервных копий."
+    if not isinstance(payload, dict) or not isinstance(payload.get("backups"), list):
+        return [], "Привилегированный helper вернул неожиданный формат списка резервных копий."
+    results = []
+    for item in payload["backups"]:
+        if not isinstance(item, dict):
+            continue
+        backup_id = item.get("id")
+        if (
+            not isinstance(backup_id, str)
+            or not re.fullmatch(r"[0-9]{8}T[0-9]{12}Z-v[0-9A-Za-z.+_-]+", backup_id)
+            or not isinstance(item.get("version"), str)
+            or not isinstance(item.get("created_utc"), str)
+            or not isinstance(item.get("available"), bool)
+        ):
+            continue
+        results.append({
+            "id": backup_id, "version": item["version"],
+            "created_utc": item["created_utc"], "available": item["available"],
+        })
+    return results, None
 
 
 def list_backups() -> list[dict]:
