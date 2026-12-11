@@ -37,6 +37,16 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
         self.assertEqual(result["routing_mode"], "SCRIPT")
         self.assertTrue(result["change_system_dns"])
 
+    def test_accepts_json_like_uppercase_boolean_tokens(self):
+        output = (
+            '{"VPN_MODE":"TUN","VPN_TUNNEL_ROUTING_MODE":"SCRIPT",'
+            '"CHANGE_SYSTEM_DNS":TRUE}'
+        )
+        result = read_cli_split_tunnel_config(lambda args, timeout=12: (0, output))
+        self.assertEqual(result["vpn_mode"], "TUN")
+        self.assertEqual(result["routing_mode"], "SCRIPT")
+        self.assertTrue(result["change_system_dns"])
+
     def test_json_false_boolean_is_reported_as_disabled_dns(self):
         output = (
             '{"vpn_mode":"TUN","vpn_tunnel_routing_mode":"SCRIPT",'
