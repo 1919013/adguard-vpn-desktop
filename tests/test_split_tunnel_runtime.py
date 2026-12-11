@@ -19,9 +19,9 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
 
     def test_accepts_common_cli_key_variants_and_boolean_values(self):
         output = (
-            "Mode = TUN\\n"
-            "Routing mode = SCRIPT\\n"
-            "Change system DNS = enabled\\n"
+            "Mode = TUN\n"
+            "Routing mode = SCRIPT\n"
+            "Change system DNS = enabled\n"
         )
         result = read_cli_split_tunnel_config(lambda args, timeout=12: (0, output))
         self.assertEqual(result["vpn_mode"], "TUN")
@@ -39,10 +39,10 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
 
     def test_reports_each_missing_prerequisite_separately(self):
         cases = [
-            ("VPN mode: SOCKS\\nVPN tunnel routing mode: SCRIPT\\nChange system DNS: on", "режим TUN"),
-            ("VPN mode: TUN\\nVPN tunnel routing mode: AUTO\\nChange system DNS: on", "маршрутизации SCRIPT"),
-            ("VPN mode: TUN\\nVPN tunnel routing mode: SCRIPT\\nChange system DNS: off", "Change system DNS выключен"),
-            ("VPN mode: TUN\\nVPN tunnel routing mode: SCRIPT", "не удалось определить значение Change system DNS"),
+            ("VPN mode: SOCKS\nVPN tunnel routing mode: SCRIPT\nChange system DNS: on", "режим TUN"),
+            ("VPN mode: TUN\nVPN tunnel routing mode: AUTO\nChange system DNS: on", "маршрутизации SCRIPT"),
+            ("VPN mode: TUN\nVPN tunnel routing mode: SCRIPT\nChange system DNS: off", "Change system DNS выключен"),
+            ("VPN mode: TUN\nVPN tunnel routing mode: SCRIPT", "не удалось определить значение Change system DNS"),
         ]
         for output, expected in cases:
             with self.subTest(output=output):
