@@ -12,6 +12,8 @@ adguard-vpn-desktop (0.2.11) unstable; urgency=medium
   * Add the project information tab and update the in-app and browser-openable help.
   * Add tests for safe settings persistence and file permissions.
   * Harden the DNS recovery directory against unexpected ownership and symlinks.
+  * Fail closed when VPN status cannot be verified before restoring the CLI.
+  * Prepare readable backup metadata directories during package configuration while keeping archives root-only.
   * Include the full GPL-3.0-or-later text and user documentation in the Debian package.
   * Expand README, installation, troubleshooting and release-checklist documentation.
 
