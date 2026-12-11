@@ -58,7 +58,7 @@ Security requirements for this tab:
 - [ ] DNS changes are scoped to the active connection and are restored after disconnect,
   helper failure, and application exit.
 - [ ] DNS leak guard does not block unrelated traffic or overwrite foreign nftables tables.
-- [ ] Split tunneling correctly gates traffic through the active TUN and fails closed.
+- [ ] Split tunneling supports simultaneous protected applications and fails closed.
 - [ ] Flatpak and Debian desktop applications are discovered and launched as documented.
 - [ ] VPN watcher handles disconnects, TUN changes, crashes, and timeouts.
 - [ ] Long diagnostics remain readable in resizable, scrollable dialogs.
@@ -129,7 +129,7 @@ or test only against the developer's or project owner's monitor resolution.
 
 ## Current audit: 0.2.11 (2026-12-11)
 
-### Implemented in source (runtime verification still pending)
+### Implemented and verified by automated tests / package inspection
 
 - [x] Added the “Информация об ADGuard” tab with project identity, version, license and author attribution.
 - [x] Replaced the Settings placeholder with three persisted options: startup VPN status check, startup location refresh, and last-known-good location cache.
@@ -137,21 +137,27 @@ or test only against the developer's or project owner's monitor resolution.
 - [x] Added Save, Reset to defaults, and Save and restart controls.
 - [x] Added unit tests for defaults, round-trip persistence, invalid input and file permissions.
 - [x] DNS catalog contains only plain UDP/TCP DNS endpoints. Mullvad has been removed because its documented resolver IPs are for DoH/DoT, not plain DNS port 53.
+- [x] Hardened DNS recovery state directory ownership and symlink checks.
+- [x] CLI restore now fails closed if the CLI cannot prove that VPN is disconnected.
+- [x] Package configuration prepares a root-owned, readable backup-metadata directory while keeping backup archives root-only.
+- [x] Added the full GPL-3.0-or-later license file and packaged the user documentation.
 - [x] Updated Russian/English README, in-app help, full HTML help, installation and troubleshooting docs.
+- [x] Python checks passed on commit 3804e800d023db64c395c3bac9f30d0b9eef98e2 (workflow run 48780258763).
+- [x] Python unit tests passed on Python 3.11 and 3.13 (workflow run 48780258658; push run 48780247876).
+- [x] Debian package build passed for version 0.2.11 (workflow run 48780258711; artifact ID 16520775862). The package was inspected: version 0.2.11, architecture all, Maintainer field, postinst mode 0755, helper, settings/About modules and documentation are present.
 
-### CI and system verification
+### Known gaps / not verified on the real system
 
-- [ ] Python checks and tests for the latest Settings/About commit have not yet completed.
-- [ ] Debian package build for the latest Settings/About commit has not yet completed.
 - [ ] Actual GTK runtime and all required tabs have not been smoke-tested on Debian 13.
 - [ ] Settings GTK save/reset/restart actions and persistence after relaunch have not been tested on Debian 13.
 - [ ] Program update, backup and restore have not been integration-tested with polkit on Debian 13.
 - [ ] DNS apply/restore has not been tested with DHCP DNS, Ethernet and Wi-Fi separately and simultaneously, IPv4/IPv6, VPN loss, CLI crash, watchdog restart and reboot.
 - [ ] Packet capture has not confirmed the DNS egress guard on the target machine. DoH/DoT/DoQ are outside its scope.
-- [ ] Split tunneling has not been tested with two real applications and Flatpak on the target system.
+- [ ] Split tunneling currently supports one protected application at a time; simultaneous protection of multiple apps (including the requested two-app use case) is not implemented.
+- [ ] Split tunneling has not been tested with Flatpak on the target system.
 - [ ] Window behavior has not been tested in GTK on the full 1366×768, 1024×600, 800×600 and 640×480 matrix or with HiDPI scaling.
 - [ ] Install, upgrade, rollback and purge have not been exercised on Debian 13.
-- [ ] The exact current artifact still needs inspection and SHA-256 recording.
+- [ ] Exact final preview artifact SHA-256 must be recorded with the delivered file.
 - [ ] Release tag and published release have not been created.
 
-**Decision:** 0.2.11 remains a CI preview for controlled Debian 13 testing until the pending workflows and real-system checklist items pass. Do not claim DNS leak protection beyond classic UDP/TCP port 53.
+**Decision:** 0.2.11 is a CI-built preview for controlled Debian 13 testing, not a production-ready release. Do not mark the release checklist complete or claim DNS leak protection beyond classic UDP/TCP port 53.
