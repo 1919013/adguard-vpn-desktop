@@ -242,10 +242,8 @@ def _restore(backup_id: str) -> dict:
     if not INSTALL_DIR.exists():
         raise ProgramHelperError("Текущая установка отсутствует; автоматическое восстановление в пустой каталог запрещено.")
     current_version = _check_installation()
-    # Do not replace files while the VPN service is connected.
-    code, status = _run([str(INSTALL_DIR / BINARY_NAME), "status"], timeout=15)
-    if code == 0 and re.search(r"\bconnected\b", status, re.IGNORECASE):
-        raise ProgramHelperError("Сначала отключите VPN через вкладку «Подключение», затем повторите восстановление.")
+    # Fail closed if the CLI cannot prove that the VPN is disconnected.
+    _require_disconnected()
     _ensure_backup_dir()
     # Preserve the current installation as an automatic rollback point.
     rollback = _backup_current()
@@ -321,13 +319,18 @@ def _update() -> dict:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="adguard-vpn-desktop-program-helper")
     sub = parser.add_subparsers(dest="operation", required=True)
+    sub.add_parser("prepare")
     sub.add_parser("backup")
     sub.add_parser("update")
     restore = sub.add_parser("restore")
     restore.add_argument("--id", required=True)
     args = parser.parse_args(argv)
     try:
-        if args.operation == "backup":
+        if args.operation == "prepare":
+            _require_root()
+            _ensure_backup_dir()
+            result = {"prepared": True, "backup_directory": str(BACKUP_DIR)}
+        elif args.operation == "backup":
             result = _backup_current()
         elif args.operation == "update":
             result = _update()
