@@ -1,4 +1,5 @@
 """Tests for safe AdGuard VPN CLI management and backup metadata."""
+import hashlib
 import json
 import tempfile
 import unittest
@@ -29,6 +30,24 @@ class ProgramManagerTests(unittest.TestCase):
         run.assert_called_once_with(
             ["/opt/adguardvpn_cli/adguardvpn-cli", "--version"], timeout=15
         )
+
+    def test_reads_build_id_and_sha256_of_installed_cli(self):
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "adguardvpn-cli"
+            binary.write_bytes(b"test AdGuard CLI executable")
+            build_id = "20261211T172042000229Z-v1.8.3"
+            with mock.patch.object(program_manager, "locate_cli", return_value=str(binary)), \\
+                 mock.patch.object(
+                     program_manager, "_run",
+                     return_value=(0, "AdGuard VPN CLI v1.8.3\\nBuild ID: " + build_id),
+                 ):
+                result = program_manager.inspect_installation()
+            self.assertEqual(result["version"], "1.8.3")
+            self.assertEqual(result["build_id"], build_id)
+            self.assertEqual(
+                result["sha256"],
+                hashlib.sha256(b"test AdGuard CLI executable").hexdigest(),
+            )
 
     def test_check_update_uses_official_cli_subcommand(self):
         with mock.patch.object(program_manager, "locate_cli", return_value="/opt/adguardvpn_cli/adguardvpn-cli"), \
