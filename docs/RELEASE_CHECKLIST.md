@@ -146,6 +146,54 @@ Security requirements for this tab:
   point until the restored version has passed validation.
 - [ ] Running VPN state and user configuration are handled explicitly and documented.
 
+
+### Program tab — privileged access to the backup list (new user-reported issue)
+
+On Debian 13, the Program tab correctly displays the installed CLI version and
+integrity information, but the backup list cannot be opened:
+
+- CLI version: 1.8.3
+- CLI ID: `20261211T172042000229Z-v1.8.3`
+- CLI SHA-256: `e67c4b529230ae97df1ce21301175876a61f6145814227ff4724275c038cbb1e`
+- Error: `Errno 13: Permission denied`
+- Path: `/var/lib/adguard-vpn-desktop/program-backups`
+
+The backup directory is intentionally protected and cannot be read directly by
+the unprivileged GUI process. Correct this using the same kind of explicit
+privileged authorization flow already used by the DNS tab (polkit authorization
+dialog), rather than weakening directory permissions.
+
+- [ ] Determine exactly which backup-list operation currently reads the protected
+  directory as the desktop user and causes `Errno 13`.
+- [ ] Add or reuse a narrowly scoped privileged helper/polkit action for listing
+  backup metadata, following the established DNS authorization pattern.
+- [ ] When the user opens or refreshes the backup list, request authorization
+  through the system polkit dialog when required; do not ask for a password in
+  an improvised in-app text field and never store the password.
+- [ ] Return only the metadata required by the UI (for example version, date,
+  integrity/availability status); do not expose backup archive contents or
+  unrelated privileged filesystem data.
+- [ ] Keep backup archives and the protected backup directory root-owned with
+  restrictive permissions. Do not solve this by making the directory or archive
+  files world-readable/writable, or by changing ownership to the desktop user.
+- [ ] Ensure authorization cancellation, denial, helper failure, missing directory,
+  and an empty backup list are handled gracefully and reported distinctly; the
+  Program tab must not crash or become stuck.
+- [ ] Ensure backup creation and restore use the same carefully scoped privileged
+  authorization model, with validation of backup identifiers and paths inside
+  the helper; do not trust paths supplied by the GUI.
+- [ ] Add automated tests for authorized listing, denied/cancelled authorization,
+  inaccessible/missing backup directory, malformed helper response, and attempts
+  to request paths outside the designated backup directory.
+- [ ] Verify on Debian 13 that opening/refreshing the list triggers the expected
+  polkit authorization when needed and then displays available backups correctly.
+- [ ] Verify that the normal user still cannot directly read protected backup
+  archives after the fix.
+
+Acceptance criterion: the user can view the backup list through the same secure
+system authorization flow used by the DNS tab, without weakening filesystem
+permissions or exposing backup contents to the unprivileged GUI.
+
 ## 3. Existing feature regression checks
 
 - [ ] VPN connect/disconnect/status and location selection still work.
