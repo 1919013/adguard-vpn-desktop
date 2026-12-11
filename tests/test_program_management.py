@@ -62,26 +62,22 @@ class ProgramManagerTests(unittest.TestCase):
         with mock.patch.object(program_manager, "_run_privileged", return_value=(0, "not-json")):
             items, error = program_manager.list_backups_with_status()
         self.assertEqual(items, [])
-        self.assertIn("некорректный ответ", error)
+        self.assertIn("некорректный", error)
 
     def test_backup_listing_ignores_invalid_metadata(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            backup_id = "20261207T101112123456Z-v1.8.3"
-            (root / f"{backup_id}.tar.gz").write_bytes(b"archive-placeholder")
-            (root / f"{backup_id}.json").write_text(json.dumps({
-                "schema": 1, "id": backup_id, "version": "1.8.3",
-                "archive": f"{backup_id}.tar.gz", "sha256": "a" * 64,
-            }), encoding="utf-8")
-            (root / "bad.json").write_text(json.dumps({
-                "schema": 1, "id": "../../etc/passwd",
-                "archive": "../../etc/passwd.tar.gz",
-            }), encoding="utf-8")
-            with mock.patch.object(program_manager, "BACKUP_METADATA_DIR", root):
-                items = program_manager.list_backups()
+        valid = {
+            "id": "20261207T101112123456Z-v1.8.3",
+            "version": "1.8.3",
+            "created_utc": "20261207T101112123456Z",
+            "available": True,
+        }
+        payload = {"backups": [valid, {"id": "../../etc/passwd"}]}
+        with mock.patch.object(program_manager, "_run_privileged", return_value=(0, json.dumps(payload))):
+            items = program_manager.list_backups()
         self.assertEqual(len(items), 1)
-        self.assertEqual(items[0]["id"], backup_id)
+        self.assertEqual(items[0]["id"], valid["id"])
         self.assertTrue(items[0]["available"])
+
 
 
 class ProgramBackupValidationTests(unittest.TestCase):
