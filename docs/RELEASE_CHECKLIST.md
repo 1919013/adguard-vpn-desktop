@@ -21,6 +21,51 @@ Do not silently remove, rename, merge, or replace a required tab with a placehol
 If a tab is intentionally deferred, the release is blocked until the project owner
 explicitly accepts that scope change.
 
+### Connection tab — favorite VPN servers (new user requirement)
+
+The existing server/location list currently works normally. Add the following as a
+required feature for the Connection tab; this is a specification only and is not
+implemented yet.
+
+- [ ] Allow the user to mark/unmark any server or location as a favorite directly
+  from the normal server list (for example, with a star/favorite control).
+- [ ] Provide a separate, clearly accessible **Избранное / Favorites** list in the
+  Connection tab.
+- [ ] Allow the user to connect to a server directly from the Favorites list.
+- [ ] Allow removal from Favorites without deleting or changing the server in the
+  full server list.
+- [ ] Persist the Favorites list in the user's configuration so it survives
+  application close, application restart, Debian reboot, and package upgrade.
+- [ ] Load saved Favorites at startup without waiting for a network refresh or
+  successful server-list request.
+- [ ] If the VPN server list is temporarily unavailable, keep and display saved
+  Favorites; do not silently clear or overwrite them.
+- [ ] When refreshing the server list, reconcile saved Favorites safely. If a
+  favorite is temporarily absent from the refreshed list, retain its saved
+  identity and indicate that it is currently unavailable rather than deleting it.
+- [ ] Store stable server identifiers, not display names alone, so renamed
+  locations do not create duplicate or lost favorites.
+- [ ] Handle duplicate favorite actions, invalid/corrupt saved data, and
+  configuration read/write errors without crashing the Connection tab.
+- [ ] Verify favorite state is per-user and is not written to root-owned
+  application or system directories.
+
+Acceptance tests:
+
+- [ ] Mark several servers as favorites, close the application, reopen it, and
+  confirm that the same favorites are present.
+- [ ] Reboot Debian and confirm the Favorites list is still present.
+- [ ] Remove one favorite and verify other favorites and the full server list
+  remain unchanged.
+- [ ] Connect to a server from Favorites and verify the actual connected
+  location/status.
+- [ ] Refresh the server list and confirm favorites remain correctly associated.
+- [ ] Simulate offline mode, CLI timeout, and an unavailable/changed server list;
+  saved favorites must remain visible and intact.
+- [ ] Test malformed or unreadable favorites storage and confirm graceful
+  recovery without silently replacing valid saved data.
+- [ ] Verify persistence after upgrading the Debian package to a newer version.
+
 ## 2. Mandatory “Программа AdGuard” functionality
 
 All six operations are required. Test each against a real Debian 13 installation
