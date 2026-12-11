@@ -13,8 +13,8 @@ Verify the actual GTK notebook at runtime and compare it with this inventory:
 - [ ] **Программа AdGuard** — mandatory product-management tab (see section 2).
 - [ ] Сетевые интерфейсы — discover active interfaces and show which interface the VPN uses.
 - [ ] DNS и защита — DNS inspection, protection state, safe apply/restore behavior.
-- [ ] Настройки — real persisted settings controls; no placeholder page.
-- [ ] Информация об ADGuard — product/version/license/attribution information.
+- [ ] Информация об ADGuard — project identity, version, license and attribution.
+- [ ] Настройки — persistent user preferences with save/reset/apply-restart behavior.
 - [ ] Помощь — in-app help and browser-openable full help.
 
 Do not silently remove, rename, merge, or replace a required tab with a placeholder.
@@ -107,6 +107,7 @@ or test only against the developer's or project owner's monitor resolution.
 - [ ] Python unit tests pass.
 - [ ] Static/syntax checks pass.
 - [ ] UI smoke test verifies the required tabs and labels exist.
+- [ ] Settings persistence tests pass; GTK save/reset/restart actions are exercised.
 - [ ] Backup/restore tests cover valid, corrupt, truncated, and malicious archives.
 - [ ] GitHub Actions Debian package build completes successfully and artifact is present.
 - [ ] Install the exact built package on Debian 13 and run the application.
@@ -128,19 +129,22 @@ or test only against the developer's or project owner's monitor resolution.
 
 ## Current audit: 0.2.11 (2026-12-11)
 
-### Verified from repository and CI
+### Implemented in source (runtime verification still pending)
 
-- [x] Debian package build workflow succeeded for commit 3214e4eca8025cb6679ba0b0fbf41c676102693d (run 48362825415).
-- [x] Python unit-test workflow succeeded for that commit (run 48362825489).
-- [x] Python static/check workflow succeeded for that commit (run 48362825781).
-- [x] DNS catalog contains only plain UDP/TCP DNS endpoints. Mullvad has been removed from the selector because its documented resolver IPs are for DoH/DoT, not plain DNS port 53.
-- [x] Full HTML help and in-app help describe the 0.2.11 DNS provider selector, temporary NetworkManager changes, nftables port-53 guard, watchdog and limitations.
-- [x] The UI and docs explicitly disclose that the Settings tab is not implemented.
+- [x] Added the “Информация об ADGuard” tab with project identity, version, license and author attribution.
+- [x] Replaced the Settings placeholder with three persisted options: startup VPN status check, startup location refresh, and last-known-good location cache.
+- [x] Added atomic user-settings storage under XDG config with mode 0700 directory and mode 0600 file.
+- [x] Added Save, Reset to defaults, and Save and restart controls.
+- [x] Added unit tests for defaults, round-trip persistence, invalid input and file permissions.
+- [x] DNS catalog contains only plain UDP/TCP DNS endpoints. Mullvad has been removed because its documented resolver IPs are for DoH/DoT, not plain DNS port 53.
+- [x] Updated Russian/English README, in-app help, full HTML help, installation and troubleshooting docs.
 
-### Not verified / release blockers
+### CI and system verification
 
-- [ ] Settings tab is still an informational placeholder; persistent settings controls do not exist.
-- [ ] Actual GTK runtime and required tabs have not been smoke-tested on Debian 13.
+- [ ] Python checks and tests for the latest Settings/About commit have not yet completed.
+- [ ] Debian package build for the latest Settings/About commit has not yet completed.
+- [ ] Actual GTK runtime and all required tabs have not been smoke-tested on Debian 13.
+- [ ] Settings GTK save/reset/restart actions and persistence after relaunch have not been tested on Debian 13.
 - [ ] Program update, backup and restore have not been integration-tested with polkit on Debian 13.
 - [ ] DNS apply/restore has not been tested with DHCP DNS, Ethernet and Wi-Fi separately and simultaneously, IPv4/IPv6, VPN loss, CLI crash, watchdog restart and reboot.
 - [ ] Packet capture has not confirmed the DNS egress guard on the target machine. DoH/DoT/DoQ are outside its scope.
@@ -150,4 +154,4 @@ or test only against the developer's or project owner's monitor resolution.
 - [ ] The exact current artifact still needs inspection and SHA-256 recording.
 - [ ] Release tag and published release have not been created.
 
-**Decision:** 0.2.11 is a CI-built preview for controlled Debian 13 testing, not a production-ready release. Do not mark the release checklist complete or claim DNS leak protection beyond classic UDP/TCP port 53.
+**Decision:** 0.2.11 remains a CI preview for controlled Debian 13 testing until the pending workflows and real-system checklist items pass. Do not claim DNS leak protection beyond classic UDP/TCP port 53.
