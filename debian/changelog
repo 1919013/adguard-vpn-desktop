@@ -8,8 +8,10 @@ adguard-vpn-desktop (0.2.11) unstable; urgency=medium
   * Verify active VPN TUN, resolver routes and direct DNS responses before applying.
   * Add a temporary nftables guard for classic UDP/TCP port 53 outside loopback and VPN TUN.
   * Add a systemd watchdog to restore DNS after VPN loss and retry failed restoration.
-  * Expand Russian and English README, in-app help, HTML help, installation and troubleshooting docs.
-  * Update the release checklist with CI results and explicit Debian 13 runtime blockers.
+  * Add a persistent user Settings tab with startup checks, location refresh and location-cache options.
+  * Add the project information tab and update the in-app and browser-openable help.
+  * Add tests for safe settings persistence and file permissions.
+  * Expand README, installation, troubleshooting and release-checklist documentation.
 
  -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Fri, 11 Dec 2026 14:00:00 +0300
 
