@@ -14,7 +14,7 @@ PROGRAM_HELPER = "/usr/libexec/adguard-vpn-desktop-program-helper"
 BACKUP_METADATA_DIR = Path("/var/lib/adguard-vpn-desktop/program-backups")
 VERSION_RE = re.compile(r"(?<![0-9])v?([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-+][0-9A-Za-z.-]+)?)")
 
-BUILD_ID_RE = re.compile(r"\\b[0-9]{8}T[0-9]{12}Z-v[0-9A-Za-z.+_-]+\\b")
+BUILD_ID_RE = re.compile(r"\b[0-9]{8}T[0-9]{12}Z-v[0-9A-Za-z.+_-]+\b")
 
 
 def _sha256_file(path: str) -> str | None:
