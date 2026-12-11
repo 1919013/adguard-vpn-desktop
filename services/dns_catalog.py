@@ -1,8 +1,8 @@
 """Curated public DNS provider catalogue for the DNS settings UI.
 
-Addresses are IP literals suitable for NetworkManager's system resolver.
-DNS-over-HTTPS/TLS endpoints are intentionally not advertised as supported:
-NetworkManager's plain DNS server setting does not enable encrypted DNS.
+Only plain DNS resolvers (UDP/TCP port 53) are listed here. Providers whose
+published IP endpoints require DoH/DoT are deliberately excluded until an
+encrypted-DNS transport is implemented.
 """
 from __future__ import annotations
 
@@ -81,26 +81,6 @@ PROVIDERS = {
                 "label": "Обычный",
                 "ipv4": ("208.67.222.222", "208.67.220.220"),
                 "ipv6": ("2620:119:35::35", "2620:119:53::53"),
-            },
-        },
-    },
-    "mullvad": {
-        "label": "Mullvad DNS",
-        "modes": {
-            "standard": {
-                "label": "Обычный",
-                "ipv4": ("194.242.2.2",),
-                "ipv6": ("2a07:e340::2",),
-            },
-            "adblock": {
-                "label": "Блокировка рекламы и трекеров",
-                "ipv4": ("194.242.2.3",),
-                "ipv6": ("2a07:e340::3",),
-            },
-            "family": {
-                "label": "Семейный",
-                "ipv4": ("194.242.2.4",),
-                "ipv6": ("2a07:e340::4",),
             },
         },
     },
