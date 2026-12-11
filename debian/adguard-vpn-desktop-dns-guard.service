@@ -1,0 +1,25 @@
+[Unit]
+Description=ADGuard VPN Desktop temporary DNS restoration watchdog
+Documentation=https://github.com/1919013/adguard-vpn-desktop
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/adguard-vpn-desktop-dns-guard
+ExecStopPost=/usr/libexec/adguard-vpn-desktop-dns-helper restore
+TimeoutStopSec=30
+Restart=always
+RestartSec=2
+User=root
+Group=root
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/adguard-vpn-desktop
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

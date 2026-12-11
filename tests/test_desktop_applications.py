@@ -113,5 +113,18 @@ class DesktopApplicationTests(unittest.TestCase):
                 custom_application_from_path(str(Path(tmp) / "missing"))
 
 
+    def test_application_menu_launcher_never_opens_terminal(self):
+        launcher = Path(__file__).parents[1] / "adguard-vpn-desktop.desktop"
+        from configparser import ConfigParser
+        entry = ConfigParser(interpolation=None)
+        entry.read(launcher, encoding="utf-8")
+        self.assertEqual(entry.get("Desktop Entry", "Terminal"), "false")
+        self.assertEqual(
+            entry.get("Desktop Entry", "Exec"),
+            "/usr/bin/python3 /usr/lib/adguard-vpn-desktop/main.py",
+        )
+        self.assertIn("StartupWMClass", entry["Desktop Entry"])
+
+
 if __name__ == "__main__":
     unittest.main()

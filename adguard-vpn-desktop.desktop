@@ -2,8 +2,9 @@
 Type=Application
 Name=ADGuard VPN Desktop
 Comment=Community graphical interface for AdGuard VPN CLI
-Exec=adguard-vpn-desktop
+Exec=/usr/bin/python3 /usr/lib/adguard-vpn-desktop/main.py
 Icon=network-vpn
 Terminal=false
 Categories=Network;Utility;
 StartupNotify=true
+StartupWMClass=adguard-vpn-desktop

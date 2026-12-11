@@ -13,13 +13,108 @@ Verify the actual GTK notebook at runtime and compare it with this inventory:
 - [ ] **Программа AdGuard** — mandatory product-management tab (see section 2).
 - [ ] Сетевые интерфейсы — discover active interfaces and show which interface the VPN uses.
 - [ ] DNS и защита — DNS inspection, protection state, safe apply/restore behavior.
-- [ ] Настройки — real settings controls; no placeholder page.
-- [ ] Информация об ADGuard — product/version/license/attribution information.
+- [ ] Информация об ADGuard — project identity, version, license and attribution.
+- [ ] Настройки — persistent user preferences with save/reset/apply-restart behavior.
 - [ ] Помощь — in-app help and browser-openable full help.
 
 Do not silently remove, rename, merge, or replace a required tab with a placeholder.
 If a tab is intentionally deferred, the release is blocked until the project owner
 explicitly accepts that scope change.
+
+### Connection tab — favorite VPN servers (new user requirement)
+
+The existing server/location list currently works normally. Add the following as a
+required feature for the Connection tab; this is a specification only and is not
+implemented yet.
+
+- [ ] Allow the user to mark/unmark any server or location as a favorite directly
+  from the normal server list (for example, with a star/favorite control).
+- [ ] Provide a separate, clearly accessible **Избранное / Favorites** list in the
+  Connection tab.
+- [ ] Allow the user to connect to a server directly from the Favorites list.
+- [ ] Allow removal from Favorites without deleting or changing the server in the
+  full server list.
+- [ ] Persist the Favorites list in the user's configuration so it survives
+  application close, application restart, Debian reboot, and package upgrade.
+- [ ] Load saved Favorites at startup without waiting for a network refresh or
+  successful server-list request.
+- [ ] If the VPN server list is temporarily unavailable, keep and display saved
+  Favorites; do not silently clear or overwrite them.
+- [ ] When refreshing the server list, reconcile saved Favorites safely. If a
+  favorite is temporarily absent from the refreshed list, retain its saved
+  identity and indicate that it is currently unavailable rather than deleting it.
+- [ ] Store stable server identifiers, not display names alone, so renamed
+  locations do not create duplicate or lost favorites.
+- [ ] Handle duplicate favorite actions, invalid/corrupt saved data, and
+  configuration read/write errors without crashing the Connection tab.
+- [ ] Verify favorite state is per-user and is not written to root-owned
+  application or system directories.
+
+Acceptance tests:
+
+- [ ] Mark several servers as favorites, close the application, reopen it, and
+  confirm that the same favorites are present.
+- [ ] Reboot Debian and confirm the Favorites list is still present.
+- [ ] Remove one favorite and verify other favorites and the full server list
+  remain unchanged.
+- [ ] Connect to a server from Favorites and verify the actual connected
+  location/status.
+- [ ] Refresh the server list and confirm favorites remain correctly associated.
+- [ ] Simulate offline mode, CLI timeout, and an unavailable/changed server list;
+  saved favorites must remain visible and intact.
+- [ ] Test malformed or unreadable favorites storage and confirm graceful
+  recovery without silently replacing valid saved data.
+- [ ] Verify persistence after upgrading the Debian package to a newer version.
+
+
+### Applications tab — split-tunneling configuration validation (new user-reported error)
+
+During testing, launching an application from the “Приложения” tab was cancelled with
+this message:
+
+> ChatGPT: запуск отменён. Раздельный туннель заблокирован. Требуются режим TUN,
+> режим маршрутизации SCRIPT и Change system DNS: on. Текущая конфигурация не
+> распознана или не соответствует требованиям.
+
+This must be investigated and corrected. The error indicates that the application
+currently cannot recognize or validate the active AdGuard VPN CLI configuration,
+or that one or more required settings are not enabled. Do not simply suppress the
+warning or bypass the safety check.
+
+- [ ] Inspect how the installed AdGuard VPN CLI v1.8.3 reports its actual connection
+  mode, routing mode, and “Change system DNS” setting; use supported CLI commands
+  and documented output rather than guessed configuration-file values.
+- [ ] Identify the exact source of truth for each prerequisite: TUN mode, routing
+  mode SCRIPT, and Change system DNS enabled.
+- [ ] Correct the configuration parser/detector so it recognizes valid real-world
+  CLI output and configuration formats, including whitespace, capitalization,
+  localization, and version-specific output differences where applicable.
+- [ ] Distinguish the three possible failures in diagnostics: TUN is not active,
+  routing mode is not SCRIPT, and system DNS changes are disabled. Do not report
+  only a generic “configuration not recognized” message when the cause is known.
+- [ ] If the configuration cannot be read or verified, fail safely and explain
+  which check could not be completed; do not silently assume that prerequisites
+  are satisfied.
+- [ ] Explain to the user how to enable the required settings using supported
+  AdGuard VPN CLI commands or the existing GUI controls. Do not modify the user's
+  CLI settings automatically without explicit confirmation.
+- [ ] Re-check the active configuration immediately before protected application
+  launch so stale startup results do not authorize or block the operation.
+- [ ] Ensure the validation does not confuse the VPN's connected/disconnected
+  state with its configured TUN/routing/DNS modes.
+- [ ] Add automated tests for valid SCRIPT+TUN+DNS-on configuration, each
+  individual missing prerequisite, malformed/unavailable CLI output, CLI timeout,
+  and supported output variations.
+- [ ] Run integration tests on Debian 13 with the actual installed CLI v1.8.3:
+  verify the three required settings, then launch and stop a protected application.
+- [ ] Confirm that an invalid configuration blocks protected launch with a precise,
+  actionable explanation, while a valid configuration no longer produces a
+  false-positive block.
+
+Acceptance criterion: with AdGuard VPN CLI configured for TUN mode, SCRIPT routing,
+and Change system DNS enabled, the Applications tab recognizes the configuration
+and permits the protected launch; if any prerequisite is genuinely missing, it
+identifies that specific prerequisite and explains how to correct it.
 
 ## 2. Mandatory “Программа AdGuard” functionality
 
@@ -51,6 +146,66 @@ Security requirements for this tab:
   point until the restored version has passed validation.
 - [ ] Running VPN state and user configuration are handled explicitly and documented.
 
+
+### Program tab — privileged access to the backup list (new user-reported issue)
+
+On Debian 13, the Program tab correctly displays the installed CLI version and
+integrity information, but the backup list cannot be opened:
+
+- CLI version: 1.8.3
+- CLI ID: `20261211T172042000229Z-v1.8.3`
+- CLI SHA-256: `e67c4b529230ae97df1ce21301175876a61f6145814227ff4724275c038cbb1e`
+- Error: `Errno 13: Permission denied`
+- Path: `/var/lib/adguard-vpn-desktop/program-backups`
+
+The backup directory is intentionally protected and cannot be read directly by
+the unprivileged GUI process. Correct this using the same kind of explicit
+privileged authorization flow already used by the DNS tab (polkit authorization
+dialog), rather than weakening directory permissions.
+
+- [ ] Determine exactly which backup-list operation currently reads the protected
+  directory as the desktop user and causes `Errno 13`.
+- [ ] Add or reuse a narrowly scoped privileged helper/polkit action for listing
+  backup metadata, following the established DNS authorization pattern.
+- [ ] When the user opens or refreshes the backup list, request authorization
+  through the system polkit dialog when required; do not ask for a password in
+  an improvised in-app text field and never store the password.
+- [ ] Return only the metadata required by the UI (for example version, date,
+  integrity/availability status); do not expose backup archive contents or
+  unrelated privileged filesystem data.
+- [ ] Keep backup archives and the protected backup directory root-owned with
+  restrictive permissions. Do not solve this by making the directory or archive
+  files world-readable/writable, or by changing ownership to the desktop user.
+- [ ] Ensure authorization cancellation, denial, helper failure, missing directory,
+  and an empty backup list are handled gracefully and reported distinctly; the
+  Program tab must not crash or become stuck.
+- [ ] Ensure backup creation and restore use the same carefully scoped privileged
+  authorization model, with validation of backup identifiers and paths inside
+  the helper; do not trust paths supplied by the GUI.
+- [ ] Add automated tests for authorized listing, denied/cancelled authorization,
+  inaccessible/missing backup directory, malformed helper response, and attempts
+  to request paths outside the designated backup directory.
+- [ ] Verify on Debian 13 that opening/refreshing the list triggers the expected
+  polkit authorization when needed and then displays available backups correctly.
+- [ ] Verify that the normal user still cannot directly read protected backup
+  archives after the fix.
+
+Acceptance criterion: the user can view the backup list through the same secure
+system authorization flow used by the DNS tab, without weakening filesystem
+permissions or exposing backup contents to the unprivileged GUI.
+
+### Application menu launcher — no terminal window (new user-reported issue)
+
+- User-reported behaviour: starting ADGuard VPN Desktop from the Debian application menu opens an empty command-line window; closing that window also closes the GUI.
+- Ensure the installed desktop entry has `Terminal=false` and launches the GTK application directly, without a terminal emulator or shell wrapper.
+- Use an explicit installed executable/interpreter path; ensure the menu starts the GUI process independently of any interactive terminal.
+- Keep stdout/stderr non-interactive and prevent startup diagnostics from requiring a terminal; route diagnostics to the application's normal logging mechanism where appropriate.
+- Verify Debian package installs the corrected `.desktop` file in `/usr/share/applications`, refreshes desktop database/cache when needed, and does not leave a stale duplicate launcher.
+- Add automated checks for `Terminal=false` and the exact menu Exec command.
+- Manual acceptance test on Debian 13 + Cinnamon: launch from menu, confirm no terminal window appears, close unrelated terminal windows and confirm GUI remains open, close GUI normally and confirm no orphaned process remains.
+- Do not use `nohup`/background shell hacks as a substitute for a correct desktop entry.
+
+
 ## 3. Existing feature regression checks
 
 - [ ] VPN connect/disconnect/status and location selection still work.
@@ -58,7 +213,7 @@ Security requirements for this tab:
 - [ ] DNS changes are scoped to the active connection and are restored after disconnect,
   helper failure, and application exit.
 - [ ] DNS leak guard does not block unrelated traffic or overwrite foreign nftables tables.
-- [ ] Split tunneling correctly gates traffic through the active TUN and fails closed.
+- [ ] Split tunneling supports simultaneous protected applications and fails closed.
 - [ ] Flatpak and Debian desktop applications are discovered and launched as documented.
 - [ ] VPN watcher handles disconnects, TUN changes, crashes, and timeouts.
 - [ ] Long diagnostics remain readable in resizable, scrollable dialogs.
@@ -107,6 +262,7 @@ or test only against the developer's or project owner's monitor resolution.
 - [ ] Python unit tests pass.
 - [ ] Static/syntax checks pass.
 - [ ] UI smoke test verifies the required tabs and labels exist.
+- [ ] Settings persistence tests pass; GTK save/reset/restart actions are exercised.
 - [ ] Backup/restore tests cover valid, corrupt, truncated, and malicious archives.
 - [ ] GitHub Actions Debian package build completes successfully and artifact is present.
 - [ ] Install the exact built package on Debian 13 and run the application.
@@ -126,11 +282,37 @@ or test only against the developer's or project owner's monitor resolution.
 - [ ] Version, Debian changelog, package metadata, and release tag agree.
 - [ ] Responsive-window requirements are verified on the documented screen-size matrix.
 
-**Current audit note (2026-12-08):** the current main branch now contains the
-“Программа AdGuard” tab and its program-management service. However,
-services/backup.py is still only a module docstring and the Settings tab remains
-a placeholder. The responsive window implementation now derives its initial
-size from the monitor work area and includes pure geometry unit tests, but GTK
-runtime behavior and the required real-screen matrix have not yet been verified.
-These unchecked items block a release. Do not mark the release complete until
-the remaining implementation and real Debian 13 tests are finished.
+## Current audit: 0.2.11 (2026-12-11)
+
+### Implemented and verified by automated tests / package inspection
+
+- [x] Added the “Информация об ADGuard” tab with project identity, version, license and author attribution.
+- [x] Replaced the Settings placeholder with three persisted options: startup VPN status check, startup location refresh, and last-known-good location cache.
+- [x] Added atomic user-settings storage under XDG config with mode 0700 directory and mode 0600 file.
+- [x] Added Save, Reset to defaults, and Save and restart controls.
+- [x] Added unit tests for defaults, round-trip persistence, invalid input and file permissions.
+- [x] DNS catalog contains only plain UDP/TCP DNS endpoints. Mullvad has been removed because its documented resolver IPs are for DoH/DoT, not plain DNS port 53.
+- [x] Hardened DNS recovery state directory ownership and symlink checks.
+- [x] CLI restore now fails closed if the CLI cannot prove that VPN is disconnected.
+- [x] Package configuration prepares a root-owned, readable backup-metadata directory while keeping backup archives root-only.
+- [x] Added the full GPL-3.0-or-later license file and packaged the user documentation.
+- [x] Updated Russian/English README, in-app help, full HTML help, installation and troubleshooting docs.
+- [x] Python checks passed on commit 3804e800d023db64c395c3bac9f30d0b9eef98e2 (workflow run 48780258763).
+- [x] Python unit tests passed on Python 3.11 and 3.13 (workflow run 48780258658; push run 48780247876).
+- [x] Debian package build passed for version 0.2.11 (workflow run 48780258711; artifact ID 16520775862). The package was inspected: version 0.2.11, architecture all, Maintainer field, postinst mode 0755, helper, settings/About modules and documentation are present.
+
+### Known gaps / not verified on the real system
+
+- [ ] Actual GTK runtime and all required tabs have not been smoke-tested on Debian 13.
+- [ ] Settings GTK save/reset/restart actions and persistence after relaunch have not been tested on Debian 13.
+- [ ] Program update, backup and restore have not been integration-tested with polkit on Debian 13.
+- [ ] DNS apply/restore has not been tested with DHCP DNS, Ethernet and Wi-Fi separately and simultaneously, IPv4/IPv6, VPN loss, CLI crash, watchdog restart and reboot.
+- [ ] Packet capture has not confirmed the DNS egress guard on the target machine. DoH/DoT/DoQ are outside its scope.
+- [ ] Split tunneling currently supports one protected application at a time; simultaneous protection of multiple apps (including the requested two-app use case) is not implemented.
+- [ ] Split tunneling has not been tested with Flatpak on the target system.
+- [ ] Window behavior has not been tested in GTK on the full 1366×768, 1024×600, 800×600 and 640×480 matrix or with HiDPI scaling.
+- [ ] Install, upgrade, rollback and purge have not been exercised on Debian 13.
+- [ ] Exact final preview artifact SHA-256 must be recorded with the delivered file.
+- [ ] Release tag and published release have not been created.
+
+**Decision:** 0.2.11 is a CI-built preview for controlled Debian 13 testing, not a production-ready release. Do not mark the release checklist complete or claim DNS leak protection beyond classic UDP/TCP port 53.

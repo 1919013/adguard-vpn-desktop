@@ -7,6 +7,8 @@ import threading
 from core.vpn import VPNService
 from core.servers import find_locations
 from services.location_cache import LocationCache
+from services.app_settings import load_settings
+from services.favorites import FavoriteServers, favorite_key
 
 
 class ConnectionController:
@@ -41,6 +43,9 @@ def build_connection_tab():
 
     controller = ConnectionController()
     location_cache = LocationCache()
+    favorites_store = FavoriteServers()
+    favorites = favorites_store.load()
+    settings = load_settings()
     root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     root.set_border_width(12)
 
@@ -63,6 +68,21 @@ def build_connection_tab():
     entry.set_placeholder_text("Поиск: например, Riga или Latvia")
     location_line.pack_start(location_combo, True, True, 0)
 
+    favorites_line = Gtk.Box(spacing=8)
+    root.pack_start(favorites_line, False, False, 0)
+    favorites_combo = Gtk.ComboBoxText()
+    favorites_combo.set_hexpand(True)
+    favorites_combo.set_tooltip_text("Сохранённые избранные VPN-серверы")
+    favorites_line.pack_start(favorites_combo, True, True, 0)
+    favorite_add_button = Gtk.Button(label="В избранное")
+    favorite_add_button.set_tooltip_text("Добавить выбранный сервер в избранное")
+    favorites_line.pack_start(favorite_add_button, False, False, 0)
+    favorite_remove_button = Gtk.Button(label="Убрать")
+    favorite_remove_button.set_tooltip_text("Удалить выбранный сервер из избранного")
+    favorites_line.pack_start(favorite_remove_button, False, False, 0)
+    favorite_connect_button = Gtk.Button(label="Подключить избранный")
+    favorites_line.pack_start(favorite_connect_button, False, False, 0)
+
     locations: list[dict] = []
 
     from ui.dialogs import show_scrolled_message
@@ -83,6 +103,16 @@ def build_connection_tab():
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def display_favorites():
+        favorites_combo.remove_all()
+        for item in favorites:
+            favorites_combo.append(item["key"], item["label"])
+        if favorites:
+            favorites_combo.set_active(0)
+        else:
+            favorites_combo.append_text("Избранных серверов пока нет")
+            favorites_combo.set_active(0)
+
     def display_locations(items):
         nonlocal locations
         locations = list(items)
@@ -91,6 +121,7 @@ def build_connection_tab():
         for item in locations:
             location_combo.append_text(item["label"])
         location_combo.set_active(0)
+        display_favorites()
 
     def update_status(result):
         code, output = result
@@ -118,17 +149,12 @@ def build_connection_tab():
         else:
             code, output, found = result
         if code == 0 and found:
-            if location_cache.save(found):
-                display_locations(found)
-            else:
-                # The fresh list is still usable in this session even if the
-                # state directory is read-only or unavailable.
-                display_locations(found)
+            if settings["keep_location_cache"]:
+                location_cache.save(found)
+            display_locations(found)
             return
 
-        # Never replace a known-good list with an empty, invalid or failed
-        # response. Keep the cached rows available for connection attempts.
-        if not locations:
+        if not locations and settings["keep_location_cache"]:
             cached = location_cache.load()
             if cached:
                 display_locations(cached)
@@ -178,6 +204,54 @@ def build_connection_tab():
         status_label.set_text("Подключение…")
         run_async(lambda: controller.connect(city), operation_done)
 
+    def add_favorite(*_):
+        index = location_combo.get_active()
+        if index <= 0 or index - 1 >= len(locations):
+            show_message("Сервер не выбран", "Выберите конкретный сервер из полного списка, затем нажмите «В избранное».")
+            return
+        item = locations[index - 1]
+        try:
+            key = favorite_key(item)
+        except ValueError as exc:
+            show_message("Не удалось добавить сервер", str(exc))
+            return
+        if any(value["key"] == key for value in favorites):
+            show_message("Избранное", "Этот сервер уже находится в избранном.")
+            return
+        if not favorites_store.add(item):
+            show_message("Ошибка сохранения", "Не удалось сохранить список избранных серверов в пользовательской конфигурации.")
+            return
+        favorites[:] = favorites_store.load()
+        display_favorites()
+        show_message("Избранное", f"Сервер «{item['label']}» добавлен в избранное.")
+
+    def remove_favorite(*_):
+        key = favorites_combo.get_active_id()
+        if not key or not favorites:
+            return
+        selected = next((item for item in favorites if item["key"] == key), None)
+        if selected is None:
+            return
+        if not favorites_store.remove(selected):
+            show_message("Ошибка сохранения", "Не удалось обновить список избранного.")
+            return
+        favorites[:] = favorites_store.load()
+        display_favorites()
+
+    def connect_favorite(*_):
+        key = favorites_combo.get_active_id()
+        selected = next((item for item in favorites if item["key"] == key), None)
+        if selected is None:
+            show_message("Избранное пусто", "Сначала добавьте сервер в избранное.")
+            return
+        status_label.set_text(f"Подключение к избранному серверу {selected['city']}…")
+        run_async(lambda: controller.connect(selected["city"]), operation_done)
+
+    favorite_add_button.connect("clicked", add_favorite)
+    favorite_remove_button.connect("clicked", remove_favorite)
+    favorite_connect_button.connect("clicked", connect_favorite)
+    display_favorites()
+
     def disconnect_vpn(*_):
         status_label.set_text("Отключение…")
         run_async(controller.disconnect, operation_done)
@@ -205,10 +279,18 @@ def build_connection_tab():
     hint.set_line_wrap(True)
     root.pack_start(hint, False, False, 0)
 
-    cached_locations = location_cache.load()
+    cached_locations = location_cache.load() if settings["keep_location_cache"] else []
     if cached_locations:
         display_locations(cached_locations)
+    elif not settings["refresh_locations_on_startup"]:
+        location_combo.remove_all()
+        location_combo.append_text("Нажмите «Обновить список» для загрузки серверов")
+        location_combo.set_active(0)
 
-    refresh_status()
-    load_locations()
+    if settings["refresh_status_on_startup"]:
+        refresh_status()
+    else:
+        status_label.set_text("Автопроверка отключена. Нажмите «Обновить статус» для проверки.")
+    if settings["refresh_locations_on_startup"]:
+        load_locations()
     return root

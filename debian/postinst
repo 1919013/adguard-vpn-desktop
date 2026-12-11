@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    configure)
+        # Keep backup metadata readable by the unprivileged GUI while archives
+        # themselves remain root-only (0600). The helper validates ownership,
+        # type and permissions before changing anything.
+        /usr/libexec/adguard-vpn-desktop-program-helper prepare >/dev/null
+        ;;
+esac
+
+#DEBHELPER#

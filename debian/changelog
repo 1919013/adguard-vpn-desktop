@@ -1,3 +1,24 @@
+adguard-vpn-desktop (0.2.11) unstable; urgency=medium
+
+  * Add temporary DNS provider/mode selection for AdGuard, Google, Cloudflare, Quad9 and OpenDNS.
+  * Add custom IPv4/IPv6 DNS address validation and manual system-DNS restoration.
+  * Exclude Mullvad endpoints from the plain-DNS catalog because their published IPs require DoH/DoT.
+  * Apply DNS only to active NetworkManager Ethernet/Wi-Fi devices without changing saved profiles.
+  * Snapshot DNS settings in a root-owned 0600 state file and roll back partial application.
+  * Verify active VPN TUN, resolver routes and direct DNS responses before applying.
+  * Add a temporary nftables guard for classic UDP/TCP port 53 outside loopback and VPN TUN.
+  * Add a systemd watchdog to restore DNS after VPN loss and retry failed restoration.
+  * Add a persistent user Settings tab with startup checks, location refresh and location-cache options.
+  * Add the project information tab and update the in-app and browser-openable help.
+  * Add tests for safe settings persistence and file permissions.
+  * Harden the DNS recovery directory against unexpected ownership and symlinks.
+  * Fail closed when VPN status cannot be verified before restoring the CLI.
+  * Prepare readable backup metadata directories during package configuration while keeping archives root-only.
+  * Include the full GPL-3.0-or-later text and user documentation in the Debian package.
+  * Expand README, installation, troubleshooting and release-checklist documentation.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Fri, 11 Dec 2026 14:00:00 +0300
+
 adguard-vpn-desktop (0.2.10) unstable; urgency=medium
 
   * Prevent the Program AdGuard tab from crashing when backup metadata is inaccessible.
@@ -5,7 +26,7 @@ adguard-vpn-desktop (0.2.10) unstable; urgency=medium
   * Preserve root-only access to backup archives while allowing safe metadata inspection.
   * Add regression coverage for PermissionError during backup directory inspection.
 
- -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Wed, 09 Dec 2026 16:00:00 +0300
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Wed, 09 Dec 2026 16:00:00 +0300
 
 adguard-vpn-desktop (0.2.9) unstable; urgency=medium
 
@@ -13,44 +34,6 @@ adguard-vpn-desktop (0.2.9) unstable; urgency=medium
   * Calculate a screen-aware initial window size for smaller displays.
   * Make notebook pages scrollable and keep tab navigation accessible.
   * Add geometry helper tests for small work areas and window positioning.
-  * Document the small-screen test matrix and remaining GTK runtime checks.
 
- -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Tue, 08 Dec 2026 19:00:00 +0300
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Tue, 08 Dec 2026 19:00:00 +0300
 
-adguard-vpn-desktop (0.2.6) unstable; urgency=medium
-
-  * Restore the dedicated Program AdGuard tab with CLI detection and version display.
-  * Add official CLI update checks and administrator-authorized updates.
-  * Create a verified pre-update backup before replacing installed CLI files.
-  * Add protected installation backups with SHA-256 validation and safe rollback.
-  * Preserve user configuration and credentials outside program backups.
-  * Add regression tests for backup archive paths, status safety gates and tab registration.
-  * Add the program-management helper and dedicated polkit action.
-
- -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Mon, 07 Dec 2026 12:00:00 +0300
-
-adguard-vpn-desktop (0.2.5) unstable; urgency=medium
-
-  * Add validated last-known-good VPN location cache with atomic, private writes.
-  * Display cached locations immediately while refreshing the CLI list asynchronously.
-  * Preserve the previous location list when refresh fails or returns empty/invalid data.
-  * Add tests for cache validation, corruption handling and file permissions.
-  * Document review, licensing and attribution of four existing community projects.
-
- -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Mon, 07 Dec 2026 11:00:00 +0300
-
-adguard-vpn-desktop (0.2.1) unstable; urgency=medium
-
-  * Add Russian Help tab and browser-readable documentation.
-  * Add scrollable, selectable and resizable GTK message dialogs.
-  * Report absent NetworkManager DNS test profiles as not created.
-  * Add per-application VPN routing stop without terminating the application.
-
- -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Wed, 25 Nov 2026 13:00:00 +0300
-
-adguard-vpn-desktop (0.2.0) unstable; urgency=medium
-
-  * Add fail-closed per-application launch workflow.
-  * Add polkit helper and DNS egress protection.
-
- -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Tue, 24 Nov 2026 12:00:00 +0300

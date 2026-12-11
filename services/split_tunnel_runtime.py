@@ -21,29 +21,105 @@ class SplitTunnelRuntimeError(RuntimeError):
     pass
 
 
+def _normalise_config_key(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(value).casefold())
+
+
+def _config_pairs(output: str):
+    """Read both the CLI's human-readable key/value output and JSON variants."""
+    import json
+
+    pairs = []
+    raw = (output or "").strip()
+    parsed_json = False
+    if raw.startswith("{"):
+        try:
+            payload = json.loads(raw)
+        except (ValueError, TypeError):
+            payload = None
+        if isinstance(payload, dict):
+            parsed_json = True
+
+            def walk(value, prefix=""):
+                if isinstance(value, dict):
+                    for key, child in value.items():
+                        walk(child, str(key) if not prefix else prefix + " " + str(key))
+                elif not isinstance(value, (list, tuple)):
+                    pairs.append((prefix, str(value)))
+            walk(payload)
+    if not parsed_json:
+        for line in raw.splitlines():
+            match = re.match(r"^\s*([^:=]+?)\s*[:=]\s*(.*?)\s*$", line)
+            if match:
+                pairs.append((match.group(1), match.group(2)))
+    return pairs
+
+
 def read_cli_split_tunnel_config(runner=run_cli) -> dict:
+    """Verify the real CLI configuration without confusing it with connection status."""
     code, output = runner(["config", "show"], timeout=12)
     if code:
         raise SplitTunnelRuntimeError(
             "Не удалось прочитать конфигурацию AdGuard VPN CLI: " + (output or "ошибка CLI")
         )
-    def capture(pattern):
-        match = re.search(pattern, output or "", re.IGNORECASE | re.MULTILINE)
-        return match.group(1).upper() if match else None
 
-    vpn_mode = capture(r"^\s*(?:VPN\s+)?Mode\s*[:=]\s*(TUN|SOCKS)\b")
-    routing_mode = capture(r"^\s*(?:VPN\s+)?(?:(?:TUN|tunnel)\s+)?Routing\s+Mode\s*[:=]\s*(SCRIPT|AUTO|NONE)\b")
-    dns_match = re.search(
-        r"^\s*Change\s+system\s+DNS\s*[:=]\s*(on|off|yes|no|true|false)\b",
-        output or "", re.IGNORECASE | re.MULTILINE,
-    )
-    dns_enabled = bool(dns_match and dns_match.group(1).casefold() in ("on", "yes", "true"))
-    if vpn_mode != "TUN" or routing_mode != "SCRIPT" or not dns_enabled:
+    aliases = {
+        "mode": "vpn_mode",
+        "vpnmode": "vpn_mode",
+        "routingmode": "routing_mode",
+        "tunnelroutingmode": "routing_mode",
+        "vpntunnelroutingmode": "routing_mode",
+        "vpntunnelrouting": "routing_mode",
+        "tunnelrouting": "routing_mode",
+        "routing": "routing_mode",
+        "changesystemdns": "dns",
+        "changesystemdnssettings": "dns",
+        "systemdns": "dns",
+        "dnschange": "dns",
+    }
+    values = {}
+    for key, value in _config_pairs(output):
+        target = aliases.get(_normalise_config_key(key))
+        if target:
+            values[target] = value.strip().strip('"').strip("'")
+
+    vpn_raw = values.get("vpn_mode")
+    routing_raw = values.get("routing_mode")
+    dns_raw = values.get("dns")
+    vpn_mode = vpn_raw.upper() if vpn_raw is not None else None
+    routing_mode = routing_raw.upper() if routing_raw is not None else None
+    dns_value = dns_raw.casefold() if dns_raw is not None else None
+    dns_truth = {
+        "on": True, "yes": True, "true": True, "enabled": True, "1": True,
+        "off": False, "no": False, "false": False, "disabled": False, "0": False,
+    }
+    dns_enabled = dns_truth.get(dns_value)
+
+    reasons = []
+    if vpn_mode is None:
+        reasons.append("не удалось определить режим VPN по выводу «config show»")
+    elif vpn_mode != "TUN":
+        reasons.append(f"требуется режим TUN, обнаружен {vpn_mode}")
+    if routing_mode is None:
+        reasons.append("не удалось определить режим маршрутизации (ожидается SCRIPT)")
+    elif routing_mode != "SCRIPT":
+        reasons.append(f"требуется режим маршрутизации SCRIPT, обнаружен {routing_mode}")
+    if dns_enabled is None:
+        reasons.append("не удалось определить значение Change system DNS")
+    elif not dns_enabled:
+        reasons.append("Change system DNS выключен")
+
+    if reasons:
         raise SplitTunnelRuntimeError(
-            "Раздельный туннель заблокирован. Требуются режим TUN, режим маршрутизации SCRIPT "
-            "и Change system DNS: on. Текущая конфигурация не распознана или не соответствует требованиям."
+            "Раздельный туннель заблокирован. " + "; ".join(reasons) + ". "
+            "Откройте настройки AdGuard VPN CLI, включите TUN, SCRIPT и Change system DNS, "
+            "затем повторите запуск. Настройки автоматически не изменялись."
         )
-    return {"vpn_mode": vpn_mode, "routing_mode": routing_mode, "change_system_dns": dns_enabled}
+    return {
+        "vpn_mode": vpn_mode,
+        "routing_mode": routing_mode,
+        "change_system_dns": dns_enabled,
+    }
 
 
 class SplitTunnelRuntime:

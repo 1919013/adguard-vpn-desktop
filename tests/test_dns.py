@@ -1,133 +1,61 @@
-"""Unit tests for DNS manager and its UI-independent controller."""
-import json
-import os
-import tempfile
+"""Tests for DNS selection controller and polkit delegation."""
 import unittest
-
 from modules.dns import DNSController
-from services.dns_manager import (
-    ADGUARD_DNS, BACKUP_FIELDS, DNSManager, DNSManagerError, TEST_PROFILES,
-)
 
 
-class FakeManager:
-    def status(self):
-        return {"vpn_connected_tun": True, "vpn_output": "connected", "profiles": {}}
-    def dry_run(self):
-        return {"changes_made": False}
-    def create_backup(self):
-        return "/tmp/test-backup.json"
-    def apply_adguard_dns(self):
-        self.applied = True
-    def validate_backup(self):
-        return {"created": "today", "profiles": {}}
+class FakeClient:
+    def __init__(self):
+        self.applied, self.restored = [], False
+        self.state = {"active": False}
+    def apply(self, provider, tunnel, servers):
+        self.applied.append((provider, tunnel, servers))
+        return {"active": True}
     def restore(self):
         self.restored = True
-
-
-class DNSManagerTests(unittest.TestCase):
-    def test_production_profiles_are_rejected(self):
-        for profile in ("custom-wired-profile", "custom-wifi-profile"):
-            with self.subTest(profile=profile):
-                with self.assertRaises(ValueError):
-                    DNSManager(profiles=(profile,))
-
-    def test_unknown_test_profile_is_rejected(self):
-        with self.assertRaises(ValueError):
-            DNSManager(profiles=("unapproved-user-profile",))
-
-    def test_dry_run_never_changes_network(self):
-        calls = []
-
-        def runner(command, timeout=15):
-            calls.append(command)
-            if command[:2] == ["adguardvpn-cli", "status"]:
-                return 0, "Connected to RIGA in TUN mode, running on tun0"
-            if "connection" in command and "show" in command:
-                return 0, ""
-            return 0, ""
-
-        with tempfile.TemporaryDirectory() as directory:
-            manager = DNSManager(state_dir=directory, runner=runner)
-            result = manager.dry_run()
-            self.assertTrue(result["vpn_connected_tun"])
-            self.assertFalse(result["changes_made"])
-            self.assertFalse(any("modify" in command for command in calls))
-
-    def test_backup_validation_rejects_wrong_profile_set(self):
-        with tempfile.TemporaryDirectory() as directory:
-            manager = DNSManager(state_dir=directory, runner=lambda *a, **k: (0, ""))
-            manager._ensure_state_dir()
-            data = {
-                "version": 1,
-                "created": "now",
-                "profiles": {
-                    TEST_PROFILES[0]: {field: "" for field in BACKUP_FIELDS}
-                },
-            }
-            manager.backup_file.write_text(json.dumps(data), encoding="utf-8")
-            os.chmod(manager.backup_file, 0o600)
-            with self.assertRaises(DNSManagerError):
-                manager.validate_backup()
-
-    def test_backup_validation_accepts_complete_owned_0600_file(self):
-        with tempfile.TemporaryDirectory() as directory:
-            manager = DNSManager(state_dir=directory, runner=lambda *a, **k: (0, ""))
-            manager._ensure_state_dir()
-            data = {
-                "version": 1,
-                "created": "now",
-                "profiles": {
-                    profile: {field: "" for field in BACKUP_FIELDS}
-                    for profile in TEST_PROFILES
-                },
-            }
-            manager.backup_file.write_text(json.dumps(data), encoding="utf-8")
-            os.chmod(manager.backup_file, 0o600)
-            self.assertEqual(manager.validate_backup(), data)
-
-    def test_missing_test_profiles_are_reported_as_not_created(self):
-        def runner(command, timeout=15):
-            if command[:2] == ["adguardvpn-cli", "status"]:
-                return 0, "Connected to HELSINKI in TUN mode, running on tun0"
-            if command[-2:] == ["connection", "show"]:
-                return 0, ""
-            if command[-3:] == ["connection", "show", "--active"]:
-                return 0, ""
-            return 0, ""
-
-        with tempfile.TemporaryDirectory() as directory:
-            manager = DNSManager(state_dir=directory, runner=runner)
-            status = manager.status()
-            for profile in TEST_PROFILES:
-                self.assertTrue(status["profiles"][profile]["not_created"])
-                self.assertFalse(status["profiles"][profile]["exists"])
-                self.assertNotIn("error", status["profiles"][profile])
-
-    def test_dns_constants(self):
-        self.assertEqual(ADGUARD_DNS, ("46.243.231.30", "46.243.231.31"))
+        return {"restored": True}
+    def status(self):
+        return self.state
 
 
 class DNSControllerTests(unittest.TestCase):
-    def test_controller_delegates_status(self):
-        controller = DNSController(FakeManager())
-        self.assertTrue(controller.get_status()["vpn_connected_tun"])
+    def setUp(self):
+        self.client = FakeClient()
+        self.controller = DNSController(
+            self.client,
+            cli_runner=lambda args, timeout=8: (0, "Connected to TALLINN in TUN mode, running on tun0"),
+        )
 
-    def test_controller_delegates_dry_run(self):
-        controller = DNSController(FakeManager())
-        self.assertFalse(controller.get_dry_run()["changes_made"])
+    def test_apply_adguard_uses_selected_mode_and_live_tun(self):
+        result = self.controller.apply("adguard", "default")
+        self.assertTrue(result["active"])
+        self.assertEqual(self.client.applied, [(
+            "adguard", "tun0",
+            ("94.140.14.14", "94.140.15.15", "2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff"),
+        )])
 
-    def test_controller_delegates_backup(self):
-        controller = DNSController(FakeManager())
-        self.assertEqual(controller.create_backup(), "/tmp/test-backup.json")
+    def test_custom_dns_is_validated_before_polkit_call(self):
+        self.controller.apply("custom", "", "1.1.1.1 1.0.0.1", "2606:4700:4700::1111")
+        self.assertEqual(self.client.applied[0][0], "custom")
+        self.assertEqual(self.client.applied[0][2], ("1.1.1.1", "1.0.0.1", "2606:4700:4700::1111"))
 
-    def test_controller_delegates_apply_and_restore(self):
-        manager = FakeManager()
-        controller = DNSController(manager)
-        controller.apply()
-        controller.restore()
-        self.assertTrue(manager.applied)
-        self.assertTrue(manager.restored)
+    def test_invalid_custom_dns_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.controller.apply("custom", "", "2001:db8::1", "")
+
+    def test_system_dns_selection_restores_original_settings(self):
+        self.controller.apply("system", "")
+        self.assertTrue(self.client.restored)
+        self.assertFalse(self.client.applied)
+
+    def test_vpn_must_be_connected_in_tun_mode(self):
+        controller = DNSController(self.client, cli_runner=lambda args, timeout=8: (0, "Disconnected"))
+        with self.assertRaises(RuntimeError):
+            controller.apply("google", "standard")
+        self.assertFalse(self.client.applied)
+
+    def test_status_delegates_to_polkit_client(self):
+        self.client.state = {"active": True, "provider": "quad9"}
+        self.assertEqual(self.controller.status(), self.client.state)
 
 
 if __name__ == "__main__":
