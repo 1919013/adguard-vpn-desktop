@@ -11,6 +11,8 @@ adguard-vpn-desktop (0.2.11) unstable; urgency=medium
   * Add a persistent user Settings tab with startup checks, location refresh and location-cache options.
   * Add the project information tab and update the in-app and browser-openable help.
   * Add tests for safe settings persistence and file permissions.
+  * Harden the DNS recovery directory against unexpected ownership and symlinks.
+  * Include the full GPL-3.0-or-later text and user documentation in the Debian package.
   * Expand README, installation, troubleshooting and release-checklist documentation.
 
  -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Fri, 11 Dec 2026 14:00:00 +0300
