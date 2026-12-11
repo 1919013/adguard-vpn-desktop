@@ -44,6 +44,10 @@ def _config_pairs(output: str):
                 if isinstance(value, dict):
                     for key, child in value.items():
                         walk(child, str(key) if not prefix else prefix + " " + str(key))
+                elif isinstance(value, bool):
+                    # json.loads returns Python booleans; str(True) is not a
+                    # recognized CLI setting token ("true").
+                    pairs.append((prefix, "true" if value else "false"))
                 elif not isinstance(value, (list, tuple)):
                     pairs.append((prefix, str(value)))
             walk(payload)
