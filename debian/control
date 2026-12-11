@@ -1,7 +1,7 @@
 Source: adguard-vpn-desktop
 Section: net
 Priority: optional
-Maintainer: ADGuard VPN Desktop contributors <noreply@example.invalid>
+Maintainer: Viktor Karpushin <351871276+1919013@users.noreply.github.com>
 Standards-Version: 4.7.0
 Build-Depends: debhelper-compat (= 13)
 Rules-Requires-Root: no
