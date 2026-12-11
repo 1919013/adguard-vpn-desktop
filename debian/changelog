@@ -1,3 +1,13 @@
+adguard-vpn-desktop (0.2.12) unstable; urgency=medium
+
+  * Fix JSON boolean parsing in the split-tunnel CLI configuration validator.
+  * Show the installed CLI build ID and SHA-256 digest in the Program tab.
+  * Launch the GTK application from the installed desktop executable with Terminal=false.
+  * Add regression tests for JSON boolean settings, executable metadata and the desktop launcher.
+  * Carry forward persistent favorite servers and the 0.2.11 DNS/settings/help improvements.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Fri, 11 Dec 2026 20:45:00 +0300
+
 adguard-vpn-desktop (0.2.11) unstable; urgency=medium
 
   * Add temporary DNS provider/mode selection for AdGuard, Google, Cloudflare, Quad9 and OpenDNS.
