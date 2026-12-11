@@ -39,13 +39,30 @@ class ProgramManagerTests(unittest.TestCase):
             ["/opt/adguardvpn_cli/adguardvpn-cli", "check-update"], timeout=90
         )
 
-    def test_backup_listing_handles_permission_denied(self):
-        inaccessible_dir = mock.Mock()
-        inaccessible_dir.lstat.side_effect = PermissionError(13, "Permission denied")
-        with mock.patch.object(program_manager, "BACKUP_METADATA_DIR", inaccessible_dir):
+    def test_backup_listing_uses_privileged_helper(self):
+        payload = {"backups": [{
+            "id": "20261211T172042000229Z-v1.8.3",
+            "version": "1.8.3", "created_utc": "20261211T172042000229Z",
+            "available": True,
+        }]}
+        with mock.patch.object(program_manager, "_run_privileged", return_value=(0, json.dumps(payload))) as run:
+            items, error = program_manager.list_backups_with_status()
+        run.assert_called_once_with("list")
+        self.assertIsNone(error)
+        self.assertEqual(items[0]["version"], "1.8.3")
+        self.assertTrue(items[0]["available"])
+
+    def test_backup_listing_reports_authorization_denial(self):
+        with mock.patch.object(program_manager, "_run_privileged", return_value=(1, "Not authorized")):
             items, error = program_manager.list_backups_with_status()
         self.assertEqual(items, [])
-        self.assertIn("Нет доступа к каталогу резервных копий", error)
+        self.assertIn("Not authorized", error)
+
+    def test_backup_listing_rejects_malformed_helper_response(self):
+        with mock.patch.object(program_manager, "_run_privileged", return_value=(0, "not-json")):
+            items, error = program_manager.list_backups_with_status()
+        self.assertEqual(items, [])
+        self.assertIn("некорректный ответ", error)
 
     def test_backup_listing_ignores_invalid_metadata(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -108,6 +125,25 @@ class ProgramBackupValidationTests(unittest.TestCase):
     def test_parses_version_output(self):
         self.assertEqual(_version_from_output("AdGuard VPN CLI v1.8.3"), "1.8.3")
         self.assertEqual(_version_from_output("version unavailable"), "unknown")
+
+    def test_privileged_listing_returns_only_public_metadata(self):
+        records = [{
+            "id": "20261211T172042000229Z-v1.8.3",
+            "version": "1.8.3", "created_utc": "20261211T172042000229Z",
+            "sha256": "a" * 64, "archive": "private.tar.gz", "available": True,
+        }]
+        with (
+            mock.patch.object(program_privileged, "_require_root"),
+            mock.patch.object(program_privileged, "_ensure_backup_dir"),
+            mock.patch.object(program_privileged, "_list_backups", return_value=records),
+        ):
+            result = program_privileged._list_backup_metadata()
+        self.assertEqual(result["backups"], [{
+            "id": records[0]["id"], "version": "1.8.3",
+            "created_utc": records[0]["created_utc"], "available": True,
+        }])
+        self.assertNotIn("sha256", result["backups"][0])
+        self.assertNotIn("archive", result["backups"][0])
 
     def test_backup_and_restore_previous_installation(self):
         with tempfile.TemporaryDirectory() as temp:
