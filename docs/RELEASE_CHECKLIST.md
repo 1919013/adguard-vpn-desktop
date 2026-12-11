@@ -13,7 +13,7 @@ Verify the actual GTK notebook at runtime and compare it with this inventory:
 - [ ] **Программа AdGuard** — mandatory product-management tab (see section 2).
 - [ ] Сетевые интерфейсы — discover active interfaces and show which interface the VPN uses.
 - [ ] DNS и защита — DNS inspection, protection state, safe apply/restore behavior.
-- [ ] Настройки — real settings controls; no placeholder page.
+- [ ] Настройки — real persisted settings controls; no placeholder page.
 - [ ] Информация об ADGuard — product/version/license/attribution information.
 - [ ] Помощь — in-app help and browser-openable full help.
 
@@ -126,11 +126,28 @@ or test only against the developer's or project owner's monitor resolution.
 - [ ] Version, Debian changelog, package metadata, and release tag agree.
 - [ ] Responsive-window requirements are verified on the documented screen-size matrix.
 
-**Current audit note (2026-12-08):** the current main branch now contains the
-“Программа AdGuard” tab and its program-management service. However,
-services/backup.py is still only a module docstring and the Settings tab remains
-a placeholder. The responsive window implementation now derives its initial
-size from the monitor work area and includes pure geometry unit tests, but GTK
-runtime behavior and the required real-screen matrix have not yet been verified.
-These unchecked items block a release. Do not mark the release complete until
-the remaining implementation and real Debian 13 tests are finished.
+## Current audit: 0.2.11 (2026-12-11)
+
+### Verified from repository and CI
+
+- [x] Debian package build workflow succeeded for commit 3214e4eca8025cb6679ba0b0fbf41c676102693d (run 48362825415).
+- [x] Python unit-test workflow succeeded for that commit (run 48362825489).
+- [x] Python static/check workflow succeeded for that commit (run 48362825781).
+- [x] DNS catalog contains only plain UDP/TCP DNS endpoints. Mullvad has been removed from the selector because its documented resolver IPs are for DoH/DoT, not plain DNS port 53.
+- [x] Full HTML help and in-app help describe the 0.2.11 DNS provider selector, temporary NetworkManager changes, nftables port-53 guard, watchdog and limitations.
+- [x] The UI and docs explicitly disclose that the Settings tab is not implemented.
+
+### Not verified / release blockers
+
+- [ ] Settings tab is still an informational placeholder; persistent settings controls do not exist.
+- [ ] Actual GTK runtime and required tabs have not been smoke-tested on Debian 13.
+- [ ] Program update, backup and restore have not been integration-tested with polkit on Debian 13.
+- [ ] DNS apply/restore has not been tested with DHCP DNS, Ethernet and Wi-Fi separately and simultaneously, IPv4/IPv6, VPN loss, CLI crash, watchdog restart and reboot.
+- [ ] Packet capture has not confirmed the DNS egress guard on the target machine. DoH/DoT/DoQ are outside its scope.
+- [ ] Split tunneling has not been tested with two real applications and Flatpak on the target system.
+- [ ] Window behavior has not been tested in GTK on the full 1366×768, 1024×600, 800×600 and 640×480 matrix or with HiDPI scaling.
+- [ ] Install, upgrade, rollback and purge have not been exercised on Debian 13.
+- [ ] The exact current artifact still needs inspection and SHA-256 recording.
+- [ ] Release tag and published release have not been created.
+
+**Decision:** 0.2.11 is a CI-built preview for controlled Debian 13 testing, not a production-ready release. Do not mark the release checklist complete or claim DNS leak protection beyond classic UDP/TCP port 53.
