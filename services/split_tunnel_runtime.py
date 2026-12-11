@@ -45,7 +45,7 @@ def _config_pairs(output: str):
                     pairs.append((prefix, str(value)))
             walk(payload)
     for line in raw.splitlines():
-        match = re.match(r"^\\s*([^:=]+?)\\s*[:=]\\s*(.*?)\\s*$", line)
+        match = re.match(r"^\s*([^:=]+?)\s*[:=]\s*(.*?)\s*$", line)
         if match:
             pairs.append((match.group(1), match.group(2)))
     return pairs
