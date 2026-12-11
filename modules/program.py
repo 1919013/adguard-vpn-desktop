@@ -70,7 +70,11 @@ def build_program_tab():
         def done(result):
             if result["installed"]:
                 install_label.set_text(
-                    f"AdGuard VPN CLI обнаружен\nВерсия: {result['version']}\nПуть: {result['path']}"
+                    "AdGuard VPN CLI обнаружен"
+                    f"\\nВерсия: {result.get('version') or 'не определена'}"
+                    f"\\nID: {result.get('build_id') or 'не предоставлен CLI'}"
+                    f"\\nSHA-256: {result.get('sha256') or 'не удалось вычислить'}"
+                    f"\\nПуть: {result['path']}"
                 )
             else:
                 install_label.set_text("AdGuard VPN CLI не обнаружен.")
