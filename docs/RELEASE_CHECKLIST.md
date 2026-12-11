@@ -194,6 +194,18 @@ Acceptance criterion: the user can view the backup list through the same secure
 system authorization flow used by the DNS tab, without weakening filesystem
 permissions or exposing backup contents to the unprivileged GUI.
 
+### Application menu launcher — no terminal window (new user-reported issue)
+
+- User-reported behaviour: starting ADGuard VPN Desktop from the Debian application menu opens an empty command-line window; closing that window also closes the GUI.
+- Ensure the installed desktop entry has `Terminal=false` and launches the GTK application directly, without a terminal emulator or shell wrapper.
+- Use an explicit installed executable/interpreter path; ensure the menu starts the GUI process independently of any interactive terminal.
+- Keep stdout/stderr non-interactive and prevent startup diagnostics from requiring a terminal; route diagnostics to the application's normal logging mechanism where appropriate.
+- Verify Debian package installs the corrected `.desktop` file in `/usr/share/applications`, refreshes desktop database/cache when needed, and does not leave a stale duplicate launcher.
+- Add automated checks for `Terminal=false` and the exact menu Exec command.
+- Manual acceptance test on Debian 13 + Cinnamon: launch from menu, confirm no terminal window appears, close unrelated terminal windows and confirm GUI remains open, close GUI normally and confirm no orphaned process remains.
+- Do not use `nohup`/background shell hacks as a substitute for a correct desktop entry.
+
+
 ## 3. Existing feature regression checks
 
 - [ ] VPN connect/disconnect/status and location selection still work.
