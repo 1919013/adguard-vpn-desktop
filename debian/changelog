@@ -13,7 +13,7 @@ adguard-vpn-desktop (0.2.11) unstable; urgency=medium
   * Add tests for safe settings persistence and file permissions.
   * Expand README, installation, troubleshooting and release-checklist documentation.
 
- -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Fri, 11 Dec 2026 14:00:00 +0300
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Fri, 11 Dec 2026 14:00:00 +0300
 
 adguard-vpn-desktop (0.2.10) unstable; urgency=medium
 
@@ -22,7 +22,7 @@ adguard-vpn-desktop (0.2.10) unstable; urgency=medium
   * Preserve root-only access to backup archives while allowing safe metadata inspection.
   * Add regression coverage for PermissionError during backup directory inspection.
 
- -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Wed, 09 Dec 2026 16:00:00 +0300
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Wed, 09 Dec 2026 16:00:00 +0300
 
 adguard-vpn-desktop (0.2.9) unstable; urgency=medium
 
@@ -31,5 +31,5 @@ adguard-vpn-desktop (0.2.9) unstable; urgency=medium
   * Make notebook pages scrollable and keep tab navigation accessible.
   * Add geometry helper tests for small work areas and window positioning.
 
- -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Tue, 08 Dec 2026 19:00:00 +0300
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Tue, 08 Dec 2026 19:00:00 +0300
 
