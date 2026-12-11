@@ -31,12 +31,15 @@ def _config_pairs(output: str):
 
     pairs = []
     raw = (output or "").strip()
+    parsed_json = False
     if raw.startswith("{"):
         try:
             payload = json.loads(raw)
         except (ValueError, TypeError):
             payload = None
         if isinstance(payload, dict):
+            parsed_json = True
+
             def walk(value, prefix=""):
                 if isinstance(value, dict):
                     for key, child in value.items():
@@ -44,10 +47,11 @@ def _config_pairs(output: str):
                 elif not isinstance(value, (list, tuple)):
                     pairs.append((prefix, str(value)))
             walk(payload)
-    for line in raw.splitlines():
-        match = re.match(r"^\s*([^:=]+?)\s*[:=]\s*(.*?)\s*$", line)
-        if match:
-            pairs.append((match.group(1), match.group(2)))
+    if not parsed_json:
+        for line in raw.splitlines():
+            match = re.match(r"^\s*([^:=]+?)\s*[:=]\s*(.*?)\s*$", line)
+            if match:
+                pairs.append((match.group(1), match.group(2)))
     return pairs
 
 
