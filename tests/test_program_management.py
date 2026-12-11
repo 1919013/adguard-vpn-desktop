@@ -36,7 +36,7 @@ class ProgramManagerTests(unittest.TestCase):
             binary = Path(temp) / "adguardvpn-cli"
             binary.write_bytes(b"test AdGuard CLI executable")
             build_id = "20261211T172042000229Z-v1.8.3"
-            with mock.patch.object(program_manager, "locate_cli", return_value=str(binary)), \\
+            with mock.patch.object(program_manager, "locate_cli", return_value=str(binary)), \
                  mock.patch.object(
                      program_manager, "_run",
                      return_value=(0, "AdGuard VPN CLI v1.8.3\nBuild ID: " + build_id),
