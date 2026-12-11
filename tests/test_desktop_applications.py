@@ -121,7 +121,7 @@ class DesktopApplicationTests(unittest.TestCase):
         self.assertEqual(entry.get("Desktop Entry", "Terminal"), "false")
         self.assertEqual(
             entry.get("Desktop Entry", "Exec"),
-            "/usr/bin/python3 /usr/lib/adguard-vpn-desktop/main.py",
+            "/usr/bin/adguard-vpn-desktop",
         )
         self.assertIn("StartupWMClass", entry["Desktop Entry"])
 
