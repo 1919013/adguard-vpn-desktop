@@ -39,7 +39,7 @@ class ProgramManagerTests(unittest.TestCase):
             with mock.patch.object(program_manager, "locate_cli", return_value=str(binary)), \\
                  mock.patch.object(
                      program_manager, "_run",
-                     return_value=(0, "AdGuard VPN CLI v1.8.3\\nBuild ID: " + build_id),
+                     return_value=(0, "AdGuard VPN CLI v1.8.3\nBuild ID: " + build_id),
                  ):
                 result = program_manager.inspect_installation()
             self.assertEqual(result["version"], "1.8.3")
