@@ -1,6 +1,7 @@
 """Unprivileged AdGuard VPN CLI management operations used by the GTK tab."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -12,6 +13,20 @@ CLI_NAME = "adguardvpn-cli"
 PROGRAM_HELPER = "/usr/libexec/adguard-vpn-desktop-program-helper"
 BACKUP_METADATA_DIR = Path("/var/lib/adguard-vpn-desktop/program-backups")
 VERSION_RE = re.compile(r"(?<![0-9])v?([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-+][0-9A-Za-z.-]+)?)")
+
+BUILD_ID_RE = re.compile(r"\\b[0-9]{8}T[0-9]{12}Z-v[0-9A-Za-z.+_-]+\\b")
+
+
+def _sha256_file(path: str) -> str | None:
+    """Return the SHA-256 digest of the installed CLI executable."""
+    digest = hashlib.sha256()
+    try:
+        with open(path, "rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError:
+        return None
+    return digest.hexdigest()
 
 
 class ProgramManagerError(RuntimeError):
@@ -56,14 +71,21 @@ def inspect_installation() -> dict:
     if not executable:
         return {"installed": False, "version": None, "path": None, "message": "AdGuard VPN CLI не найден."}
     code, output = _run([executable, "--version"], timeout=15)
+    version_match = VERSION_RE.search(output or "")
+    build_id_match = BUILD_ID_RE.search(output or "")
+    sha256 = _sha256_file(executable)
     if code != 0:
         return {
-            "installed": True, "version": None, "path": executable,
+            "installed": True, "version": None,
+            "build_id": build_id_match.group(0) if build_id_match else None,
+            "sha256": sha256, "path": executable,
             "message": "Файл найден, но версию определить не удалось: " + (output or str(code)),
         }
-    match = VERSION_RE.search(output)
     return {
-        "installed": True, "version": match.group(1) if match else "не распознана",
+        "installed": True,
+        "version": version_match.group(1) if version_match else "не распознана",
+        "build_id": build_id_match.group(0) if build_id_match else None,
+        "sha256": sha256,
         "path": executable, "message": output or "AdGuard VPN CLI установлен.",
     }
 
