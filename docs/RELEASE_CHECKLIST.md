@@ -320,7 +320,7 @@ or test only against the developer's or project owner's monitor resolution.
 
 ## 0.2.12 follow-up work (2026-12-11)
 
-- [x] Correct JSON boolean normalization in the split-tunnel configuration parser; true and false are now interpreted as CLI boolean values rather than Python's capitalized string representation.
+- [x] Correct JSON boolean normalization in the split-tunnel configuration parser; valid JSON true/false and uppercase TRUE/FALSE tokens emitted by CLI variants are recognized without weakening prerequisite checks.
 - [x] Add installed CLI build-ID extraction and calculate the SHA-256 digest of the actual executable for the Program tab.
 - [x] Point the Debian menu launcher at the packaged /usr/bin/adguard-vpn-desktop executable, retain Terminal=false, and disable D-Bus activation so the launcher does not depend on an interactive terminal.
 - [x] Add automated regression coverage for JSON false values and CLI build-ID/SHA-256 reporting.
