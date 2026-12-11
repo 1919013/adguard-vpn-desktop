@@ -324,6 +324,7 @@ or test only against the developer's or project owner's monitor resolution.
 - [x] Add installed CLI build-ID extraction and calculate the SHA-256 digest of the actual executable for the Program tab.
 - [x] Point the Debian menu launcher at the packaged /usr/bin/adguard-vpn-desktop executable, retain Terminal=false, and disable D-Bus activation so the launcher does not depend on an interactive terminal.
 - [x] Add automated regression coverage for JSON false values and CLI build-ID/SHA-256 reporting.
-- [ ] Add and run a desktop-entry regression test; confirm no terminal window appears in Debian 13 Cinnamon and closing another terminal does not terminate the GUI.
+- [x] Add an automated desktop-entry regression test for Terminal=false, the installed launcher path and exec-based wrapper.
+- [ ] Manually confirm on Debian 13 Cinnamon that no terminal window appears and closing an unrelated terminal does not terminate the GUI.
 - [ ] Verify the displayed CLI build ID and SHA-256 against the installed v1.8.3 binary on the target Debian 13 machine.
 - [ ] Complete the existing 0.2.11 real-system acceptance tests; do not treat CI or package construction as proof of GTK, polkit, DNS, split-tunnel or small-screen runtime behavior.
