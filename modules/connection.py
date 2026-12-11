@@ -7,6 +7,7 @@ import threading
 from core.vpn import VPNService
 from core.servers import find_locations
 from services.location_cache import LocationCache
+from services.app_settings import load_settings
 
 
 class ConnectionController:
@@ -41,6 +42,7 @@ def build_connection_tab():
 
     controller = ConnectionController()
     location_cache = LocationCache()
+    settings = load_settings()
     root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     root.set_border_width(12)
 
@@ -118,17 +120,12 @@ def build_connection_tab():
         else:
             code, output, found = result
         if code == 0 and found:
-            if location_cache.save(found):
-                display_locations(found)
-            else:
-                # The fresh list is still usable in this session even if the
-                # state directory is read-only or unavailable.
-                display_locations(found)
+            if settings["keep_location_cache"]:
+                location_cache.save(found)
+            display_locations(found)
             return
 
-        # Never replace a known-good list with an empty, invalid or failed
-        # response. Keep the cached rows available for connection attempts.
-        if not locations:
+        if not locations and settings["keep_location_cache"]:
             cached = location_cache.load()
             if cached:
                 display_locations(cached)
@@ -205,10 +202,18 @@ def build_connection_tab():
     hint.set_line_wrap(True)
     root.pack_start(hint, False, False, 0)
 
-    cached_locations = location_cache.load()
+    cached_locations = location_cache.load() if settings["keep_location_cache"] else []
     if cached_locations:
         display_locations(cached_locations)
+    elif not settings["refresh_locations_on_startup"]:
+        location_combo.remove_all()
+        location_combo.append_text("Нажмите «Обновить список» для загрузки серверов")
+        location_combo.set_active(0)
 
-    refresh_status()
-    load_locations()
+    if settings["refresh_status_on_startup"]:
+        refresh_status()
+    else:
+        status_label.set_text("Автопроверка отключена. Нажмите «Обновить статус» для проверки.")
+    if settings["refresh_locations_on_startup"]:
+        load_locations()
     return root
