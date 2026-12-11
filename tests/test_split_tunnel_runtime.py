@@ -37,6 +37,15 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
         self.assertEqual(result["routing_mode"], "SCRIPT")
         self.assertTrue(result["change_system_dns"])
 
+    def test_json_false_boolean_is_reported_as_disabled_dns(self):
+        output = (
+            '{"vpn_mode":"TUN","vpn_tunnel_routing_mode":"SCRIPT",'
+            '"change_system_dns":false}'
+        )
+        with self.assertRaises(SplitTunnelRuntimeError) as raised:
+            read_cli_split_tunnel_config(lambda args, timeout=12: (0, output))
+        self.assertIn("Change system DNS выключен", str(raised.exception))
+
     def test_reports_each_missing_prerequisite_separately(self):
         cases = [
             ("VPN mode: SOCKS\nVPN tunnel routing mode: SCRIPT\nChange system DNS: on", "режим TUN"),
