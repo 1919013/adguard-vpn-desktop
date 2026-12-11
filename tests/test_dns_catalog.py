@@ -13,12 +13,14 @@ class DNSCatalogTests(unittest.TestCase):
                     self.assertTrue(addresses["ipv4"])
                     self.assertTrue(addresses["ipv6"])
 
-    def test_expected_providers_are_available(self):
+    def test_expected_plain_dns_providers_are_available(self):
         labels = {item["label"] for item in PROVIDERS.values()}
-        self.assertTrue({
-            "AdGuard DNS", "Google Public DNS", "Cloudflare",
-            "Quad9", "OpenDNS", "Mullvad DNS",
-        }.issubset(labels))
+        self.assertEqual(labels, {
+            "AdGuard DNS", "Google Public DNS", "Cloudflare", "Quad9", "OpenDNS",
+        })
+
+    def test_encrypted_only_mullvad_endpoints_are_not_advertised_as_plain_dns(self):
+        self.assertNotIn("mullvad", provider_ids())
 
     def test_adguard_modes(self):
         self.assertEqual(
@@ -32,7 +34,7 @@ class DNSCatalogTests(unittest.TestCase):
 
     def test_custom_addresses_are_normalized(self):
         self.assertEqual(
-            validate_custom("8.8.8.8, 8.8.4.4", "2001:4860:4860::8888") ,
+            validate_custom("8.8.8.8, 8.8.4.4", "2001:4860:4860::8888"),
             {
                 "ipv4": ("8.8.8.8", "8.8.4.4"),
                 "ipv6": ("2001:4860:4860::8888",),
