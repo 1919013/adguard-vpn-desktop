@@ -55,7 +55,7 @@ Privileged operations are restricted to fixed helpers and validated arguments.
 
 ## License and attribution
 
-GPL-3.0-or-later.
+GPL-3.0-or-later. The full license text is included in [LICENSE](LICENSE).
 
 idea: Karpushin Viktor — https://t.me/Karpuschin
 
