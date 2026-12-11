@@ -36,10 +36,10 @@ def _config_pairs(output: str):
         # Some CLI builds emit JSON-like boolean tokens in uppercase. Normalize
         # only unquoted boolean values after a colon before strict JSON parsing.
         json_candidate = re.sub(
-            r'(:\\s*)TRUE(?=\\s*[,}])', r'\\1true', raw, flags=re.IGNORECASE
+            r'(:\s*)TRUE(?=\s*[,}])', r'\1true', raw, flags=re.IGNORECASE
         )
         json_candidate = re.sub(
-            r'(:\\s*)FALSE(?=\\s*[,}])', r'\\1false', json_candidate, flags=re.IGNORECASE
+            r'(:\s*)FALSE(?=\s*[,}])', r'\1false', json_candidate, flags=re.IGNORECASE
         )
         try:
             payload = json.loads(json_candidate)
