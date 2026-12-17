@@ -83,8 +83,17 @@ def launch_cli_connect(
     try:
         status_code, status = status_runner(["status"], timeout=8)
         if status_code == 0 and _is_connected(status):
-            return 0, "VPN уже подключён.\n" + status
-
+            return 0, "VPN уже подключён.\\n" + status
+        if status_code != 0:
+            return status_code, (
+                "Не удалось достоверно определить состояние VPN; новый процесс не запущен.\\n"
+                + (status or "Команда status не вернула подробностей.")
+            )
+        if not _is_disconnected(status):
+            return 1, (
+                "CLI вернул неизвестное состояние VPN; новый процесс не запущен.\\n"
+                + (status or "Проверьте adguardvpn-cli status вручную.")
+            )
         if _CONNECT_PROCESS is not None and _CONNECT_PROCESS.poll() is None:
             return 1, (
                 "Предыдущий процесс подключения ещё работает; повторный запуск запрещён. "
