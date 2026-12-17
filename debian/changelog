@@ -1,3 +1,16 @@
+adguard-vpn-desktop (0.2.14) unstable; urgency=medium
+
+  * Add a concise purpose description below every tab heading.
+  * Wrap long notebook tab labels to two lines to reduce horizontal navigation width.
+  * Add a dedicated per-user language-selection tab; English is explicitly marked as a partial translation.
+  * Integrate native AdGuard VPN CLI site exclusions for exact domains and wildcard domain zones in the General exclusion list.
+  * Preserve the active exclusion mode and warn when General exclusions are not currently effective.
+  * Allow backup/update safety checks to verify the VPN runtime independently when the CLI reports that the user is logged out.
+  * Add regression tests for domain normalization, native CLI argument handling, language persistence and logged-out restore safety.
+  * Update in-app help, HTML help, README and installation documentation.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Thu, 17 Dec 2026 14:30:00 +0300
+
 adguard-vpn-desktop (0.2.13) unstable; urgency=medium
 
   * Report the installed wrapper package version dynamically in the About tab instead of a stale hard-coded version.
