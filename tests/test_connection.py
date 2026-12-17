@@ -1,5 +1,6 @@
 """VPN connection tests; use mocks and never require a live VPN in unit tests."""
 import subprocess
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -54,6 +55,7 @@ class VPNConnectLauncherTests(unittest.TestCase):
         self.assertTrue(kwargs["start_new_session"])
         self.assertTrue(kwargs["close_fds"])
         self.assertEqual(kwargs["env"]["SUDO_ASKPASS"], commands.ASKPASS_HELPER)
+        self.assertEqual(stat.S_IMODE(log_path.stat().st_mode), 0o600)
         self.assertEqual(
             popen.call_args.args[0],
             ["/opt/adguardvpn_cli/adguardvpn-cli", "connect", "-y", "-l", "RIGA"],
