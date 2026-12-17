@@ -121,8 +121,16 @@ def build_program_tab():
             program_manager.list_backups_with_status, done,
         )
 
-    def run_cli_action(label, operation, heading):
+    lifecycle_buttons = []
+
+    def run_cli_action(label, operation, heading, controls=None):
+        controls = controls or []
+        for control in controls:
+            control.set_sensitive(False)
+
         def done(result):
+            for control in controls:
+                control.set_sensitive(True)
             code, output = result
             feedback.set_text("Операция завершена." if code == 0 else "Операция завершилась с ошибкой.")
             show_message(heading, output or ("Команда выполнена." if code == 0 else f"Код ошибки: {code}"))
@@ -274,16 +282,17 @@ def build_program_tab():
     start_button = Gtk.Button(label="Подключить VPN")
     start_button.connect(
         "clicked",
-        lambda *_: run_cli_action("Запускаю VPN через CLI…", program_manager.connect, "Запуск VPN"),
+        lambda *_: run_cli_action("Запускаю VPN через CLI…", program_manager.connect, "Запуск VPN", lifecycle_buttons),
     )
     lifecycle_row.pack_start(start_button, False, False, 0)
 
     stop_button = Gtk.Button(label="Отключить VPN")
     stop_button.connect(
         "clicked",
-        lambda *_: run_cli_action("Останавливаю VPN через CLI…", program_manager.disconnect, "Остановка VPN"),
+        lambda *_: run_cli_action("Останавливаю VPN через CLI…", program_manager.disconnect, "Остановка VPN", lifecycle_buttons),
     )
     lifecycle_row.pack_start(stop_button, False, False, 0)
+    lifecycle_buttons.extend([start_button, stop_button])
 
     refresh_installation()
     refresh_vpn()
