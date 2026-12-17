@@ -19,8 +19,11 @@ _FILE_FLAGS = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
 
 def _open_user_applications(home: str, uid: int) -> tuple[int, str] | tuple[None, str]:
     """Open the applications directory through no-follow directory descriptors."""
-    if not os.path.isabs(home) or ".." in Path(home).parts:
-        return None, "invalid-home-path"
+    if (
+        not os.path.isabs(home) or ".." in Path(home).parts
+        or os.path.realpath(home) != os.path.normpath(home)
+    ):
+        return None, "invalid-or-symlink-home-path"
     try:
         home_fd = os.open(home, _DIRECTORY_FLAGS)
     except OSError:
@@ -141,7 +144,15 @@ def _migrate_one_user(user, *, update_database: bool) -> dict:
 def migrate_user_launchers(users: Iterable | None = None, *, update_database: bool = True) -> list[dict]:
     """Migrate only known Terminal=true ADGuard overrides for local desktop users."""
     if users is None:
-        users = pwd.getpwall()
+        local_names = set()
+        try:
+            for line in Path("/etc/passwd").read_text(encoding="utf-8").splitlines():
+                fields = line.split(":")
+                if fields and fields[0]:
+                    local_names.add(fields[0])
+        except OSError:
+            return [{"status": "cannot-read-local-passwd"}]
+        users = [user for user in pwd.getpwall() if user.pw_name in local_names]
     results = []
     for user in users:
         if getattr(user, "pw_uid", 0) < 1000:
