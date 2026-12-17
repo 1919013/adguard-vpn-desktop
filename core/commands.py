@@ -22,10 +22,13 @@ def run_cli(
     if isinstance(args, (str, bytes)) or not all(isinstance(arg, str) for arg in args):
         return 2, "Аргументы команды должны быть последовательностью строк."
     try:
+        env = os.environ.copy()
+        env["SUDO_ASKPASS"] = ASKPASS_HELPER
         result = subprocess.run(
             [cli_path, *args],
             text=True,
             stdin=subprocess.DEVNULL,
+            env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             timeout=timeout,
