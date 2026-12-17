@@ -136,7 +136,7 @@ def build_applications_tab():
                     GLib.idle_add(domain_status.set_text, "CLI отклонил правило " + pattern + ": " + output)
                 else:
                     GLib.idle_add(domain_status.set_text, "Правило " + pattern + " обработано: " + output)
-                    refresh_domain_exclusions()
+                    GLib.idle_add(refresh_domain_exclusions)
             except Exception as exc:
                 GLib.idle_add(domain_status.set_text, "Не удалось изменить правило: " + str(exc))
             GLib.idle_add(domain_add.set_sensitive, True)
