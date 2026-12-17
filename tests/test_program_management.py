@@ -307,24 +307,24 @@ class ProgramTabRegistrationTests(unittest.TestCase):
         assignments = [
             node for node in ast.walk(tree)
             if isinstance(node, ast.Assign)
-            and any(isinstance(target, ast.Name) and target.id == "TAB_TEXT" for target in node.targets)
+            and any(isinstance(target, ast.Name) and target.id == "TAB_REGISTRY" for target in node.targets)
         ]
         self.assertTrue(assignments)
         entries = assignments[0].value.elts
         self.assertTrue(any(
             isinstance(entry, ast.Tuple)
-            and len(entry.elts) == 6
+            and len(entry.elts) == 3
             and isinstance(entry.elts[0], ast.Constant)
-            and entry.elts[0].value == "Программа AdGuard"
-            and isinstance(entry.elts[4], ast.Name)
-            and entry.elts[4].id == "build_program_tab"
+            and entry.elts[0].value == "program"
+            and isinstance(entry.elts[1], ast.Name)
+            and entry.elts[1].id == "build_program_tab"
             for entry in entries
         ))
 
     def test_language_tab_is_registered_in_main_notebook(self):
         source = (Path(__file__).parents[1] / "ui" / "tabs.py").read_text(encoding="utf-8")
         self.assertIn("build_language_tab", source)
-        self.assertIn('"Язык"', source)
+        self.assertIn('"language"', source)
 
 
 if __name__ == "__main__":
