@@ -67,7 +67,7 @@ class LauncherMigrationTests(unittest.TestCase):
     def test_does_not_follow_symlink_parent_directory(self):
         real = self.home / "real-local"
         real.mkdir()
-        (self.home / ".local").rmdir()
+        (self.home / ".local").rename(self.home / ".local-old")
         (self.home / ".local").symlink_to(real, target_is_directory=True)
         result = migrate_user_launchers([self.user], update_database=False)
         self.assertEqual(result[0]["status"], "skipped-missing-or-symlink-directory")
