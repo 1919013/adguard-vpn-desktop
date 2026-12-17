@@ -566,3 +566,45 @@ Acceptance tests:
 - Manual GTK, Debian 13/Cinnamon, actual CLI v1.8.3 domain wildcard, DNS/polkit, backup/restore and network traffic acceptance tests remain outstanding.
 
 **Audit scope:** this record describes the exact source commit and artifact above. Later documentation-only commits do not change the recorded artifact; the final delivered package must be identified separately by its own build commit and SHA-256.
+
+
+## 0.2.15 user acceptance follow-up — 2026-12-17
+
+### DNS reliability and recovery
+
+- [x] Add a system-resolver check after applying temporary DNS settings; a failed lookup triggers transactional rollback.
+- [x] Validate that each direct DNS probe receives a successful response with at least one answer.
+- [x] Explain the post-apply resolver check and rollback behavior in the DNS tab, in-app help, HTML help and troubleshooting guide.
+- [ ] On Debian 13, test every provider/mode and confirm ordinary websites load after applying DNS.
+- [ ] Confirm the system resolver is actually using the selected provider on NetworkManager-managed Ethernet and Wi-Fi, separately and simultaneously.
+- [ ] Verify rollback when the selected resolver is unreachable, the system resolver fails, NetworkManager changes state, or VPN disconnects during application.
+- [ ] Verify DNS restoration after service restart, CLI crash, DHCP renewal, suspend/resume and reboot.
+- [ ] Capture traffic to verify classic DNS port 53 uses TUN; remember DoH/DoT/DoQ are outside this guard.
+
+### VPN connection lifecycle
+
+- [x] Use the documented CLI `connect -y` option in the Program tab to avoid an unanswered interactive confirmation.
+- [x] Re-check CLI `status` after connect and disconnect; never report success solely because the command exited with code 0.
+- [x] Rename Program-tab controls to “Подключить VPN” and “Отключить VPN” and clarify that they manage the VPN connection, not a separate systemd service.
+- [ ] On Debian 13/CLI 1.8.3, verify connect after disconnect, reconnect to the last location, and correct error display when logged out/offline.
+- [ ] Verify no duplicate CLI processes or orphaned TUN state are created by repeated connect/disconnect actions.
+
+### Network interfaces and restore diagnostics
+
+- [x] Replace inert, non-persistent interface checkboxes with a read-only interface list and role explanations.
+- [x] Explain physical Ethernet/Wi-Fi, virtual TUN, UP/DOWN state, IP addresses and NetworkManager metadata.
+- [x] Deduplicate CLI process PIDs, TUN interface names and route-interface names in restore diagnostics.
+- [ ] Confirm the interface descriptions match actual Debian 13/Cinnamon output for wired, Wi-Fi, TUN and other virtual interfaces.
+- [ ] Verify active VPN always blocks CLI update/restore; logged-out status must still fail closed when live process/TUN/route evidence exists.
+
+### Explicitly deferred
+
+- Split-tunneling redesign and simultaneous multi-application routing are not part of 0.2.15. Preserve existing behavior and limitations; do not mark split-tunneling integration tests as passed.
+
+### 0.2.15 package gate
+
+- [ ] Record the exact source branch and commit for the CI build.
+- [ ] Pass Python 3.11/3.13 tests and static checks.
+- [ ] Build and inspect the Debian 13-compatible `.deb`, including helper/service units, polkit policy, desktop launcher and all help/checklist files.
+- [ ] Record CI run, artifact ID, package version and SHA-256.
+- [ ] Install the exact package on Debian 13/Cinnamon and complete the manual checks above before calling it stable.
