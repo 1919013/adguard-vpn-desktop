@@ -104,18 +104,46 @@ def check_updates() -> tuple[int, str]:
     return _run([executable, "check-update"], timeout=90)
 
 
+def _status_is_connected(output: str) -> bool:
+    return bool(re.search(r"(?im)^\s*connected\s+to\b", output or ""))
+
+
+def _status_is_disconnected(output: str) -> bool:
+    return bool(re.search(r"(?i)\b(disconnected|not connected|you are not logged in)\b", output or ""))
+
+
 def connect() -> tuple[int, str]:
+    """Connect non-interactively and report success only after status confirms VPN."""
     executable = locate_cli()
     if not executable:
         return 127, "AdGuard VPN CLI не установлен."
-    return _run([executable, "connect"], timeout=120)
+    code, output = _run([executable, "connect", "-y"], timeout=120)
+    status_code, status = _run([executable, "status"], timeout=20)
+    if status_code == 0 and _status_is_connected(status):
+        return 0, "\n".join(part for part in (output, "Проверка состояния: " + status) if part)
+    detail = status or "CLI не вернул состояние VPN."
+    if code != 0:
+        return code, "\n".join(part for part in (output, "Проверка состояния: " + detail) if part)
+    return 1, (output + "\n" if output else "") + (
+        "Команда connect завершилась, но подключение не подтверждено командой status: " + detail
+    )
 
 
 def disconnect() -> tuple[int, str]:
+    """Disconnect and verify that the CLI reports a disconnected state."""
     executable = locate_cli()
     if not executable:
         return 127, "AdGuard VPN CLI не установлен."
-    return _run([executable, "disconnect"], timeout=60)
+    code, output = _run([executable, "disconnect"], timeout=60)
+    status_code, status = _run([executable, "status"], timeout=20)
+    if status_code == 0 and _status_is_disconnected(status):
+        return 0, "\n".join(part for part in (output, "Проверка состояния: " + status) if part)
+    if code != 0:
+        return code, "\n".join(part for part in (output, status) if part)
+    return 1, (output + "\n" if output else "") + (
+        "Команда disconnect завершилась, но CLI не подтвердил отключение: "
+        + (status or "состояние VPN неизвестно")
+    )
 
 
 def _run_privileged(operation: str, backup_id: str | None = None) -> tuple[int, str]:
