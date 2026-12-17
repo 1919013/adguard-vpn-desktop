@@ -194,16 +194,19 @@ Acceptance criterion: the user can view the backup list through the same secure
 system authorization flow used by the DNS tab, without weakening filesystem
 permissions or exposing backup contents to the unprivileged GUI.
 
-### Application menu launcher — no terminal window (new user-reported issue)
+### Application menu launcher — Cinnamon integration and legacy user-launcher migration
 
-- User-reported behaviour: starting ADGuard VPN Desktop from the Debian application menu opens an empty command-line window; closing that window also closes the GUI.
-- Ensure the installed desktop entry has `Terminal=false` and launches the GTK application directly, without a terminal emulator or shell wrapper.
-- Use an explicit installed executable/interpreter path; ensure the menu starts the GUI process independently of any interactive terminal.
-- Keep stdout/stderr non-interactive and prevent startup diagnostics from requiring a terminal; route diagnostics to the application's normal logging mechanism where appropriate.
-- Verify Debian package installs the corrected `.desktop` file in `/usr/share/applications`, refreshes desktop database/cache when needed, and does not leave a stale duplicate launcher.
-- Add automated checks for `Terminal=false` and the exact menu Exec command.
-- Manual acceptance test on Debian 13 + Cinnamon: launch from menu, confirm no terminal window appears, close unrelated terminal windows and confirm GUI remains open, close GUI normally and confirm no orphaned process remains.
-- Do not use `nohup`/background shell hacks as a substitute for a correct desktop entry.
+- User-reported behaviour: starting ADGuard VPN Desktop from the Debian application menu opened an empty command-line window; closing that window also closed the GUI. Diagnosis identified a stale per-user override at `~/.local/share/applications/adguard-vpn-desktop.desktop` with `Terminal=true`, which took precedence over the correct package launcher.
+- Ensure the package installs the canonical `/usr/share/applications/adguard-vpn-desktop.desktop` entry with `Terminal=false`, `DBusActivatable=false`, and an explicit installed executable path.
+- Ensure the GUI process is independent of interactive terminals; closing any terminal must not terminate the application. Do not rely on `nohup`, shell backgrounding, or other launch hacks.
+- During package install/upgrade, detect and safely migrate/remove only the known conflicting per-user launcher for this application (including the legacy `~/.local/share/applications/adguard-vpn-desktop.desktop` override). The migration must work for all applicable local user accounts, not only the account running the package manager.
+- Before changing a user launcher, preserve it as a clearly named backup; never overwrite or delete unrelated desktop entries. Handle missing home directories, unusual home paths, permissions, symlinks and malformed desktop files safely; do not follow paths outside the intended user's home.
+- Make the migration idempotent: repeated installs/upgrades must not create backup piles, duplicate menu entries, or undo a valid canonical launcher. Document where the backup is kept and how to restore it.
+- Refresh the desktop-entry database/cache when appropriate and verify Cinnamon discovers the canonical menu item without requiring the user to edit files manually.
+- Add automated package/maintainer-script tests covering `Terminal=false`, the exact `Exec` command, detection of the legacy override, safe backup/migration, multi-user handling, idempotency, and protection of unrelated files.
+- Manual acceptance test on Debian 13 + Cinnamon: upgrade while the legacy per-user override exists; confirm it is backed up and no longer shadows the system entry; launch from the menu with no terminal; close unrelated terminals and confirm the GUI remains open; close GUI normally and confirm no orphaned process remains.
+- Test both a fresh installation and an upgrade from a version that left the old user-level desktop file behind.
+
 
 
 ## 3. Existing feature regression checks
@@ -245,6 +248,28 @@ or test only against the developer's or project owner's monitor resolution.
   usable work area.
 - [ ] Record which resolutions and desktop environments were actually tested. Do not
   mark untested configurations as passed.
+
+## 5. Package-build checklist gate — mandatory for every package
+
+Before starting every Debian package build (including preview, diagnostic and
+rebuild packages), review this entire checklist against the exact source commit.
+
+- [ ] Record the source branch and full commit SHA being built.
+- [ ] Review every section of this checklist; do not rely only on the items changed
+  since the previous package.
+- [ ] For each item, record one of: passed with evidence, not applicable with a
+  reason, not yet tested, or failed. Never convert an untested item into a pass.
+- [ ] Resolve every known failure that affects the package, or explicitly document
+  it as an outstanding limitation and obtain the project owner's acceptance before
+  presenting the package as ready. A CI-green build alone is not release approval.
+- [ ] Confirm the package includes the current checklist and current in-app/browser
+  help files, including all newly added requirements and known limitations.
+- [ ] After building, inspect the exact .deb, record its version and SHA-256, and
+  compare its contents/maintainer scripts/desktop entry against the checklist.
+- [ ] Add a dated package audit record with CI run/artifact identifiers and clearly
+  separate automated checks from manual Debian/Cinnamon acceptance tests.
+- [ ] Repeat this review for every subsequent package version; a previous version's
+  checklist review does not carry forward as evidence for a new build.
 
 ## 5. Packaging and installation
 
