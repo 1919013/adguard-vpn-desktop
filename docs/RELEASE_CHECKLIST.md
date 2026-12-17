@@ -621,3 +621,56 @@ Acceptance tests:
 - Package inspection confirmed version and Maintainer metadata, systemd DNS watchdog unit, executable launcher, in-app/HTML help and release checklist. Extracted Python modules compiled; maintainer `postinst` passed shell syntax validation.
 - Desktop entry confirmed `Exec=/usr/bin/adguard-vpn-desktop`, `TryExec=/usr/bin/adguard-vpn-desktop`, `Terminal=false`, `DBusActivatable=false`.
 - Actual Debian 13/Cinnamon DNS provider, connect/disconnect, DNS watchdog, restore, launcher and interface acceptance tests remain outstanding.
+
+## 8. VPN connection lifecycle and GUI hang regression (0.2.16)
+
+The Connection tab, favorite-server action, and “Программа AdGuard” tab must
+use one shared connection lifecycle. The previously observed GUI hang is
+consistent with the CLI starting a long-lived background process that inherits
+the GUI worker's stdout/stderr PIPE. The GUI can then wait for pipe EOF even
+after the VPN is connected. This is a plausible cause, not a proven exclusive
+root cause.
+
+- [ ] Verify the long-lived connect command is started with Popen and does not
+  use a captured stdout/stderr PIPE.
+- [ ] Verify stdout/stderr are redirected to a private per-user log file with
+  restrictive permissions and that no password or credential is written there.
+- [ ] Verify stdin is DEVNULL and the background process is detached from the
+  GUI session; closing a terminal or the GUI must not be required for it to
+  finish starting.
+- [ ] Verify the CLI receives SUDO_ASKPASS pointing to the packaged GTK helper.
+  When sudo authorization is not cached, a graphical password dialog must
+  appear. Cancel must fail safely; the password must never be logged or saved.
+- [ ] Verify cached sudo authorization is reused without an unnecessary
+  prompt; the askpass dialog is shown only when sudo requests authentication.
+- [ ] Verify -y/--yes is used for CLI confirmation questions but is never
+  described as bypassing sudo authentication.
+- [ ] Verify connection success is determined by separate bounded status
+  calls, not by waiting for the long-lived connect process to exit.
+- [ ] Verify timeout handling checks status again and never kills a possibly
+  working VPN process blindly. If a launch remains alive without confirmed
+  status, prevent another connect attempt and explain how to inspect status.
+- [ ] Verify a pre-existing connected VPN is detected before launching another
+  connect process.
+- [ ] Verify a shared in-process operation lock prevents overlapping connect
+  and disconnect calls from the Connection and Program tabs; the UI also
+  disables its local lifecycle buttons while an operation is pending.
+- [ ] Verify favorite-server connection uses the same service and lock.
+- [ ] Verify disconnect is confirmed through status and stale launcher handles
+  are cleared only after the process has actually exited.
+- [ ] Add automated tests for Popen descriptors, SUDO_ASKPASS propagation,
+  connected/disconnected parsing, existing process, duplicate calls, timeout,
+  and no blind process termination.
+- [ ] On Debian 13/Cinnamon, manually test connect, favorite connect,
+  disconnect/reconnect, cached sudo authorization, fresh password prompt,
+  cancelled prompt, wrong password, slow/unavailable backend, repeated clicks,
+  and GUI responsiveness. Record the observed results.
+- [ ] Verify package contains /usr/libexec/adguard-vpn-desktop-askpass,
+  it is executable and owned by root, and sudo is declared as a dependency.
+- [ ] Update Help and release notes only with behavior that is actually present;
+  keep manual acceptance items unchecked until the user verifies them.
+
+**Current implementation note:** the launcher uses a detached Popen process,
+a private log, stdin=DEVNULL, SUDO_ASKPASS, status polling and duplicate
+operation protection. CI tests do not replace the required Debian 13 runtime
+checks. The exact cause of the earlier hang remains unconfirmed.
