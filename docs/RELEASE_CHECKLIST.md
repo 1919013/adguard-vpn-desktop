@@ -652,6 +652,8 @@ root cause.
   status, prevent another connect attempt and explain how to inspect status.
 - [ ] Verify a pre-existing connected VPN is detected before launching another
   connect process.
+- [ ] Verify a failed, timed-out, or unrecognized preflight status prevents
+  a new connect launch; do not assume the VPN is disconnected when status is unknown.
 - [ ] Verify a shared in-process operation lock prevents overlapping connect
   and disconnect calls from the Connection and Program tabs; the UI also
   disables its local lifecycle buttons while an operation is pending.
