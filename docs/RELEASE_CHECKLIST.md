@@ -17,6 +17,51 @@ Verify the actual GTK notebook at runtime and compare it with this inventory:
 - [ ] Настройки — persistent user preferences with save/reset/apply-restart behavior.
 - [ ] Помощь — in-app help and browser-openable full help.
 
+- [ ] **Язык / Language** — dedicated language-selection tab (see the requirements below).
+
+### Language selection tab — application-wide language switching (new user requirement)
+
+Add a dedicated **Язык / Language** tab where the user can choose the application's
+display language. This is a separate required tab, not merely a language selector
+hidden in Settings.
+
+- [ ] Provide a clearly visible list of all languages actually supported by the
+  application; do not advertise a language until its UI translations are complete
+  enough to use.
+- [ ] Allow the user to switch the interface language without reinstalling the
+  package. Apply the change immediately where practical; if a restart is required
+  for some components, explain this clearly and provide a safe restart action or
+  instruction.
+- [ ] Persist the selected language per user so it survives application close,
+  restart, Debian reboot, and package upgrade.
+- [ ] On first launch, choose a sensible default from the user's desktop/system
+  locale when a supported translation exists; otherwise fall back to the project's
+  documented default language.
+- [ ] Always provide a reliable fallback language and ensure missing translation
+  strings never appear as blank labels, raw translation keys, or application errors.
+- [ ] Translate all user-visible application text consistently: tab headings and
+  purpose descriptions, buttons, labels, dialogs, validation and error messages,
+  notifications, menus, tooltips, and status text.
+- [ ] Keep in-app Help, full HTML Help, and packaged documentation language-aware;
+  if a document is not available in the selected language, clearly offer an
+  available language rather than showing a broken or empty page.
+- [ ] Ensure language switching does not change VPN, DNS, routing, favorites,
+  backup, or other user settings and does not interrupt an active VPN connection.
+- [ ] Store the preference safely in the user's configuration directory with
+  appropriate permissions; handle invalid values, missing files, and write errors
+  without crashing or silently losing other settings.
+- [ ] Document how new translations are added and maintained; use a consistent
+  translation mechanism and avoid hardcoding user-facing strings in UI modules.
+- [ ] Add automated tests for supported-language discovery, locale-based first
+  launch, switching, persistence, fallback for missing strings, and malformed
+  preference data.
+- [ ] Manually verify the language tab and complete UI on Debian 13/Cinnamon,
+  including switching while connected to VPN and after restarting the application.
+
+Acceptance criterion: the user can open the dedicated language tab, select any
+fully supported language, and see the application consistently use that language;
+the choice remains selected after restart and does not alter network or VPN state.
+
 Do not silently remove, rename, merge, or replace a required tab with a placeholder.
 If a tab is intentionally deferred, the release is blocked until the project owner
 explicitly accepts that scope change.
