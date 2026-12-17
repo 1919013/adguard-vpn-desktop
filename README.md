@@ -28,7 +28,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 ## Limitations and release status
 
-- Version 0.2.16 is a **preview build for controlled testing**, not a production-ready release. Python unit tests passed on Python 3.11 and 3.13, the integration suite passed (157 tests), and the Debian package was built and inspected for source commit e072182c72135851a31771e4b4a8d8314ec059fc. Package SHA-256: cfb71f032494a665b1df7c2a2534f94cb0ccce8546f1dc433de0a8ea32bf39c6. Real Debian 13 runtime checks are also required.
+- Version 0.2.16 is a **preview build for controlled testing**, not a production-ready release. Python unit tests passed on Python 3.11 and 3.13 (CI run 50097399865). The 0.2.16 Debian package build and real Debian 13 runtime acceptance are pending.
 - Only one protected application at a time is supported. D-Bus activation and already-running instances are refused.
 - Program update/backup/restore support the standard /opt/adguardvpn_cli installation only. User settings and credentials are not included in installation backups.
 - DNS apply requires a confirmed active VPN TUN. Resolver routes and DNS responses are checked before applying; failure triggers rollback.
