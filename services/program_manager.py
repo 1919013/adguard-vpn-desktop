@@ -9,6 +9,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from core.commands import ASKPASS_HELPER
 from core.vpn import VPNService
 
 CLI_NAME = "adguardvpn-cli"
@@ -37,8 +38,11 @@ class ProgramManagerError(RuntimeError):
 
 def _run(argv: list[str], timeout: int = 30) -> tuple[int, str]:
     try:
+        env = os.environ.copy()
+        env["SUDO_ASKPASS"] = ASKPASS_HELPER
         result = subprocess.run(
-            argv, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            argv, text=True, stdin=subprocess.DEVNULL, env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             check=False, timeout=timeout,
         )
         return result.returncode, (result.stdout or "").strip()
