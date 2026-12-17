@@ -9,6 +9,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from core.vpn import VPNService
+
 CLI_NAME = "adguardvpn-cli"
 PROGRAM_HELPER = "/usr/libexec/adguard-vpn-desktop-program-helper"
 BACKUP_METADATA_DIR = Path("/var/lib/adguard-vpn-desktop/program-backups")
@@ -112,38 +114,27 @@ def _status_is_disconnected(output: str) -> bool:
     return bool(re.search(r"(?i)\b(disconnected|not connected|you are not logged in)\b", output or ""))
 
 
+def _vpn_service(executable: str) -> VPNService:
+    """Build the same shared lifecycle used by the Connection tab."""
+    def runner(args, timeout=25):
+        return _run([executable, *args], timeout=timeout)
+    return VPNService(runner=runner, cli_path=executable)
+
+
 def connect() -> tuple[int, str]:
-    """Connect non-interactively and report success only after status confirms VPN."""
+    """Launch VPN safely and confirm the resulting state through CLI status."""
     executable = locate_cli()
     if not executable:
         return 127, "AdGuard VPN CLI не установлен."
-    code, output = _run([executable, "connect", "-y"], timeout=120)
-    status_code, status = _run([executable, "status"], timeout=20)
-    if status_code == 0 and _status_is_connected(status):
-        return 0, "\n".join(part for part in (output, "Проверка состояния: " + status) if part)
-    detail = status or "CLI не вернул состояние VPN."
-    if code != 0:
-        return code, "\n".join(part for part in (output, "Проверка состояния: " + detail) if part)
-    return 1, (output + "\n" if output else "") + (
-        "Команда connect завершилась, но подключение не подтверждено командой status: " + detail
-    )
+    return _vpn_service(executable).connect()
 
 
 def disconnect() -> tuple[int, str]:
-    """Disconnect and verify that the CLI reports a disconnected state."""
+    """Disconnect through the shared lifecycle and verify the resulting state."""
     executable = locate_cli()
     if not executable:
         return 127, "AdGuard VPN CLI не установлен."
-    code, output = _run([executable, "disconnect"], timeout=60)
-    status_code, status = _run([executable, "status"], timeout=20)
-    if status_code == 0 and _status_is_disconnected(status):
-        return 0, "\n".join(part for part in (output, "Проверка состояния: " + status) if part)
-    if code != 0:
-        return code, "\n".join(part for part in (output, status) if part)
-    return 1, (output + "\n" if output else "") + (
-        "Команда disconnect завершилась, но CLI не подтвердил отключение: "
-        + (status or "состояние VPN неизвестно")
-    )
+    return _vpn_service(executable).disconnect()
 
 
 def _run_privileged(operation: str, backup_id: str | None = None) -> tuple[int, str]:
