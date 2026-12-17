@@ -1,1 +1,107 @@
 """VPN connection tests; use mocks and never require a live VPN in unit tests."""
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from core import commands
+
+
+class FakeProcess:
+    def __init__(self, returncode=None):
+        self.returncode = returncode
+        self.terminated = False
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        if self.returncode is None:
+            raise subprocess.TimeoutExpired("fake-cli", timeout)
+        return self.returncode
+
+
+class VPNConnectLauncherTests(unittest.TestCase):
+    def tearDown(self):
+        commands._CONNECT_PROCESS = None
+
+    def test_connect_uses_detached_process_without_inherited_pipes(self):
+        fake = FakeProcess()
+        with tempfile.TemporaryDirectory() as temp:
+            log_path = Path(temp) / "connect.log"
+            with (
+                mock.patch.object(commands, "_CONNECT_LOG", log_path),
+                mock.patch.object(commands, "_CONNECT_PROCESS", None),
+                mock.patch.object(commands.subprocess, "Popen", return_value=fake) as popen,
+            ):
+                statuses = iter([
+                    (0, "Disconnected"),
+                    (0, "Connected to RIGA in TUN mode, running on tun0"),
+                ])
+                result = commands.launch_cli_connect(
+                    ["connect", "-y", "-l", "RIGA"],
+                    cli_path="/opt/adguardvpn_cli/adguardvpn-cli",
+                    status_runner=lambda args, timeout=8: next(statuses),
+                    timeout=1,
+                    poll_interval=0.001,
+                )
+        self.assertEqual(result[0], 0)
+        kwargs = popen.call_args.kwargs
+        self.assertIs(kwargs["stdin"], subprocess.DEVNULL)
+        self.assertIs(kwargs["stderr"], subprocess.STDOUT)
+        self.assertIsNot(kwargs["stdout"], subprocess.PIPE)
+        self.assertTrue(kwargs["start_new_session"])
+        self.assertTrue(kwargs["close_fds"])
+        self.assertEqual(
+            popen.call_args.args[0],
+            ["/opt/adguardvpn_cli/adguardvpn-cli", "connect", "-y", "-l", "RIGA"],
+        )
+
+    def test_already_connected_does_not_launch_another_process(self):
+        with mock.patch.object(commands, "_CONNECT_PROCESS", None), \\
+             mock.patch.object(commands.subprocess, "Popen") as popen:
+            result = commands.launch_cli_connect(
+                ["connect", "-y"],
+                status_runner=lambda args, timeout=8: (
+                    0, "Connected to AMSTERDAM in TUN mode, running on tun0"
+                ),
+            )
+        self.assertEqual(result[0], 0)
+        self.assertIn("уже подключён", result[1])
+        popen.assert_not_called()
+
+    def test_existing_unfinished_launch_blocks_duplicate_connect(self):
+        running = FakeProcess()
+        with mock.patch.object(commands, "_CONNECT_PROCESS", running), \\
+             mock.patch.object(commands.subprocess, "Popen") as popen:
+            result = commands.launch_cli_connect(
+                ["connect", "-y"],
+                status_runner=lambda args, timeout=8: (0, "Disconnected"),
+            )
+        self.assertNotEqual(result[0], 0)
+        self.assertIn("Предыдущий процесс", result[1])
+        popen.assert_not_called()
+
+    def test_timeout_does_not_kill_unconfirmed_background_process(self):
+        running = FakeProcess()
+        with tempfile.TemporaryDirectory() as temp:
+            log_path = Path(temp) / "connect.log"
+            with (
+                mock.patch.object(commands, "_CONNECT_LOG", log_path),
+                mock.patch.object(commands, "_CONNECT_PROCESS", None),
+                mock.patch.object(commands.subprocess, "Popen", return_value=running),
+            ):
+                result = commands.launch_cli_connect(
+                    ["connect", "-y"],
+                    status_runner=lambda args, timeout=8: (0, "Disconnected"),
+                    timeout=0.01,
+                    poll_interval=0.001,
+                )
+        self.assertEqual(result[0], 124)
+        self.assertIsNone(running.returncode)
+        self.assertFalse(running.terminated)
+
+
+if __name__ == "__main__":
+    unittest.main()
