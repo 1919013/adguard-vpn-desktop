@@ -73,6 +73,31 @@ class VPNConnectLauncherTests(unittest.TestCase):
             ["/opt/adguardvpn_cli/adguardvpn-cli", "connect", "-y", "-l", "RIGA"],
         )
 
+    def test_unknown_status_prevents_new_connect_launch(self):
+        with (
+            mock.patch.object(commands, "_CONNECT_PROCESS", None),
+            mock.patch.object(commands.subprocess, "Popen") as popen,
+        ):
+            result = commands.launch_cli_connect(
+                ["connect", "-y"],
+                status_runner=lambda args, timeout=8: (124, "status timeout"),
+            )
+        self.assertEqual(result[0], 124)
+        self.assertIn("не запущен", result[1])
+        popen.assert_not_called()
+
+    def test_unrecognized_successful_status_prevents_new_connect_launch(self):
+        with (
+            mock.patch.object(commands, "_CONNECT_PROCESS", None),
+            mock.patch.object(commands.subprocess, "Popen") as popen,
+        ):
+            result = commands.launch_cli_connect(
+                ["connect", "-y"],
+                status_runner=lambda args, timeout=8: (0, "VPN active, but status unavailable"),
+            )
+        self.assertEqual(result[0], 1)
+        self.assertIn("неизвестное состояние", result[1])
+        popen.assert_not_called()
     def test_already_connected_does_not_launch_another_process(self):
         with (
             mock.patch.object(commands, "_CONNECT_PROCESS", None),
