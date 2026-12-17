@@ -239,16 +239,94 @@ def _verify_archive(backup_id: str) -> tuple[Path, dict]:
     return archive, metadata
 
 
+def _active_cli_processes(proc_root: Path = Path("/proc")) -> list[str]:
+    """Return PIDs whose executable is the vendor CLI (potential live VPN service)."""
+    found = []
+    try:
+        entries = list(proc_root.iterdir())
+    except OSError as exc:
+        raise ProgramHelperError("Не удалось проверить процессы CLI: " + str(exc)) from exc
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            raw = (entry / "cmdline").read_bytes()
+        except (OSError, PermissionError):
+            continue
+        argv = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
+        if argv and Path(argv[0]).name == BINARY_NAME:
+            found.append(entry.name)
+    return found
+
+
+def _tun_interfaces() -> list[str]:
+    code, output = _run(["ip", "-j", "link", "show"], timeout=8)
+    if code:
+        raise ProgramHelperError("Не удалось проверить сетевые интерфейсы: " + (output or str(code)))
+    try:
+        links = json.loads(output or "[]")
+    except (ValueError, TypeError) as exc:
+        raise ProgramHelperError("Команда ip вернула некорректный список интерфейсов.") from exc
+    if not isinstance(links, list):
+        raise ProgramHelperError("Команда ip вернула неожиданный список интерфейсов.")
+    return [
+        str(item.get("ifname")) for item in links
+        if isinstance(item, dict) and isinstance(item.get("ifname"), str)
+        and item["ifname"].startswith("tun")
+    ]
+
+
+def _routes_using_tun() -> list[str]:
+    code, output = _run(["ip", "-j", "route", "show", "table", "all"], timeout=8)
+    if code:
+        raise ProgramHelperError("Не удалось проверить маршруты VPN: " + (output or str(code)))
+    try:
+        routes = json.loads(output or "[]")
+    except (ValueError, TypeError) as exc:
+        raise ProgramHelperError("Команда ip вернула некорректный список маршрутов.") from exc
+    if not isinstance(routes, list):
+        raise ProgramHelperError("Команда ip вернула неожиданный список маршрутов.")
+    return [
+        str(route.get("dev")) for route in routes
+        if isinstance(route, dict) and isinstance(route.get("dev"), str)
+        and route["dev"].startswith("tun")
+    ]
+
+
 def _require_disconnected() -> None:
     code, status = _run([str(INSTALL_DIR / BINARY_NAME), "status"], timeout=15)
-    if code != 0 or not status.strip():
+    clean = (status or "").strip()
+    if code == 0 and clean:
+        if re.search(r"(?im)^\s*connected\s+to\b", clean):
+            raise ProgramHelperError("Сначала отключите VPN через вкладку «Подключение», затем повторите операцию.")
+        if re.search(r"(?i)\b(disconnected|not connected)\b", clean):
+            return
+        if not re.search(r"(?i)not logged in|you are not logged in", clean):
+            raise ProgramHelperError(
+                "CLI вернул неизвестное состояние VPN; обновление или восстановление отменено: " + clean
+            )
+    elif not re.search(r"(?i)not logged in|you are not logged in", clean):
         raise ProgramHelperError(
             "Не удалось достоверно проверить состояние VPN; обновление или восстановление отменено. "
-            + (status or f"Код CLI: {code}")
+            + (clean or f"Код CLI: {code}")
         )
-    # The official CLI reports an active session as "Connected to ...".
-    if re.search(r"(?im)^\s*connected\s+to\b", status):
-        raise ProgramHelperError("Сначала отключите VPN через вкладку «Подключение», затем повторите операцию.")
+
+    # A logged-out CLI cannot answer status. Prove the runtime is absent independently.
+    processes = _active_cli_processes()
+    interfaces = _tun_interfaces()
+    routes = _routes_using_tun()
+    if processes or interfaces or routes:
+        evidence = []
+        if processes:
+            evidence.append("процессы CLI: " + ", ".join(processes))
+        if interfaces:
+            evidence.append("TUN-интерфейсы: " + ", ".join(interfaces))
+        if routes:
+            evidence.append("маршруты через TUN: " + ", ".join(routes))
+        raise ProgramHelperError(
+            "Состояние VPN нельзя считать отключённым: обнаружены " + "; ".join(evidence)
+            + ". Отключите VPN и повторите операцию."
+        )
 
 
 def _restore(backup_id: str) -> dict:
