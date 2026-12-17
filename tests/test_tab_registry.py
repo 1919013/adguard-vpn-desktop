@@ -15,7 +15,7 @@ class TabRegistryTests(unittest.TestCase):
         assignment = next(
             node for node in ast.walk(self.tree)
             if isinstance(node, ast.Assign)
-            and any(isinstance(target, ast.Name) and target.id == "TAB_TEXT" for target in node.targets)
+            and any(isinstance(target, ast.Name) and target.id == "TAB_REGISTRY" for target in node.targets)
         )
         return assignment.value.elts
 
