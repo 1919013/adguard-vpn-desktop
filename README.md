@@ -67,3 +67,24 @@ GPL-3.0-or-later. The full license text is included in [LICENSE](LICENSE).
 idea: Karpushin Viktor — https://t.me/Karpuschin
 
 See [README.ru.md](README.ru.md) for Russian.
+
+## VPN connection reliability (0.2.16)
+
+The Connection tab, favorite-server action and Program tab now use one shared
+VPN lifecycle. The long-lived CLI connect process is launched without an
+inherited stdout/stderr PIPE; output is redirected to a private user log and
+stdin is closed. The GUI confirms connection through separate bounded status
+checks rather than waiting for the background process to exit. Repeated
+connect/disconnect actions are gated across both tabs.
+
+If sudo authentication is required, the CLI receives a GTK askpass helper
+through SUDO_ASKPASS so a graphical password prompt can be shown from the
+desktop session. The password is not saved or written to the connection log.
+The CLI -y/--yes option answers CLI confirmation questions; it does not bypass
+sudo authentication.
+
+This implementation still requires manual acceptance on Debian 13/Cinnamon,
+including fresh and cached authorization, cancellation, wrong password,
+disconnect/reconnect, backend timeout and repeated clicks. The earlier hang's
+precise root cause has not been conclusively proven. See section 8 of the
+[release checklist](docs/RELEASE_CHECKLIST.md).
