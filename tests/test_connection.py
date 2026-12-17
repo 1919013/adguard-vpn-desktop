@@ -59,8 +59,10 @@ class VPNConnectLauncherTests(unittest.TestCase):
         )
 
     def test_already_connected_does_not_launch_another_process(self):
-        with mock.patch.object(commands, "_CONNECT_PROCESS", None), \
-             mock.patch.object(commands.subprocess, "Popen") as popen:
+        with (
+            mock.patch.object(commands, "_CONNECT_PROCESS", None),
+            mock.patch.object(commands.subprocess, "Popen") as popen,
+        ):
             result = commands.launch_cli_connect(
                 ["connect", "-y"],
                 status_runner=lambda args, timeout=8: (
@@ -73,8 +75,10 @@ class VPNConnectLauncherTests(unittest.TestCase):
 
     def test_existing_unfinished_launch_blocks_duplicate_connect(self):
         running = FakeProcess()
-        with mock.patch.object(commands, "_CONNECT_PROCESS", running), \
-             mock.patch.object(commands.subprocess, "Popen") as popen:
+        with (
+            mock.patch.object(commands, "_CONNECT_PROCESS", running),
+            mock.patch.object(commands.subprocess, "Popen") as popen,
+        ):
             result = commands.launch_cli_connect(
                 ["connect", "-y"],
                 status_runner=lambda args, timeout=8: (0, "Disconnected"),
