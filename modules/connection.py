@@ -84,6 +84,11 @@ def build_connection_tab():
     favorites_line.pack_start(favorite_connect_button, False, False, 0)
 
     locations: list[dict] = []
+    vpn_action_buttons = []
+
+    def set_vpn_actions_enabled(enabled: bool):
+        for button in vpn_action_buttons:
+            button.set_sensitive(enabled)
 
     from ui.dialogs import show_scrolled_message
 
@@ -176,6 +181,7 @@ def build_connection_tab():
 
     def operation_done(result):
         code, output = result
+        set_vpn_actions_enabled(True)
         show_message("Результат операции", output or (
             "Команда выполнена." if code == 0 else "Команда завершилась с ошибкой."
         ))
@@ -201,6 +207,7 @@ def build_connection_tab():
                     return
                 city = matches[0]["city"]
 
+        set_vpn_actions_enabled(False)
         status_label.set_text("Подключение…")
         run_async(lambda: controller.connect(city), operation_done)
 
@@ -244,6 +251,7 @@ def build_connection_tab():
         if selected is None:
             show_message("Избранное пусто", "Сначала добавьте сервер в избранное.")
             return
+        set_vpn_actions_enabled(False)
         status_label.set_text(f"Подключение к избранному серверу {selected['city']}…")
         run_async(lambda: controller.connect(selected["city"]), operation_done)
 
@@ -253,6 +261,7 @@ def build_connection_tab():
     display_favorites()
 
     def disconnect_vpn(*_):
+        set_vpn_actions_enabled(False)
         status_label.set_text("Отключение…")
         run_async(controller.disconnect, operation_done)
 
@@ -264,9 +273,11 @@ def build_connection_tab():
     connect_button = Gtk.Button(label="Подключить")
     connect_button.connect("clicked", connect_vpn)
     controls.pack_start(connect_button, False, False, 0)
+    vpn_action_buttons.extend([connect_button, favorite_connect_button])
     disconnect_button = Gtk.Button(label="Отключить")
     disconnect_button.connect("clicked", disconnect_vpn)
     controls.pack_start(disconnect_button, False, False, 0)
+    vpn_action_buttons.append(disconnect_button)
     refresh_button = Gtk.Button(label="Обновить статус")
     refresh_button.connect("clicked", lambda *_: refresh_status())
     controls.pack_start(refresh_button, False, False, 0)
