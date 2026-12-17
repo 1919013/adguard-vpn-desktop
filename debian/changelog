@@ -1,3 +1,15 @@
+adguard-vpn-desktop (0.2.16) unstable; urgency=medium
+
+  * Launch long-lived VPN connect operations without capturing stdout/stderr pipes that can remain open in the background process.
+  * Redirect VPN launcher output to a private per-user log and close stdin so GUI-launched CLI processes cannot wait on a hidden terminal.
+  * Provide a GTK sudo askpass helper through SUDO_ASKPASS so privilege prompts are visible from the desktop session.
+  * Poll short CLI status requests to confirm connection/disconnection instead of waiting for the background connect process to exit.
+  * Share one VPN lifecycle implementation between the Connection and Program tabs, with duplicate-operation protection and safe timeout handling.
+  * Add regression tests for detached process launch, inherited-pipe avoidance, already-connected state, duplicate requests and timeout behavior.
+  * Update the release checklist, troubleshooting guide, README and full Help.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Thu, 17 Dec 2026 18:00:00 +0300
+
 adguard-vpn-desktop (0.2.15) unstable; urgency=medium
 
   * Verify system-wide DNS resolution after applying temporary NetworkManager DNS settings; automatically roll back if name resolution fails.
