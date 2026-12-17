@@ -1,3 +1,15 @@
+adguard-vpn-desktop (0.2.15) unstable; urgency=medium
+
+  * Verify system-wide DNS resolution after applying temporary NetworkManager DNS settings; automatically roll back if name resolution fails.
+  * Validate successful DNS responses and provide explicit diagnostics when a resolver or the host resolver does not work.
+  * Use the documented non-interactive AdGuard VPN CLI connect option and verify connect/disconnect results through CLI status.
+  * Clarify that Program-tab lifecycle controls manage the VPN connection, not a separate systemd service.
+  * Replace inert interface checkboxes with a read-only explanation of physical, VPN TUN and other network interfaces.
+  * Deduplicate CLI process, TUN-interface and route diagnostics during backup/restore safety checks.
+  * Expand DNS, interface and lifecycle help; update the release checklist and regression tests.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Thu, 17 Dec 2026 16:00:00 +0300
+
 adguard-vpn-desktop (0.2.14) unstable; urgency=medium
 
   * Add a concise purpose description below every tab heading.
