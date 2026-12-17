@@ -11,3 +11,4 @@ override_dh_fixperms:
 	chmod 0755 debian/adguard-vpn-desktop/usr/libexec/adguard-vpn-desktop-dns-helper
 	chmod 0755 debian/adguard-vpn-desktop/usr/libexec/adguard-vpn-desktop-dns-guard
 	chmod 0755 debian/adguard-vpn-desktop/usr/libexec/adguard-vpn-desktop-launcher-migrate
+	chmod 0755 debian/adguard-vpn-desktop/usr/libexec/adguard-vpn-desktop-askpass
