@@ -534,6 +534,8 @@ Acceptance tests:
 - [x] Changed backup/update safety validation: when CLI status says the user is logged out, independently inspect CLI processes, TUN interfaces and routes before allowing the operation.
 - [x] Added tests for logged-out state with no runtime evidence and for process/TUN/route evidence that must block restore.
 - [x] Updated in-app Help, browser-openable Help, README files, installation guide and Debian changelog.
+- [x] Added the Debian maintainer-script migration helper for the known legacy Cinnamon launcher override, with backup preservation and no-follow path checks.
+- [x] Added tests for symlink rejection, unrelated entries, existing backups, idempotency, multi-user behavior, and package integration.
 
 ### Not yet verified
 
