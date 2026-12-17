@@ -8,6 +8,7 @@ adguard-vpn-desktop (0.2.14) unstable; urgency=medium
   * Allow backup/update safety checks to verify the VPN runtime independently when the CLI reports that the user is logged out.
   * Add regression tests for domain normalization, native CLI argument handling, language persistence and logged-out restore safety.
   * Update in-app help, HTML help, README and installation documentation.
+  * Safely migrate the known legacy Terminal=true Cinnamon launcher override for local desktop users, preserving a .legacy.bak copy.
 
  -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Thu, 17 Dec 2026 14:30:00 +0300
 
