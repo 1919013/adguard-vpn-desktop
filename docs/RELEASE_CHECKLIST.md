@@ -365,3 +365,70 @@ rebuild packages), review this entire checklist against the exact source commit.
 - [ ] Install and test this exact package on Debian 13/Cinnamon; verify no terminal window appears and closing unrelated terminals does not close the GUI.
 - [ ] Verify the Program tab shows the actual installed CLI version, build ID and binary SHA-256 on the target machine.
 - [ ] Complete the outstanding real-system DNS, polkit, backup/restore, split-tunnel, responsive-window and install/upgrade acceptance tests.
+
+
+### Applications tab — domain and domain-zone bypass rules (new user requirement)
+
+Add domain-based split-tunneling rules to the **Приложения** tab. This belongs
+alongside application-based routing because both features decide which destination
+traffic uses the VPN and which traffic bypasses it; the distinction is the matching
+key (application versus destination domain). Do not place this in DNS settings:
+DNS is a dependency for resolving names, not the user-facing routing policy.
+
+- [ ] Add a clearly named section such as **Домены в обход VPN**.
+- [ ] Allow users to add, edit, enable/disable, and remove multiple domain and
+  domain-zone rules.
+- [ ] Support a whole suffix/zone rule (for example `.ru` or `.рф`) and an
+  exact domain rule (for example `example.com`); define and document whether
+  exact-domain rules also include subdomains, and make matching behavior explicit.
+- [ ] Validate and normalize domain input, including IDN / punycode handling,
+  trailing dots, case normalization, malformed names, and accidental URL/path input.
+- [ ] Persist rules per user in the application's configuration. Rules must survive
+  application restart, Debian reboot, and package upgrade; corrupt or unreadable
+  storage must not silently erase the last valid rules.
+- [ ] Provide safe import/export with validation and clear duplicate/conflict handling.
+- [ ] Show which rules are enabled and explain when a rule is temporarily unresolved
+  or cannot be applied.
+- [ ] Implement domain-to-route handling using a documented, supportable mechanism
+  compatible with the installed AdGuard VPN CLI and its actual routing modes.
+  Do not assume that domain names can be routed directly by the kernel.
+- [ ] Handle DNS answer changes, multiple A/AAAA records, TTL expiry, CNAME chains,
+  IPv4 and IPv6, dynamic addresses, CDN changes, and refresh failures without
+  leaving stale or unsafe routes indefinitely.
+- [ ] Prevent shared-IP collateral bypass: an IP address shared by an excluded
+  domain and unrelated domains must not cause all traffic to that IP to bypass
+  the VPN unless the limitation is explicitly surfaced and the user confirms it.
+- [ ] Avoid DNS leaks and preserve the user's configured DNS protection behavior.
+  Document interactions with system DNS, encrypted DNS (DoH/DoT/DoQ), application
+  DNS caches, and the limits of domain matching when name-to-IP attribution is
+  unavailable.
+- [ ] Define deterministic precedence when domain rules conflict with application
+  rules or other routing policies; show the effective behavior in the UI/help.
+- [ ] Fail safely: if rules cannot be resolved or applied, do not silently broaden
+  the bypass to unrelated destinations or disable existing VPN protection.
+- [ ] Add diagnostics that identify the matching rule, resolved addresses, route
+  application result, and relevant failure without exposing sensitive browsing data.
+- [ ] Verify compatibility with TUN and SCRIPT routing modes on the actual supported
+  AdGuard VPN CLI version; do not claim support for a mode that cannot enforce the
+  required domain policy.
+- [ ] Update in-app help, full HTML help, README and release notes with setup steps,
+  examples, matching semantics, limitations and troubleshooting.
+
+Acceptance tests:
+
+- [ ] Add and persist multiple suffix rules (including `.ru` and an IDN example)
+  and exact-domain rules; restart the GUI and reboot Debian to verify persistence.
+- [ ] Verify matching for apex domain, subdomains, mixed case, trailing dot and IDN.
+- [ ] Verify non-matching domains are not accidentally bypassed.
+- [ ] Verify add/edit/disable/remove/import/export operations and duplicate handling.
+- [ ] Exercise DNS changes, multiple A/AAAA answers, CNAME, TTL expiry, CDN address
+  rotation, unavailable DNS, and stale cache behavior.
+- [ ] Test shared-IP scenarios and confirm unrelated domains do not become bypassed
+  without an explicit, documented limitation and user consent.
+- [ ] Verify IPv4 and IPv6 route behavior and confirm no unexpected DNS leak.
+- [ ] Test interactions and precedence with application-based split tunneling.
+- [ ] Test real traffic on Debian 13 with the installed AdGuard VPN CLI in every
+  supported routing mode; capture traffic/routes to prove included destinations
+  use the intended path and excluded destinations bypass VPN as specified.
+- [ ] Confirm unsupported CLI modes and unresolved/ambiguous domain-to-IP cases
+  produce a clear explanation and do not weaken VPN protection.
