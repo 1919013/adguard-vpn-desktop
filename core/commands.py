@@ -57,8 +57,12 @@ def _is_connected(output: str) -> bool:
 
 def _is_disconnected(output: str) -> bool:
     import re
-    return bool(re.search(r"(?i)\b(disconnected|not connected|you are not logged in)\b", output or ""))
+    return bool(re.search(r"(?i)\b(disconnected|not connected)\b", output or ""))
 
+
+def _is_logged_out(output: str) -> bool:
+    import re
+    return bool(re.search(r"(?i)\byou are not logged in\b", output or ""))
 
 def launch_cli_connect(
     args: Sequence[str],
