@@ -24,6 +24,16 @@ class FakeProcess:
 
 
 class VPNConnectLauncherTests(unittest.TestCase):
+    def test_short_cli_commands_also_receive_desktop_askpass(self):
+        completed = mock.Mock(returncode=0, stdout="Disconnected")
+        with mock.patch.object(commands.subprocess, "run", return_value=completed) as run:
+            result = commands.run_cli(["status"])
+        self.assertEqual(result, (0, "Disconnected"))
+        kwargs = run.call_args.kwargs
+        self.assertIs(kwargs["stdin"], subprocess.DEVNULL)
+        self.assertEqual(kwargs["env"]["SUDO_ASKPASS"], commands.ASKPASS_HELPER)
+
+
     def tearDown(self):
         commands._CONNECT_PROCESS = None
 
