@@ -48,12 +48,12 @@ def _tail_connect_log(limit: int = 6000) -> str:
 
 def _is_connected(output: str) -> bool:
     import re
-    return bool(re.search(r"(?im)^\\s*connected\\s+to\\b", output or ""))
+    return bool(re.search(r"(?im)^\s*connected\s+to\b", output or ""))
 
 
 def _is_disconnected(output: str) -> bool:
     import re
-    return bool(re.search(r"(?i)\\b(disconnected|not connected|you are not logged in)\\b", output or ""))
+    return bool(re.search(r"(?i)\b(disconnected|not connected|you are not logged in)\b", output or ""))
 
 
 def launch_cli_connect(
@@ -130,14 +130,14 @@ def launch_cli_connect(
             return 0, "Подключение подтверждено командой status.\n" + status
 
         log_output = _tail_connect_log()
-        details = "\\n".join(part for part in (status or last_status, log_output) if part)
+        details = "\n".join(part for part in (status or last_status, log_output) if part)
         if process.poll() is None:
             return 124, (
                 "Истекло время ожидания подтверждения подключения. Фоновый процесс "
                 "не завершён и не был принудительно остановлен; перед повторной "
-                "попыткой проверьте adguardvpn-cli status.\\n" + details
+                "попыткой проверьте adguardvpn-cli status.\n" + details
             )
-        return 1, "VPN не подтвердил подключение.\\n" + details
+        return 1, "VPN не подтвердил подключение.\n" + details
     finally:
         _VPN_OPERATION_LOCK.release()
 
@@ -167,9 +167,9 @@ def disconnect_cli(
                         pass
                     if _CONNECT_PROCESS.poll() is not None:
                         _CONNECT_PROCESS = None
-                return 0, "\\n".join(part for part in (output, "Проверка состояния: " + status) if part)
+                return 0, "\n".join(part for part in (output, "Проверка состояния: " + status) if part)
             time.sleep(2)
         detail = last_status or "CLI не вернул состояние VPN."
-        return (code if code else 124), "\\n".join(part for part in (output, "Не удалось подтвердить отключение: " + detail) if part)
+        return (code if code else 124), "\n".join(part for part in (output, "Не удалось подтвердить отключение: " + detail) if part)
     finally:
         _VPN_OPERATION_LOCK.release()
