@@ -98,6 +98,18 @@ class VPNConnectLauncherTests(unittest.TestCase):
         self.assertEqual(result[0], 1)
         self.assertIn("неизвестное состояние", result[1])
         popen.assert_not_called()
+    def test_logged_out_status_is_not_treated_as_disconnected_for_connect(self):
+        with (
+            mock.patch.object(commands, "_CONNECT_PROCESS", None),
+            mock.patch.object(commands.subprocess, "Popen") as popen,
+        ):
+            result = commands.launch_cli_connect(
+                ["connect", "-y"],
+                status_runner=lambda args, timeout=8: (0, "You are not logged in"),
+            )
+        self.assertEqual(result[0], 1)
+        self.assertIn("неизвестное состояние", result[1])
+        popen.assert_not_called()
     def test_already_connected_does_not_launch_another_process(self):
         with (
             mock.patch.object(commands, "_CONNECT_PROCESS", None),
