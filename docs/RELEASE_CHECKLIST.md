@@ -134,3 +134,53 @@ size from the monitor work area and includes pure geometry unit tests, but GTK
 runtime behavior and the required real-screen matrix have not yet been verified.
 These unchecked items block a release. Do not mark the release complete until
 the remaining implementation and real Debian 13 tests are finished.
+
+
+## 8. VPN connection lifecycle and GUI hang regression (new)
+
+The Connection tab and the “Программа AdGuard” tab must use one shared, safe
+connection lifecycle. The current GUI hang is not yet conclusively attributed
+to one cause. The evidence is consistent with the CLI starting a long-lived
+background process whose inherited stdout/stderr keep a Python PIPE open; the
+GUI worker then waits for EOF even though the VPN may already be connected.
+Multiple rapid clicks can also start competing CLI operations.
+
+- [ ] Replace the blocking connect call that captures stdout/stderr with a
+  dedicated launcher suitable for a long-lived/background CLI operation.
+- [ ] Do not leave a PIPE inherited by the background VPN process. Redirect
+  output to a controlled log file (or /dev/null where appropriate), and set
+  stdin=DEVNULL so the child cannot wait for input from a hidden terminal.
+- [ ] Keep GTK responsive: start the operation outside the GTK main loop and
+  return control to the window immediately.
+- [ ] Handle authorization explicitly and visibly through the supported
+  desktop authorization mechanism (polkit/pkexec as appropriate). Never rely
+  on a hidden terminal password prompt. The CLI -y/--yes flag only answers
+  CLI confirmation questions; it does not bypass sudo/polkit authentication.
+- [ ] After launching, verify connection state using separate short, bounded
+  status calls. Do not wait for the long-lived connect --no-fork process
+  to exit as the signal that connection succeeded.
+- [ ] Define bounded polling, timeout, cancellation, and clear error states:
+  authorization denied/cancelled, CLI missing, backend unavailable, timeout,
+  already connected, and connection failed.
+- [ ] Add an in-flight guard/debounce so repeated clicks cannot start
+  concurrent connect/disconnect operations. Disable or otherwise safely gate
+  conflicting controls until the operation completes.
+- [ ] Ensure Connection-tab connect, favorite-server connect, and Program-tab
+  “Запустить VPN” use the same lifecycle and cannot race each other.
+- [ ] Reconcile the CLI PID file with the actual process tree: the PID file may
+  identify a sudo wrapper rather than the final adguardvpn-cli process.
+  Never kill a process based only on an assumed PID relationship.
+- [ ] On timeout or cancellation, check actual CLI/VPN state before cleanup;
+  do not leave orphaned launchers or terminate an already working tunnel.
+- [ ] Add automated tests with a fake runner/process tree for inherited pipes,
+  long-running child processes, wrapper PID vs CLI PID, duplicate clicks,
+  timeout, cancellation, and already-connected responses.
+- [ ] On Debian 13, manually test connect/disconnect from both tabs, successful
+  and cancelled authorization, slow/unavailable backend, repeated clicks,
+  and recovery after a timeout. Record observed results; CI alone is not enough.
+- [ ] Update Help and release notes to describe the actual behavior and known
+  limitations only after implementation and real-system verification.
+
+**Diagnostic status:** CLI 1.8.3 supports connect -y/--yes. The hang cause
+remains a hypothesis, not a confirmed root cause. Do not describe this fix as
+implemented until the above checks pass.
