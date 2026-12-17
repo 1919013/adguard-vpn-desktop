@@ -1,29 +1,175 @@
 """Safe command execution for the AdGuard VPN CLI."""
 from __future__ import annotations
 
+import os
 import subprocess
+import threading
+import time
+from pathlib import Path
 from collections.abc import Sequence
 
 CLI = "adguardvpn-cli"
+_VPN_OPERATION_LOCK = threading.Lock()
+_CONNECT_PROCESS: subprocess.Popen | None = None
+_CONNECT_LOG = Path.home() / ".local" / "state" / "adguard-vpn-desktop" / "vpn-connect.log"
 
 
-def run_cli(args: Sequence[str], timeout: int = 25) -> tuple[int, str]:
-    """Run the CLI without a shell and return (exit_code, combined_output)."""
+def run_cli(
+    args: Sequence[str], timeout: int = 25, cli_path: str = CLI
+) -> tuple[int, str]:
+    """Run a short CLI command and return (exit_code, combined_output)."""
     if isinstance(args, (str, bytes)) or not all(isinstance(arg, str) for arg in args):
         return 2, "Аргументы команды должны быть последовательностью строк."
     try:
         result = subprocess.run(
-            [CLI, *args],
+            [cli_path, *args],
             text=True,
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             timeout=timeout,
             check=False,
         )
-        return result.returncode, result.stdout.strip()
+        return result.returncode, (result.stdout or "").strip()
     except FileNotFoundError:
         return 127, "Не найден adguardvpn-cli. Установите официальный AdGuard VPN CLI."
     except subprocess.TimeoutExpired:
         return 124, "Команда выполняется слишком долго."
     except Exception as error:
         return 1, str(error)
+
+
+def _tail_connect_log(limit: int = 6000) -> str:
+    try:
+        return _CONNECT_LOG.read_text(encoding="utf-8", errors="replace")[-limit:].strip()
+    except OSError:
+        return ""
+
+
+def _is_connected(output: str) -> bool:
+    import re
+    return bool(re.search(r"(?im)^\\s*connected\\s+to\\b", output or ""))
+
+
+def _is_disconnected(output: str) -> bool:
+    import re
+    return bool(re.search(r"(?i)\\b(disconnected|not connected|you are not logged in)\\b", output or ""))
+
+
+def launch_cli_connect(
+    args: Sequence[str],
+    *,
+    cli_path: str = CLI,
+    status_runner=run_cli,
+    timeout: int = 75,
+    poll_interval: float = 2.0,
+) -> tuple[int, str]:
+    """Launch the long-lived VPN CLI without inheritable pipes, then poll status.
+
+    The CLI may start a background/root process which remains alive after the
+    tunnel is ready. Never wait for that process to exit as a success signal.
+    """
+    global _CONNECT_PROCESS
+
+    if isinstance(args, (str, bytes)) or not all(isinstance(arg, str) for arg in args):
+        return 2, "Аргументы команды должны быть последовательностью строк."
+    if not _VPN_OPERATION_LOCK.acquire(blocking=False):
+        return 1, "Другая операция подключения или отключения VPN уже выполняется."
+
+    try:
+        status_code, status = status_runner(["status"], timeout=8)
+        if status_code == 0 and _is_connected(status):
+            return 0, "VPN уже подключён.\n" + status
+
+        if _CONNECT_PROCESS is not None and _CONNECT_PROCESS.poll() is None:
+            return 1, (
+                "Предыдущий процесс подключения ещё работает; повторный запуск запрещён. "
+                "Проверьте фактическое состояние командой adguardvpn-cli status.\n"
+                + (status or "")
+            )
+        _CONNECT_PROCESS = None
+
+        try:
+            _CONNECT_LOG.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            os.chmod(_CONNECT_LOG.parent, 0o700)
+            with _CONNECT_LOG.open("w", encoding="utf-8") as log_stream:
+                os.chmod(_CONNECT_LOG, 0o600) if _CONNECT_LOG.exists() else None
+                process = subprocess.Popen(
+                    [cli_path, *args],
+                    stdin=subprocess.DEVNULL,
+                    stdout=log_stream,
+                    stderr=subprocess.STDOUT,
+                    close_fds=True,
+                    start_new_session=True,
+                    text=True,
+                )
+            _CONNECT_PROCESS = process
+        except FileNotFoundError:
+            return 127, "Не найден adguardvpn-cli. Установите официальный AdGuard VPN CLI."
+        except OSError as error:
+            return 1, "Не удалось запустить AdGuard VPN CLI: " + str(error)
+
+        deadline = time.monotonic() + max(1.0, timeout)
+        last_status = status
+        while time.monotonic() < deadline:
+            status_code, status = status_runner(["status"], timeout=8)
+            if status:
+                last_status = status
+            if status_code == 0 and _is_connected(status):
+                return 0, "Подключение подтверждено командой status.\n" + status
+
+            process_code = process.poll()
+            if process_code not in (None, 0) and status_code == 0 and _is_disconnected(status):
+                break
+            time.sleep(min(poll_interval, max(0.0, deadline - time.monotonic())))
+
+        # A timed-out launch may still be establishing the tunnel. Do not kill
+        # it blindly: check once more and leave the process intact if it lives.
+        status_code, status = status_runner(["status"], timeout=8)
+        if status_code == 0 and _is_connected(status):
+            return 0, "Подключение подтверждено командой status.\n" + status
+
+        log_output = _tail_connect_log()
+        details = "\\n".join(part for part in (status or last_status, log_output) if part)
+        if process.poll() is None:
+            return 124, (
+                "Истекло время ожидания подтверждения подключения. Фоновый процесс "
+                "не завершён и не был принудительно остановлен; перед повторной "
+                "попыткой проверьте adguardvpn-cli status.\\n" + details
+            )
+        return 1, "VPN не подтвердил подключение.\\n" + details
+    finally:
+        _VPN_OPERATION_LOCK.release()
+
+
+def disconnect_cli(
+    *,
+    cli_path: str = CLI,
+    runner=run_cli,
+    timeout: int = 45,
+) -> tuple[int, str]:
+    """Disconnect through the CLI and confirm the resulting status."""
+    global _CONNECT_PROCESS
+    if not _VPN_OPERATION_LOCK.acquire(blocking=False):
+        return 1, "Другая операция подключения или отключения VPN уже выполняется."
+    try:
+        code, output = runner(["disconnect"], timeout=timeout)
+        deadline = time.monotonic() + 20
+        last_status = ""
+        while time.monotonic() < deadline:
+            status_code, status = runner(["status"], timeout=8)
+            last_status = status or last_status
+            if status_code == 0 and _is_disconnected(status):
+                if _CONNECT_PROCESS is not None:
+                    try:
+                        _CONNECT_PROCESS.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    if _CONNECT_PROCESS.poll() is not None:
+                        _CONNECT_PROCESS = None
+                return 0, "\\n".join(part for part in (output, "Проверка состояния: " + status) if part)
+            time.sleep(2)
+        detail = last_status or "CLI не вернул состояние VPN."
+        return (code if code else 124), "\\n".join(part for part in (output, "Не удалось подтвердить отключение: " + detail) if part)
+    finally:
+        _VPN_OPERATION_LOCK.release()
