@@ -6,6 +6,7 @@ import os
 import pwd
 import shutil
 import subprocess
+import stat
 from pathlib import Path
 from typing import Iterable
 
@@ -18,15 +19,17 @@ _FILE_FLAGS = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
 
 def _open_user_applications(home: str, uid: int) -> tuple[int, str] | tuple[None, str]:
     """Open the applications directory through no-follow directory descriptors."""
+    if not os.path.isabs(home) or ".." in Path(home).parts:
+        return None, "invalid-home-path"
     try:
         home_fd = os.open(home, _DIRECTORY_FLAGS)
     except OSError:
         return None, "unsafe-or-missing-home"
+    opened = []
     try:
         if os.fstat(home_fd).st_uid != uid:
             return None, "home-owner-mismatch"
         current = home_fd
-        owned_fds = []
         for component in (".local", "share", "applications"):
             try:
                 next_fd = os.open(component, _DIRECTORY_FLAGS, dir_fd=current)
@@ -35,14 +38,19 @@ def _open_user_applications(home: str, uid: int) -> tuple[int, str] | tuple[None
             if os.fstat(next_fd).st_uid != uid:
                 os.close(next_fd)
                 return None, "directory-owner-mismatch"
-            owned_fds.append(next_fd)
+            opened.append(next_fd)
             current = next_fd
-        # The returned descriptor owns the full path; close only the ancestors.
-        final_fd = owned_fds[-1]
-        for descriptor in owned_fds[:-1]:
+        final_fd = opened[-1]
+        for descriptor in opened[:-1]:
             os.close(descriptor)
+        opened = []
         return final_fd, "ok"
     finally:
+        for descriptor in opened:
+            try:
+                os.close(descriptor)
+            except OSError:
+                pass
         os.close(home_fd)
 
 
@@ -81,7 +89,7 @@ def _migrate_one_user(user, *, update_database: bool) -> dict:
             return {"user": user.pw_name, "status": "skipped-symlink-or-unreadable-launcher"}
         try:
             metadata = os.fstat(file_fd)
-            if not os.path.isfile(f"/proc/self/fd/{file_fd}") or metadata.st_uid != uid:
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != uid:
                 return {"user": user.pw_name, "status": "skipped-unsafe-launcher"}
             if metadata.st_size > MAX_DESKTOP_BYTES:
                 return {"user": user.pw_name, "status": "skipped-oversized-launcher"}
