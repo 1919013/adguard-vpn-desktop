@@ -9,6 +9,7 @@ from pathlib import Path
 from collections.abc import Sequence
 
 CLI = "adguardvpn-cli"
+ASKPASS_HELPER = "/usr/libexec/adguard-vpn-desktop-askpass"
 _VPN_OPERATION_LOCK = threading.Lock()
 _CONNECT_PROCESS: subprocess.Popen | None = None
 _CONNECT_LOG = Path.home() / ".local" / "state" / "adguard-vpn-desktop" / "vpn-connect.log"
@@ -92,8 +93,14 @@ def launch_cli_connect(
         try:
             _CONNECT_LOG.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             os.chmod(_CONNECT_LOG.parent, 0o700)
-            with _CONNECT_LOG.open("w", encoding="utf-8") as log_stream:
-                os.chmod(_CONNECT_LOG, 0o600) if _CONNECT_LOG.exists() else None
+            log_fd = os.open(
+                _CONNECT_LOG,
+                os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0),
+                0o600,
+            )
+            env = os.environ.copy()
+            env["SUDO_ASKPASS"] = ASKPASS_HELPER
+            with os.fdopen(log_fd, "w", encoding="utf-8") as log_stream:
                 process = subprocess.Popen(
                     [cli_path, *args],
                     stdin=subprocess.DEVNULL,
@@ -102,6 +109,7 @@ def launch_cli_connect(
                     close_fds=True,
                     start_new_session=True,
                     text=True,
+                    env=env,
                 )
             _CONNECT_PROCESS = process
         except FileNotFoundError:
