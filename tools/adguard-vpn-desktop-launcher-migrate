@@ -1,0 +1,22 @@
+#!/usr/bin/python3
+"""Run the safe per-user Cinnamon launcher migration during package setup."""
+import json
+import sys
+
+sys.path.insert(0, "/usr/lib/adguard-vpn-desktop")
+
+from services.launcher_migration import migrate_user_launchers
+
+
+def main():
+    try:
+        print(json.dumps(migrate_user_launchers(), ensure_ascii=False, sort_keys=True))
+        return 0
+    except Exception as exc:
+        # Migration is best-effort: a desktop-entry conflict must not break dpkg.
+        print(json.dumps({"warning": str(exc)}, ensure_ascii=False))
+        return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
