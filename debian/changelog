@@ -1,3 +1,11 @@
+adguard-vpn-desktop (0.2.13) unstable; urgency=medium
+
+  * Report the installed wrapper package version dynamically in the About tab instead of a stale hard-coded version.
+  * Keep a source-version fallback for development runs where the Debian package is not installed.
+  * Correct the GPL license link in the browser-openable help page.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Thu, 17 Dec 2026 14:00:00 +0300
+
 adguard-vpn-desktop (0.2.12) unstable; urgency=medium
 
   * Fix JSON boolean parsing, including uppercase boolean tokens emitted by CLI variants, in the split-tunnel configuration validator.
