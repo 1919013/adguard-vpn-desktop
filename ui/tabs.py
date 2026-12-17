@@ -37,6 +37,7 @@ def _append_scrollable_tab(notebook, widget, title, purpose, tab_title, has_head
     heading.set_markup("<b>{}</b>".format(title))
     heading.set_xalign(0)
     heading.set_line_wrap(True)
+    heading.set_margin_bottom(4)
     heading.get_style_context().add_class("tab-heading")
     widget.pack_start(heading, False, False, 0)
     widget.reorder_child(heading, 0)
@@ -44,7 +45,8 @@ def _append_scrollable_tab(notebook, widget, title, purpose, tab_title, has_head
     description = Gtk.Label(label=purpose, xalign=0)
     description.set_line_wrap(True)
     description.set_selectable(True)
-    description.get_style_context().add_class("tab-purpose")
+    description.get_style_context().add_class("dim-label")
+    description.set_margin_bottom(10)
     widget.pack_start(description, False, False, 0)
     widget.reorder_child(description, 1)
 
