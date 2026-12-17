@@ -315,6 +315,14 @@ or test only against the developer's or project owner's monitor resolution.
   the available work area.
 - [ ] Keep notebook tabs accessible when their labels do not all fit; use tab scrolling
   or another accessible navigation pattern.
+
+- [ ] Keep the tab-navigation button area compact horizontally: allow long tab
+  names to wrap onto two lines (where needed) instead of forcing a single long
+  horizontal row or excessively wide buttons. Preserve readable alignment,
+  consistent button sizing, and the full tab name; do not truncate labels.
+- [ ] Verify two-line tab labels at 1366×768 and smaller supported resolutions,
+  including that all tabs remain reachable and the navigation area does not
+  consume excessive vertical space.
 - [ ] Avoid nested scroll containers that create confusing competing scrollbars; verify
   the scrolling behavior of each tab as a whole.
 - [ ] Check layout behavior with desktop scaling / HiDPI settings and different font sizes.
