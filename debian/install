@@ -18,3 +18,4 @@ LICENSE usr/share/doc/adguard-vpn-desktop
 docs/installation.md usr/share/doc/adguard-vpn-desktop
 docs/troubleshooting.md usr/share/doc/adguard-vpn-desktop
 docs/RELEASE_CHECKLIST.md usr/share/doc/adguard-vpn-desktop
+tools/adguard-vpn-desktop-launcher-migrate usr/libexec
