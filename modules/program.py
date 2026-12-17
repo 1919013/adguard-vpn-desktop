@@ -256,13 +256,14 @@ def build_program_tab():
     restore_button.connect("clicked", restore_selected)
 
     lifecycle_heading = Gtk.Label()
-    lifecycle_heading.set_markup("<b>Управление VPN-службой</b>")
+    lifecycle_heading.set_markup("<b>Управление VPN-подключением</b>")
     lifecycle_heading.set_xalign(0)
     root.pack_start(lifecycle_heading, False, False, 0)
 
     lifecycle_hint = Gtk.Label(
-        label="В AdGuard VPN CLI запуск VPN выполняется командой connect, остановка соединения — disconnect. "
-              "Это не завершает сам графический интерфейс ADGuard VPN Desktop.",
+        label="Кнопки управляют VPN-подключением через официальный CLI: «Подключить» выполняет connect -y "
+              "и проверяет результат командой status; «Отключить» выполняет disconnect и также проверяет статус. "
+              "Это не управление отдельной службой systemd и не завершает графический интерфейс.",
         xalign=0,
     )
     lifecycle_hint.set_line_wrap(True)
@@ -270,14 +271,14 @@ def build_program_tab():
 
     lifecycle_row = Gtk.Box(spacing=8)
     root.pack_start(lifecycle_row, False, False, 0)
-    start_button = Gtk.Button(label="Запустить VPN")
+    start_button = Gtk.Button(label="Подключить VPN")
     start_button.connect(
         "clicked",
         lambda *_: run_cli_action("Запускаю VPN через CLI…", program_manager.connect, "Запуск VPN"),
     )
     lifecycle_row.pack_start(start_button, False, False, 0)
 
-    stop_button = Gtk.Button(label="Остановить VPN")
+    stop_button = Gtk.Button(label="Отключить VPN")
     stop_button.connect(
         "clicked",
         lambda *_: run_cli_action("Останавливаю VPN через CLI…", program_manager.disconnect, "Остановка VPN"),
