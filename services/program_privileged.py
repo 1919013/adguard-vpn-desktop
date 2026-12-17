@@ -240,8 +240,8 @@ def _verify_archive(backup_id: str) -> tuple[Path, dict]:
 
 
 def _active_cli_processes(proc_root: Path = Path("/proc")) -> list[str]:
-    """Return PIDs whose executable is the vendor CLI (potential live VPN service)."""
-    found = []
+    """Return unique PIDs whose executable or argv[0] is the vendor CLI."""
+    found = set()
     try:
         entries = list(proc_root.iterdir())
     except OSError as exc:
@@ -250,13 +250,19 @@ def _active_cli_processes(proc_root: Path = Path("/proc")) -> list[str]:
         if not entry.name.isdigit():
             continue
         try:
+            executable = os.readlink(entry / "exe")
+        except OSError:
+            executable = ""
+        try:
             raw = (entry / "cmdline").read_bytes()
-        except (OSError, PermissionError):
-            continue
+        except OSError:
+            raw = b""
         argv = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
-        if argv and Path(argv[0]).name == BINARY_NAME:
-            found.append(entry.name)
-    return found
+        argv0 = Path(argv[0]).name if argv else ""
+        executable_name = Path(executable.removesuffix(" (deleted)")).name if executable else ""
+        if executable_name == BINARY_NAME or argv0 == BINARY_NAME:
+            found.add(entry.name)
+    return sorted(found, key=int)
 
 
 def _tun_interfaces() -> list[str]:
@@ -269,11 +275,11 @@ def _tun_interfaces() -> list[str]:
         raise ProgramHelperError("Команда ip вернула некорректный список интерфейсов.") from exc
     if not isinstance(links, list):
         raise ProgramHelperError("Команда ip вернула неожиданный список интерфейсов.")
-    return [
+    return sorted({
         str(item.get("ifname")) for item in links
         if isinstance(item, dict) and isinstance(item.get("ifname"), str)
         and item["ifname"].startswith("tun")
-    ]
+    })
 
 
 def _routes_using_tun() -> list[str]:
@@ -286,11 +292,12 @@ def _routes_using_tun() -> list[str]:
         raise ProgramHelperError("Команда ip вернула некорректный список маршрутов.") from exc
     if not isinstance(routes, list):
         raise ProgramHelperError("Команда ip вернула неожиданный список маршрутов.")
-    return [
+    # Many IPv4/IPv6 routes may share one TUN device; report each interface once.
+    return sorted({
         str(route.get("dev")) for route in routes
         if isinstance(route, dict) and isinstance(route.get("dev"), str)
         and route["dev"].startswith("tun")
-    ]
+    })
 
 
 def _require_disconnected() -> None:
