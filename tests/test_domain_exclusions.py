@@ -24,6 +24,10 @@ class DomainExclusionTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(DomainRuleError):
                 normalize_domain_rule(value, "exact")
 
+    def test_rejects_multiple_trailing_dots(self):
+        with self.assertRaises(DomainRuleError):
+            normalize_domain_rule("example.com..", "exact")
+
     def test_exact_domain_rejects_leading_dot(self):
         with self.assertRaises(DomainRuleError):
             normalize_domain_rule(".example.com", "exact")
