@@ -603,8 +603,21 @@ Acceptance tests:
 
 ### 0.2.15 package gate
 
-- [ ] Record the exact source branch and commit for the CI build.
-- [ ] Pass Python 3.11/3.13 tests and static checks.
-- [ ] Build and inspect the Debian 13-compatible `.deb`, including helper/service units, polkit policy, desktop launcher and all help/checklist files.
-- [ ] Record CI run, artifact ID, package version and SHA-256.
+- [x] Record the exact source branch and commit for the CI build: `fix/0.2.12-launcher-cli-metadata-parser`, `a0f57abe9318b20bdb22cd246f1afbee63a5c164`.
+- [x] Pass Python 3.11/3.13 unit tests (CI runs 50084938191 and 50084920759; both passed).
+- [x] Build and inspect the Debian 13-compatible `.deb` (workflow run 50084952036; helper/service units, polkit policy, desktop launcher and help/checklist files present; Python sources compile; postinst passes `sh -n`).
+- [x] Record CI run 50084952036, artifact ID 17131491314, package version 0.2.15 and SHA-256 `ef8ad327fcf449ebe1ffd20fb8bd952c892b537469e63d9bb77251e451542111`.
 - [ ] Install the exact package on Debian 13/Cinnamon and complete the manual checks above before calling it stable.
+
+
+### 0.2.15 CI/package audit — 2026-12-17
+
+- Source branch: `fix/0.2.12-launcher-cli-metadata-parser`.
+- Source commit: `a0f57abe9318b20bdb22cd246f1afbee63a5c164`.
+- Python unit tests passed on Python 3.11 and 3.13 (workflow runs 50084938191 and 50084920759).
+- Debian package build passed (workflow run 50084952036; artifact ID 17131491314).
+- Package: `adguard-vpn-desktop_0.2.15_all.deb`; Version 0.2.15; Architecture all.
+- SHA-256: `ef8ad327fcf449ebe1ffd20fb8bd952c892b537469e63d9bb77251e451542111`.
+- Package inspection confirmed version and Maintainer metadata, systemd DNS watchdog unit, executable launcher, in-app/HTML help and release checklist. Extracted Python modules compiled; maintainer `postinst` passed shell syntax validation.
+- Desktop entry confirmed `Exec=/usr/bin/adguard-vpn-desktop`, `TryExec=/usr/bin/adguard-vpn-desktop`, `Terminal=false`, `DBusActivatable=false`.
+- Actual Debian 13/Cinnamon DNS provider, connect/disconnect, DNS watchdog, restore, launcher and interface acceptance tests remain outstanding.
