@@ -97,6 +97,8 @@ class TemporaryDNSHelper:
             raise DNSHelperError("NetworkManager CLI (nmcli) не найден.")
         if not self.which("nft"):
             raise DNSHelperError("nftables (nft) не найден; безопасная DNS-защита недоступна.")
+        if not self.which("getent"):
+            raise DNSHelperError("getent не найден; невозможно проверить работу системного DNS.")
 
     def _read_state(self) -> dict | None:
         try:
@@ -286,8 +288,25 @@ class TemporaryDNSHelper:
             sock.settimeout(timeout)
             sock.sendto(packet, target)
             response, _ = sock.recvfrom(4096)
-        if len(response) < 12 or int.from_bytes(response[:2], "big") != packet_id or not (response[2] & 0x80):
-            raise DNSHelperError(f"DNS-сервер {server} не вернул корректный DNS-ответ.")
+        if (
+            len(response) < 12
+            or int.from_bytes(response[:2], "big") != packet_id
+            or not (response[2] & 0x80)
+            or (response[3] & 0x0F) != 0
+            or int.from_bytes(response[6:8], "big") < 1
+        ):
+            raise DNSHelperError(
+                f"DNS-сервер {server} не вернул успешный ответ с записью для example.com."
+            )
+
+    def _verify_system_resolution(self):
+        """Verify that the host's configured resolver can resolve a real domain."""
+        code, output = _run(["getent", "ahosts", "example.com"], runner=self.runner)
+        if code != 0 or not output.strip():
+            raise DNSHelperError(
+                "Системный DNS не смог разрешить example.com после применения настроек. "
+                "Исходные DNS будут восстановлены. " + (output or f"Код getent: {code}")
+            )
 
     def apply(self, *, provider: str, servers: list[str], tunnel: str) -> dict:
         self._require_root()
@@ -358,8 +377,11 @@ class TemporaryDNSHelper:
                 self._exec(args)
                 applied.append(item)
                 self._verify_device_dns(dev, normalized)
-            state["phase"] = "active"
+            state["phase"] = "verifying-system-dns"
             state["applied_devices"] = [x["device"] for x in applied]
+            self._write_state(state)
+            self._verify_system_resolution()
+            state["phase"] = "active"
             self._write_state(state)
             return {"active": True, "provider": provider, "devices": state["applied_devices"],
                     "servers": normalized, "tunnel": tunnel}
