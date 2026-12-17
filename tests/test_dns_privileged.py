@@ -17,6 +17,7 @@ class FakeNetwork:
         self.runtime_dns = {}
         self.nft_exists = False
         self.nft_rules = []
+        self.system_dns_fail = False
 
     def runner(self, argv, **kwargs):
         self.commands.append(list(argv))
@@ -31,6 +32,10 @@ class FakeNetwork:
         if argv[:3] == ["nft", "delete", "table"]:
             self.nft_exists = False
             return SimpleNamespace(returncode=0, stdout="")
+        if argv[:2] == ["getent", "ahosts"]:
+            if self.system_dns_fail:
+                return SimpleNamespace(returncode=2, stdout="Temporary failure in name resolution")
+            return SimpleNamespace(returncode=0, stdout="93.184.216.34 STREAM example.com")
         if argv[:2] == ["adguardvpn-cli", "status"]:
             out = "Connected to TALLINN in TUN mode, running on tun0" if self.vpn_connected else "Disconnected"
             return SimpleNamespace(returncode=0, stdout=out)
@@ -120,6 +125,26 @@ class TemporaryDNSHelperTests(unittest.TestCase):
         restore_commands = [c for c in self.fake.commands if c[:3] == ["nmcli", "device", "modify"]]
         self.assertIn("100", restore_commands[-1])
         self.assertFalse(os.path.exists(self.state_file))
+
+    def test_system_resolver_is_checked_after_applying_dns(self):
+        result = self._apply()
+        self.assertTrue(result["active"])
+        getent_index = next(i for i, command in enumerate(self.fake.commands)
+                            if command[:3] == ["getent", "ahosts", "example.com"])
+        modify_indices = [i for i, command in enumerate(self.fake.commands)
+                          if command[:3] == ["nmcli", "device", "modify"]]
+        self.assertTrue(modify_indices)
+        self.assertGreater(getent_index, max(modify_indices))
+
+    def test_failed_system_resolution_rolls_back_dns_and_firewall(self):
+        self.fake.system_dns_fail = True
+        with self.assertRaisesRegex(DNSHelperError, "системный DNS"):
+            self._apply()
+        self.assertFalse(os.path.exists(self.state_file))
+        self.assertFalse(self.fake.nft_exists)
+        self.assertGreaterEqual(
+            sum(1 for c in self.fake.commands if c[:3] == ["nmcli", "device", "modify"]), 3
+        )
 
     def test_refuses_dns_server_route_outside_vpn(self):
         original = self.fake.runner
