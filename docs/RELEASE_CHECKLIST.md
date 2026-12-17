@@ -21,6 +21,38 @@ Do not silently remove, rename, merge, or replace a required tab with a placehol
 If a tab is intentionally deferred, the release is blocked until the project owner
 explicitly accepts that scope change.
 
+
+### Tab purpose descriptions — concise explanation below every tab title (new user requirement)
+
+At the top of **every** application tab, directly below its title/header, show a
+short, plain-language explanation of what that tab is for. This is a consistent
+orientation aid, not a replacement for the tab title, controls, tooltips, or full help.
+
+- [ ] Add a concise purpose sentence to every required tab, including Connection,
+  Applications, Program, Network Interfaces, DNS & Protection, Info ADGuard,
+  Settings, and Help.
+- [ ] Place the sentence immediately under the tab's main heading, before the
+  tab's controls or content; do not put it only in a tooltip, status bar, or Help.
+- [ ] Describe the actual functions available in that tab, using clear language
+  understandable to a non-technical user; avoid vague phrases such as “manage
+  settings here”.
+- [ ] Keep each explanation brief (normally one sentence), visually secondary to
+  the tab title, readable at 1366×768 and smaller supported screen sizes, and
+  consistent in style across tabs.
+- [ ] Ensure the explanation remains visible and does not get pushed out of view
+  by scrolling or responsive layout; it may scroll with the tab content if the
+  whole tab is a single scrollable page, but must remain at the top.
+- [ ] Provide the explanations in the application's UI language and keep wording
+  aligned with the in-app Help, full HTML Help, and user documentation.
+- [ ] Update the Help and release documentation whenever a tab's purpose or
+  functionality changes.
+- [ ] Add UI tests that verify every required tab has a non-empty purpose
+  description in the correct position; manually review wording and layout in GTK.
+
+Acceptance criterion: when the user opens any tab, its heading is immediately
+followed by a short explanation of what can be done there, before the tab's
+interactive controls.
+
 ### Connection tab — favorite VPN servers (new user requirement)
 
 The existing server/location list currently works normally. Add the following as a
