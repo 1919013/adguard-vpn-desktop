@@ -71,3 +71,24 @@ The UI must not execute privileged operating-system commands directly. Privilege
 The project is intended to use **GPL-3.0-or-later**. See Debian copyright metadata; the canonical full license text should be included before release.
 
 See [README.ru.md](README.ru.md) for Russian.
+
+
+## VPN connection reliability — follow-up work
+
+A GUI connection hang has been observed and is under investigation. The root
+cause is not yet confirmed. One plausible cause is that the CLI starts a
+long-lived background process which inherits the GUI worker's captured
+stdout/stderr PIPE; the worker can then wait for pipe EOF even after the VPN
+has connected. Repeated clicks may also start competing CLI operations.
+
+The planned correction is to use a dedicated non-blocking launcher for the
+long-lived connection process, redirect its output to a controlled log (not
+an inherited PIPE), close its stdin, handle desktop authorization visibly,
+and verify success through separate bounded status polls. Connection, favorite
+server, and Program-tab actions must share this lifecycle and reject duplicate
+in-flight requests. The CLI 1.8.3 -y/--yes option answers CLI confirmation
+questions; it does not bypass sudo/polkit authentication.
+
+This is a documented follow-up, not a claim that the fix is already
+implemented or verified. See
+[the release checklist](docs/RELEASE_CHECKLIST.md), section 8.
