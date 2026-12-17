@@ -291,6 +291,25 @@ class ProgramBackupValidationTests(unittest.TestCase):
                 with self.assertRaises(program_privileged.ProgramHelperError):
                     program_privileged._verify_archive(saved["id"])
 
+    def test_tun_route_diagnostics_deduplicate_repeated_routes(self):
+        routes = [
+            {"dst": "1.0.0.0/8", "dev": "tun0"},
+            {"dst": "2.0.0.0/7", "dev": "tun0"},
+            {"dst": "2000::/4", "dev": "tun0"},
+            {"dst": "default", "dev": "enp1s0"},
+        ]
+        with mock.patch.object(program_privileged, "_run", return_value=(0, json.dumps(routes))):
+            self.assertEqual(program_privileged._routes_using_tun(), ["tun0"])
+
+    def test_tun_interface_diagnostics_deduplicate_names(self):
+        links = [
+            {"ifname": "tun0", "flags": ["UP"]},
+            {"ifname": "tun0", "flags": ["UP"]},
+            {"ifname": "wlp2s0", "flags": ["UP"]},
+        ]
+        with mock.patch.object(program_privileged, "_run", return_value=(0, json.dumps(links))):
+            self.assertEqual(program_privileged._tun_interfaces(), ["tun0"])
+
     def test_logged_out_cli_is_accepted_only_when_runtime_is_absent(self):
         with (
             mock.patch.object(program_privileged, "_run", return_value=(1, "You are not logged in")),
