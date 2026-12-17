@@ -75,7 +75,9 @@ VPN lifecycle. The long-lived CLI connect process is launched without an
 inherited stdout/stderr PIPE; output is redirected to a private user log and
 stdin is closed. The GUI confirms connection through separate bounded status
 checks rather than waiting for the background process to exit. Repeated
-connect/disconnect actions are gated across both tabs.
+connect/disconnect actions are gated across both tabs. A new connect is refused
+when CLI status is unavailable or ambiguous; the app never assumes that an
+unknown state means disconnected.
 
 If sudo authentication is required, the CLI receives a GTK askpass helper
 through SUDO_ASKPASS so a graphical password prompt can be shown from the
