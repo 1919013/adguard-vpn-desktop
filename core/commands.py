@@ -98,6 +98,7 @@ def launch_cli_connect(
                 os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0),
                 0o600,
             )
+            os.fchmod(log_fd, 0o600)
             env = os.environ.copy()
             env["SUDO_ASKPASS"] = ASKPASS_HELPER
             with os.fdopen(log_fd, "w", encoding="utf-8") as log_stream:
