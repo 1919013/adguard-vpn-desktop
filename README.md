@@ -4,7 +4,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 **Before every release:** follow the [release completeness and regression checklist](docs/RELEASE_CHECKLIST.md). A green CI build does not prove that the application works safely on a real Debian system.
 
-## Implemented in branch 0.2.12
+## Implemented in branch 0.2.14
 
 - AdGuard VPN CLI connection, disconnection, status and location selection.
 - Last-known-good location cache: saved locations appear immediately; refresh is asynchronous and failed/empty responses never erase the previous list.
@@ -27,7 +27,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 ## Limitations and release status
 
-- Version 0.2.14 is a **preview build for controlled testing**, not a production-ready release. Python checks passed on Python 3.11 and 3.13, and the Debian package was built and inspected. Real Debian 13 runtime checks are still required.
+- Version 0.2.14 is a **preview build for controlled testing**, not a production-ready release. CI checks and the Debian package build for this 0.2.14 head commit are pending. Real Debian 13 runtime checks are also required.
 - Only one protected application at a time is supported. D-Bus activation and already-running instances are refused.
 - Program update/backup/restore support the standard /opt/adguardvpn_cli installation only. User settings and credentials are not included in installation backups.
 - DNS apply requires a confirmed active VPN TUN. Resolver routes and DNS responses are checked before applying; failure triggers rollback.
