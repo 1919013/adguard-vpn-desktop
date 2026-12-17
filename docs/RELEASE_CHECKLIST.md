@@ -17,7 +17,7 @@ Verify the actual GTK notebook at runtime and compare it with this inventory:
 - [ ] Настройки — persistent user preferences with save/reset/apply-restart behavior.
 - [ ] Помощь — in-app help and browser-openable full help.
 
-- [ ] **Язык / Language** — dedicated language-selection tab (see the requirements below).
+- [x] **Язык / Language** — dedicated language-selection tab is present in source; language persistence is covered by unit tests, but GTK/runtime verification remains pending (see requirements below).
 
 ### Language selection tab — application-wide language switching (new user requirement)
 
@@ -75,7 +75,7 @@ orientation aid, not a replacement for the tab title, controls, tooltips, or ful
 
 - [ ] Add a concise purpose sentence to every required tab, including Connection,
   Applications, Program, Network Interfaces, DNS & Protection, Info ADGuard,
-  Settings, and Help.
+  Settings, Help, and Language.
 - [ ] Place the sentence immediately under the tab's main heading, before the
   tab's controls or content; do not put it only in a tooltip, status bar, or Help.
 - [ ] Describe the actual functions available in that tab, using clear language
@@ -100,9 +100,9 @@ interactive controls.
 
 ### Connection tab — favorite VPN servers (new user requirement)
 
-The existing server/location list currently works normally. Add the following as a
-required feature for the Connection tab; this is a specification only and is not
-implemented yet.
+The existing server/location list currently works normally. The branch contains a
+persistent Favorites implementation in the Connection tab. Keep the following
+acceptance requirements as a release gate; runtime verification remains pending.
 
 - [ ] Allow the user to mark/unmark any server or location as a favorite directly
   from the normal server list (for example, with a star/favorite control).
@@ -454,20 +454,22 @@ rebuild packages), review this entire checklist against the exact source commit.
 
 ### Applications tab — domain and domain-zone bypass rules (new user requirement)
 
-Add domain-based split-tunneling rules to the **Приложения** tab. This belongs
-alongside application-based routing because both features decide which destination
-traffic uses the VPN and which traffic bypasses it; the distinction is the matching
-key (application versus destination domain). Do not place this in DNS settings:
-DNS is a dependency for resolving names, not the user-facing routing policy.
+Add domain-based exclusions to the **Приложения** tab. The 0.2.14 branch now uses
+the official AdGuard VPN CLI site-exclusions feature for exact domains and wildcard
+suffix patterns, writing to the General exclusion list. This avoids inventing kernel
+IP routes from DNS answers. The active exclusion mode is never changed automatically;
+when Selective mode is active, the UI warns that General exclusions are stored but
+are not currently effective. Full runtime acceptance tests are still required.
 
-- [ ] Add a clearly named section such as **Домены в обход VPN**.
-- [ ] Allow users to add, edit, enable/disable, and remove multiple domain and
-  domain-zone rules.
-- [ ] Support a whole suffix/zone rule (for example `.ru` or `.рф`) and an
-  exact domain rule (for example `example.com`); define and document whether
-  exact-domain rules also include subdomains, and make matching behavior explicit.
-- [ ] Validate and normalize domain input, including IDN / punycode handling,
-  trailing dots, case normalization, malformed names, and accidental URL/path input.
+- [x] Add a clearly named section Домены в обход VPN in the Applications tab.
+- [x] Add and remove exact-domain and wildcard domain-zone exclusions using the
+  official CLI site-exclusions command, targeting the General list explicitly.
+- [x] Normalize case and trailing dots, convert IDN input to punycode, and reject
+  URLs, paths, ports, malformed names, and manually supplied wildcard syntax.
+- [ ] Verify on the installed AdGuard VPN CLI v1.8.3 that wildcard patterns such as
+  *.ru and *.xn--p1ai are accepted and match the intended domains.
+- [ ] Add edit, enable/disable, import/export and richer rule-management controls
+  if required after the initial native CLI integration is tested.
 - [ ] Persist rules per user in the application's configuration. Rules must survive
   application restart, Debian reboot, and package upgrade; corrupt or unreadable
   storage must not silently erase the last valid rules.
@@ -517,3 +519,32 @@ Acceptance tests:
   use the intended path and excluded destinations bypass VPN as specified.
 - [ ] Confirm unsupported CLI modes and unresolved/ambiguous domain-to-IP cases
   produce a clear explanation and do not weaken VPN protection.
+
+## 0.2.14 implementation record (2026-12-17)
+
+### Source changes present in the PR branch
+
+- [x] Added a shared purpose-description header to all nine notebook tabs, including the dedicated Language tab.
+- [x] Added compact tab labels with explicit line breaks for long names and GTK wrapping/width limits.
+- [x] Added a dedicated Language tab and per-user language persistence in settings.
+- [x] Clearly mark English as a partial translation; only tab names and purpose descriptions are currently translated. Russian remains the complete UI language.
+- [x] Added native AdGuard VPN CLI domain-exclusion integration for exact domains and wildcard zone patterns in the General exclusion list.
+- [x] Keep the active CLI exclusion mode unchanged and warn when Selective mode is active.
+- [x] Added unit tests for domain normalization, IDN/punycode, CLI argument construction, and persisted language preference.
+- [x] Changed backup/update safety validation: when CLI status says the user is logged out, independently inspect CLI processes, TUN interfaces and routes before allowing the operation.
+- [x] Added tests for logged-out state with no runtime evidence and for process/TUN/route evidence that must block restore.
+- [x] Updated in-app Help, browser-openable Help, README files, installation guide and Debian changelog.
+
+### Not yet verified
+
+- [ ] Python compile and complete unit-test suite on the final 0.2.14 commit.
+- [ ] GitHub Actions Debian package build and inspection of the exact resulting .deb.
+- [ ] GTK runtime test: all nine tabs, purpose text placement, no duplicate headings, and two-line tab labels.
+- [ ] Manual language switching, persistence after restart/reboot, and preservation of other settings. English remains partial.
+- [ ] Real CLI v1.8.3 integration: list/add/remove/show of exact and wildcard exclusions, .ru, .рф, and behavior under General versus Selective mode.
+- [ ] Verify that existing user exclusions in both modes are preserved.
+- [ ] Real Debian 13 test: create backup, log out of CLI, restore backup while independently confirming that no CLI process, TUN interface or route remains.
+- [ ] Verify that active VPN processes, TUN interfaces or routes always block restore/update even when CLI is logged out.
+- [ ] Complete all outstanding real-system DNS, polkit, split-tunneling, Cinnamon launcher, favorites, and responsive-window tests.
+
+**Decision:** 0.2.14 is an implementation preview until CI and the required Debian 13/Cinnamon acceptance tests are complete. The English UI is not a complete translation. Do not mark the release ready based only on source changes or CI.
