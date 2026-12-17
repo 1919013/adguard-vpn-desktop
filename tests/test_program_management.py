@@ -58,6 +58,51 @@ class ProgramManagerTests(unittest.TestCase):
             ["/opt/adguardvpn_cli/adguardvpn-cli", "check-update"], timeout=90
         )
 
+    def test_connect_uses_noninteractive_cli_and_confirms_connected_status(self):
+        calls = []
+        def runner(argv, timeout=30):
+            calls.append((argv, timeout))
+            if argv[-2:] == ["connect", "-y"]:
+                return 0, "Connecting to RIGA"
+            if argv[-1:] == ["status"]:
+                return 0, "Connected to RIGA in TUN mode, running on tun0"
+            return 1, "unexpected command"
+        with (
+            mock.patch.object(program_manager, "locate_cli", return_value="/opt/adguardvpn_cli/adguardvpn-cli"),
+            mock.patch.object(program_manager, "_run", side_effect=runner),
+        ):
+            code, output = program_manager.connect()
+        self.assertEqual(code, 0)
+        self.assertIn("Connected to RIGA", output)
+        self.assertEqual(calls[0][0], ["/opt/adguardvpn_cli/adguardvpn-cli", "connect", "-y"])
+        self.assertEqual(calls[1][0], ["/opt/adguardvpn_cli/adguardvpn-cli", "status"])
+
+    def test_connect_fails_if_cli_does_not_confirm_connection(self):
+        def runner(argv, timeout=30):
+            if argv[-2:] == ["connect", "-y"]:
+                return 0, "Connect command completed"
+            return 0, "Disconnected"
+        with (
+            mock.patch.object(program_manager, "locate_cli", return_value="/opt/adguardvpn_cli/adguardvpn-cli"),
+            mock.patch.object(program_manager, "_run", side_effect=runner),
+        ):
+            code, output = program_manager.connect()
+        self.assertNotEqual(code, 0)
+        self.assertIn("не подтверждено", output)
+
+    def test_disconnect_confirms_disconnected_status(self):
+        def runner(argv, timeout=30):
+            if argv[-1:] == ["disconnect"]:
+                return 0, "Disconnecting"
+            return 0, "Disconnected"
+        with (
+            mock.patch.object(program_manager, "locate_cli", return_value="/opt/adguardvpn_cli/adguardvpn-cli"),
+            mock.patch.object(program_manager, "_run", side_effect=runner),
+        ):
+            code, output = program_manager.disconnect()
+        self.assertEqual(code, 0)
+        self.assertIn("Disconnected", output)
+
     def test_backup_listing_uses_privileged_helper(self):
         payload = {"backups": [{
             "id": "20261211T172042000229Z-v1.8.3",
