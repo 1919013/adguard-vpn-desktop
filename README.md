@@ -16,6 +16,9 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 - Fixed privileged helper and polkit authorization; original DNS settings are stored in a root-owned mode-0600 state file. Saved NetworkManager profiles are not modified.
 - Temporary nftables guard drops classic UDP/TCP DNS port 53 outside loopback and the active VPN TUN; a watchdog monitors VPN state and retries restoration.
 - About tab with project purpose, version, license and author attribution.
+- Every tab now has a short purpose description below its heading; long tab labels wrap to two lines to keep navigation compact.
+- Dedicated Language tab persists the choice; Russian is complete, while the English translation is currently partial (tab names and purpose descriptions).
+- Applications tab integrates native AdGuard VPN CLI site exclusions for exact domains and wildcard domain zones in the General exclusion list; it does not change the active VPN mode automatically.
 - Settings tab with three persisted options: check VPN status at startup, refresh VPN locations at startup, and keep the last-known-good location cache. Save, reset-to-defaults and save-and-restart controls are provided.
 - User settings are stored under ~/.config/adguard-vpn-desktop/settings.json with restrictive directory/file permissions.
 - In-app help and browser-openable HTML documentation, including the author attribution and feature limitations.
@@ -24,13 +27,15 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 ## Limitations and release status
 
-- Version 0.2.12 is a **preview build for controlled testing**, not a production-ready release. Python checks passed on Python 3.11 and 3.13, and the Debian package was built and inspected. Real Debian 13 runtime checks are still required.
+- Version 0.2.14 is a **preview build for controlled testing**, not a production-ready release. Python checks passed on Python 3.11 and 3.13, and the Debian package was built and inspected. Real Debian 13 runtime checks are still required.
 - Only one protected application at a time is supported. D-Bus activation and already-running instances are refused.
 - Program update/backup/restore support the standard /opt/adguardvpn_cli installation only. User settings and credentials are not included in installation backups.
 - DNS apply requires a confirmed active VPN TUN. Resolver routes and DNS responses are checked before applying; failure triggers rollback.
 - Mullvad is not listed: its published resolver IP endpoints are intended for DoH/DoT, while encrypted DNS transport is not implemented here.
 - The DNS firewall protects only classic UDP/TCP port 53. It does not detect or block DoH, DoT, DoQ, browser secure DNS, or arbitrary encrypted DNS channels. It is not a complete DNS leak test.
 - DNS recovery still needs real testing with DHCP-provided DNS, Ethernet and Wi-Fi separately and together, IPv4/IPv6, VPN loss, CLI crash, watchdog restart and reboot.
+- English translation is incomplete: only navigation and tab-purpose descriptions are currently translated.
+- Domain exclusions use the AdGuard VPN CLI General exclusion list; General mode must be active for bypass behavior. Wildcard acceptance for `.ru` and `.рф` must be confirmed on the installed CLI v1.8.3.
 - Split tunneling, GTK behavior on small displays, polkit, backup/restore and package install/upgrade/purge require real Debian 13 tests.
 
 ## Third-party project review
