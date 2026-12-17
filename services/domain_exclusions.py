@@ -18,8 +18,12 @@ class DomainRuleError(ValueError):
 def _ascii_domain(value: str, *, allow_single_label: bool = False) -> str:
     if not isinstance(value, str):
         raise DomainRuleError("Домен должен быть текстовой строкой.")
-    raw = value.strip().rstrip(".")
-    if not raw or any(char in raw for char in ("/", ":", "@", "?", "#", "*", " ")):
+    raw = value.strip()
+    if raw.endswith("."):
+        raw = raw[:-1]
+    if raw.endswith(".") or not raw or any(
+        char in raw for char in ("/", ":", "@", "?", "#", "*")
+    ) or any(char.isspace() for char in raw):
         raise DomainRuleError("Введите доменное имя без URL, пути, порта или маски.")
     try:
         ascii_name = raw.encode("idna").decode("ascii").lower()
