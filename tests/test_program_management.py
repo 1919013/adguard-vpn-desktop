@@ -304,23 +304,27 @@ class ProgramTabRegistrationTests(unittest.TestCase):
     def test_program_tab_is_registered_in_main_notebook(self):
         source = (Path(__file__).parents[1] / "ui" / "tabs.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
-        calls = [
+        assignments = [
             node for node in ast.walk(tree)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "_append_scrollable_tab"
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "TAB_TEXT" for target in node.targets)
         ]
+        self.assertTrue(assignments)
+        entries = assignments[0].value.elts
         self.assertTrue(any(
-            len(call.args) == 3
-            and isinstance(call.args[0], ast.Name)
-            and call.args[0].id == "notebook"
-            and isinstance(call.args[1], ast.Call)
-            and isinstance(call.args[1].func, ast.Name)
-            and call.args[1].func.id == "build_program_tab"
-            and isinstance(call.args[2], ast.Constant)
-            and call.args[2].value == "Программа AdGuard"
-            for call in calls
+            isinstance(entry, ast.Tuple)
+            and len(entry.elts) == 6
+            and isinstance(entry.elts[0], ast.Constant)
+            and entry.elts[0].value == "Программа AdGuard"
+            and isinstance(entry.elts[4], ast.Name)
+            and entry.elts[4].id == "build_program_tab"
+            for entry in entries
         ))
+
+    def test_language_tab_is_registered_in_main_notebook(self):
+        source = (Path(__file__).parents[1] / "ui" / "tabs.py").read_text(encoding="utf-8")
+        self.assertIn("build_language_tab", source)
+        self.assertIn('"Язык"', source)
 
 
 if __name__ == "__main__":
