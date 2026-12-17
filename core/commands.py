@@ -180,7 +180,7 @@ def disconnect_cli(
         while time.monotonic() < deadline:
             status_code, status = runner(["status"], timeout=8)
             last_status = status or last_status
-            if status_code == 0 and _is_disconnected(status):
+            if status_code == 0 and (_is_disconnected(status) or _is_logged_out(status)):
                 if _CONNECT_PROCESS is not None:
                     try:
                         _CONNECT_PROCESS.wait(timeout=3)
