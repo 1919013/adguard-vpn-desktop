@@ -40,13 +40,13 @@ def build_info_tab():
 
     details = Gtk.Label(
         label=(
-            f"Версия оболочки: {_installed_wrapper_version()}\\n"
-            "Назначение: графический интерфейс для официального AdGuard VPN CLI в Linux.\\n\\n"
+            f"Версия оболочки: {_installed_wrapper_version()}\n"
+            "Назначение: графический интерфейс для официального AdGuard VPN CLI в Linux.\n\n"
             "Важно: это сторонний community-проект, а не официальное настольное приложение AdGuard. "
-            "Проект не связан с AdGuard и не поддерживается компанией AdGuard.\\n\\n"
+            "Проект не связан с AdGuard и не поддерживается компанией AdGuard.\n\n"
             "AdGuard VPN CLI устанавливается и обновляется отдельно. Оболочка не заменяет CLI "
-            "и не предоставляет собственную VPN-службу.\\n\\n"
-            "Лицензия проекта: GPL-3.0-or-later.\\n"
+            "и не предоставляет собственную VPN-службу.\n\n"
+            "Лицензия проекта: GPL-3.0-or-later.\n"
             "idea: Karpushin Viktor — https://t.me/Karpuschin"
         ),
         xalign=0,
