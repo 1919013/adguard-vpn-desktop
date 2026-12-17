@@ -72,8 +72,10 @@ class ProgramManagerTests(unittest.TestCase):
         service.connect.assert_called_once_with()
 
     def test_connect_reports_missing_cli_without_launching(self):
-        with mock.patch.object(program_manager, "locate_cli", return_value=None), \
-             mock.patch.object(program_manager, "_vpn_service") as factory:
+        with (
+            mock.patch.object(program_manager, "locate_cli", return_value=None),
+            mock.patch.object(program_manager, "_vpn_service") as factory,
+        ):
             code, output = program_manager.connect()
         self.assertEqual(code, 127)
         self.assertIn("не установлен", output)
