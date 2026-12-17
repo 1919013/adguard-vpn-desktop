@@ -29,6 +29,7 @@ class VPNConnectLauncherTests(unittest.TestCase):
 
     def test_connect_uses_detached_process_without_inherited_pipes(self):
         fake = FakeProcess()
+        log_mode = None
         with tempfile.TemporaryDirectory() as temp:
             log_path = Path(temp) / "connect.log"
             with (
@@ -47,6 +48,7 @@ class VPNConnectLauncherTests(unittest.TestCase):
                     timeout=1,
                     poll_interval=0.001,
                 )
+            log_mode = stat.S_IMODE(log_path.stat().st_mode)
         self.assertEqual(result[0], 0)
         kwargs = popen.call_args.kwargs
         self.assertIs(kwargs["stdin"], subprocess.DEVNULL)
@@ -55,7 +57,7 @@ class VPNConnectLauncherTests(unittest.TestCase):
         self.assertTrue(kwargs["start_new_session"])
         self.assertTrue(kwargs["close_fds"])
         self.assertEqual(kwargs["env"]["SUDO_ASKPASS"], commands.ASKPASS_HELPER)
-        self.assertEqual(stat.S_IMODE(log_path.stat().st_mode), 0o600)
+        self.assertEqual(log_mode, 0o600)
         self.assertEqual(
             popen.call_args.args[0],
             ["/opt/adguardvpn_cli/adguardvpn-cli", "connect", "-y", "-l", "RIGA"],
