@@ -39,7 +39,7 @@ TAB_TEXT = [
     ),
     (
         "Информация об ADGuard", "View the wrapper version, project details, license, and attribution.",
-        "Информация об\nADGuard", "Сведения о версии оболочки, проекте, лицензии и авторстве.",
+        "Информация\nоб ADGuard", "Сведения о версии оболочки, проекте, лицензии и авторстве.",
         build_info_tab, True,
     ),
     (
