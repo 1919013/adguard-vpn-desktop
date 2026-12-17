@@ -30,7 +30,7 @@ def _validated(values: dict) -> dict:
     result = dict(DEFAULT_SETTINGS)
     for key, value in values.items():
         if key == "language":
-            if value not in {"ru", "en"}:
+            if not isinstance(value, str) or value not in {"ru", "en"}:
                 raise ValueError("Язык должен быть ru или en.")
             result[key] = value
             continue
