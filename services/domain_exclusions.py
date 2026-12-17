@@ -15,7 +15,7 @@ class DomainRuleError(ValueError):
     pass
 
 
-def _ascii_domain(value: str) -> str:
+def _ascii_domain(value: str, *, allow_single_label: bool = False) -> str:
     if not isinstance(value, str):
         raise DomainRuleError("Домен должен быть текстовой строкой.")
     raw = value.strip().rstrip(".")
@@ -28,8 +28,8 @@ def _ascii_domain(value: str) -> str:
     if len(ascii_name) > 253:
         raise DomainRuleError("Домен слишком длинный.")
     labels = ascii_name.split(".")
-    if len(labels) < 2:
-        raise DomainRuleError("Укажите домен или доменную зону как минимум из двух меток.")
+    if len(labels) < 2 and not allow_single_label:
+        raise DomainRuleError("Укажите полное доменное имя как минимум из двух меток.")
     for label in labels:
         if not label or len(label) > 63 or not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", label):
             raise DomainRuleError("Домен содержит недопустимую метку.")
@@ -42,7 +42,7 @@ def normalize_domain_rule(value: str, kind: str) -> str:
         suffix = value.strip()
         if suffix.startswith("."):
             suffix = suffix[1:]
-        return "*." + _ascii_domain(suffix)
+        return "*." + _ascii_domain(suffix, allow_single_label=True)
     if kind == "exact":
         if value.strip().startswith("."):
             raise DomainRuleError("Для точного домена не ставьте точку в начале.")
