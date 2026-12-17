@@ -146,7 +146,7 @@ def build_applications_tab():
     domain_add.connect("clicked", lambda *_: change_domain_exclusion(add_domain_rule))
     domain_remove.connect("clicked", lambda *_: change_domain_exclusion(remove_domain_rule))
     domain_refresh.connect("clicked", refresh_domain_exclusions)
-    domain_expander.connect("activate", lambda *_: refresh_domain_exclusions())
+    domain_expander.connect("notify::expanded", lambda expander, *_: refresh_domain_exclusions() if expander.get_expanded() else None)
     domain_expander.set_expanded(False)
 
     search = Gtk.SearchEntry()
