@@ -24,6 +24,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 - In-app help and browser-openable HTML documentation, including the author attribution and feature limitations.
 - Work-area-aware window sizing and scrollable tab pages.
 - Debian/Cinnamon menu launcher uses the installed /usr/bin/adguard-vpn-desktop wrapper with Terminal=false; no interactive terminal is required.
+- Package upgrade safely migrates the known legacy per-user Terminal=true Cinnamon launcher to a `.legacy.bak` backup without overwriting unrelated entries.
 
 ## Limitations and release status
 
