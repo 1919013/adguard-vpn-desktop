@@ -138,7 +138,7 @@ class TemporaryDNSHelperTests(unittest.TestCase):
 
     def test_failed_system_resolution_rolls_back_dns_and_firewall(self):
         self.fake.system_dns_fail = True
-        with self.assertRaisesRegex(DNSHelperError, "системный DNS"):
+        with self.assertRaisesRegex(DNSHelperError, "Системный DNS"):
             self._apply()
         self.assertFalse(os.path.exists(self.state_file))
         self.assertFalse(self.fake.nft_exists)
