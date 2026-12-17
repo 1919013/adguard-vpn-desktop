@@ -116,7 +116,7 @@ def build_tabs(notebook):
         elif title == "Сетевые интерфейсы":
             tab_title = "Network\ninterfaces" if current_language() == "en" else "Сетевые\nинтерфейсы"
         elif title == "Информация об ADGuard":
-            tab_title = "About\nADGuard" if current_language() == "en" else "Информация об\nADGuard"
+            tab_title = "About\nADGuard" if current_language() == "en" else "Информация\nоб ADGuard"
         _append_scrollable_tab(
             notebook, widget, title, purpose, title_en, purpose_en, tab_title, has_heading
         )
