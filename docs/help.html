@@ -80,7 +80,12 @@ code{overflow-wrap:anywhere}
 <h2>Запуск из меню Debian/Cinnamon</h2>
 <p>Пакет устанавливает системный ярлык <code>/usr/share/applications/adguard-vpn-desktop.desktop</code> с <code>Terminal=false</code> и запускает GUI независимо от интерактивного терминала. Закрытие окна терминала не должно завершать приложение.</p>
 <p>В старых установках мог остаться пользовательский ярлык <code>~/.local/share/applications/adguard-vpn-desktop.desktop</code>. Он имеет приоритет над системной записью и при параметре <code>Terminal=true</code> открывает пустой терминал; закрытие этого терминала завершает дочерний GUI-процесс. Начиная с 0.2.14 пакет пытается безопасно переместить распознанный конфликтующий ярлык в <code>~/.local/share/applications/adguard-vpn-desktop.desktop.legacy.bak</code>, после чего Cinnamon использует системную запись. Миграция пропускает символические ссылки, небезопасные каталоги, неизвестные записи и случаи, когда резервная копия уже существует; посторонние ярлыки не изменяются.</p>
-<p>Если установленная версия ещё не содержит автоматической миграции, для текущего пользователя временно устраните конфликт вручную, сохранив старый файл:</p>
+<p>Если миграция пропущена (например, резервная копия уже существует или права каталога небезопасны), проверьте вывод настройки пакета. Резервная копия хранится рядом с исходным ярлыком. Чтобы вручную восстановить её, сначала убедитесь, что исходный файл отсутствует, затем выполните:</p>
+<pre><code>mv ~/.local/share/applications/adguard-vpn-desktop.desktop.legacy.bak \
+   ~/.local/share/applications/adguard-vpn-desktop.desktop
+update-desktop-database ~/.local/share/applications 2&gt;/dev/null || true</code></pre>
+<p>Если вы хотите только устранить старый конфликт без восстановления резервной копии, переименуйте исходный пользовательский ярлык в отдельный файл .bak. Не удаляйте резервную копию автоматически.</p>
+
 <pre><code>mv ~/.local/share/applications/adguard-vpn-desktop.desktop \
    ~/.local/share/applications/adguard-vpn-desktop.desktop.bak
 update-desktop-database ~/.local/share/applications 2&gt;/dev/null || true</code></pre>
