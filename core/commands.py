@@ -109,7 +109,7 @@ def launch_cli_connect(
         except OSError as error:
             return 1, "Не удалось запустить AdGuard VPN CLI: " + str(error)
 
-        deadline = time.monotonic() + max(1.0, timeout)
+        deadline = time.monotonic() + max(0.01, timeout)
         last_status = status
         while time.monotonic() < deadline:
             status_code, status = status_runner(["status"], timeout=8)
