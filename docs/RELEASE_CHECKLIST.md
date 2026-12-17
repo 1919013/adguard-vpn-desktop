@@ -539,8 +539,8 @@ Acceptance tests:
 
 ### Not yet verified
 
-- [ ] Python compile and complete unit-test suite on the final 0.2.14 commit.
-- [ ] GitHub Actions Debian package build and inspection of the exact resulting .deb.
+- [x] Python checks and the complete unit-test suite passed on source commit 006860a642a40d3ec909d97d67b406062b68f54b (Python 3.11 and 3.13; 157 tests in the integration test job).
+- [x] GitHub Actions Debian package build passed for source commit 006860a642a40d3ec909d97d67b406062b68f54b; the exact .deb was downloaded, inspected and compiled.
 - [ ] GTK runtime test: all nine tabs, purpose text placement, no duplicate headings, and two-line tab labels.
 - [ ] Manual language switching, persistence after restart/reboot, and preservation of other settings. English remains partial.
 - [ ] Real CLI v1.8.3 integration: list/add/remove/show of exact and wildcard exclusions, .ru, .рф, and behavior under General versus Selective mode.
@@ -550,3 +550,19 @@ Acceptance tests:
 - [ ] Complete all outstanding real-system DNS, polkit, split-tunneling, Cinnamon launcher, favorites, and responsive-window tests.
 
 **Decision:** 0.2.14 is an implementation preview until CI and the required Debian 13/Cinnamon acceptance tests are complete. The English UI is not a complete translation. Do not mark the release ready based only on source changes or CI.
+
+### 0.2.14 CI and package audit — 2026-12-17
+
+- Source branch: fix/0.2.12-launcher-cli-metadata-parser.
+- Source commit: 006860a642a40d3ec909d97d67b406062b68f54b.
+- Python unit tests passed on Python 3.11 and 3.13 (workflow run 50075870145).
+- Complete integration test job passed: 157 tests (workflow run 50075869819).
+- Debian package build passed (workflow run 50075869843; artifact ID 17127890204).
+- Package: adguard-vpn-desktop_0.2.14_all.deb; Version 0.2.14; Architecture all; expected Maintainer metadata.
+- SHA-256: 9c618499f2846aed28e962bc640d4101a83deaa5cd387a289ff9ad11a6de7c89.
+- Artifact inspection confirmed the language tab module, domain-exclusion service, launcher-migration service/helper, in-app/browser help, installation guide, split-tunneling guide and release checklist are packaged.
+- Package desktop entry confirmed Exec=/usr/bin/adguard-vpn-desktop, TryExec=/usr/bin/adguard-vpn-desktop, Terminal=false and DBusActivatable=false.
+- Package postinst invokes the launcher migration helper; helper mode is executable. Extracted Python modules passed compileall and postinst passed sh -n.
+- Manual GTK, Debian 13/Cinnamon, actual CLI v1.8.3 domain wildcard, DNS/polkit, backup/restore and network traffic acceptance tests remain outstanding.
+
+**Audit scope:** this record describes the exact source commit and artifact above. Later documentation-only commits do not change the recorded artifact; the final delivered package must be identified separately by its own build commit and SHA-256.
