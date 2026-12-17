@@ -53,6 +53,7 @@ class VPNConnectLauncherTests(unittest.TestCase):
         self.assertIsNot(kwargs["stdout"], subprocess.PIPE)
         self.assertTrue(kwargs["start_new_session"])
         self.assertTrue(kwargs["close_fds"])
+        self.assertEqual(kwargs["env"]["SUDO_ASKPASS"], commands.ASKPASS_HELPER)
         self.assertEqual(
             popen.call_args.args[0],
             ["/opt/adguardvpn_cli/adguardvpn-cli", "connect", "-y", "-l", "RIGA"],
