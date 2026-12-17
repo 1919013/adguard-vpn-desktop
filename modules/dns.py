@@ -64,9 +64,13 @@ def build_dns_tab(client=None):
     note.set_line_wrap(True)
     note.set_markup(
         "DNS применяется <b>временно</b> только к активным Ethernet/Wi-Fi "
-        "подключениям NetworkManager. Профили на диске не изменяются. Пока временный DNS активен, обычные DNS-запросы через любые интерфейсы, кроме loopback и VPN TUN, блокируются правилами nftables. "
-        "При отключении VPN или перезапуске системы служба восстановления "
-        "возвращает исходные параметры. DNS-over-HTTPS/TLS здесь не включён."
+        "подключениям NetworkManager. Профили на диске не изменяются. "
+        "До применения проверяется маршрут и ответ каждого DNS-сервера; после применения "
+        "проверяется разрешение example.com системным резолвером. Если проверка не проходит, "
+        "исходные параметры автоматически восстанавливаются. "
+        "Пока временный DNS активен, обычные DNS-запросы вне loopback и VPN TUN блокируются. "
+        "При отключении VPN или перезапуске системы watchdog возвращает исходные параметры. "
+        "Защита не охватывает DoH/DoT/DoQ."
     )
     root.pack_start(note, False, False, 0)
 
@@ -82,18 +86,21 @@ def build_dns_tab(client=None):
     for key, label in provider_items:
         provider.append(key, label)
     provider.set_active_id("adguard")
+    provider.set_tooltip_text("Выберите DNS-провайдера. Настройки применяются временно только к активным Ethernet/Wi-Fi устройствам.")
     grid.attach(provider, 1, 0, 1, 1)
 
     mode_label = Gtk.Label(label="Режим:")
     mode_label.set_xalign(0)
     grid.attach(mode_label, 0, 1, 1, 1)
     mode = Gtk.ComboBoxText()
+    mode.set_tooltip_text("Выберите вариант фильтрации выбранного DNS-провайдера.")
     grid.attach(mode, 1, 1, 1, 1)
 
     custom_v4_label = Gtk.Label(label="IPv4:")
     custom_v4_label.set_xalign(0)
     custom_v4 = Gtk.Entry()
     custom_v4.set_placeholder_text("Например: 1.1.1.1, 1.0.0.1")
+    custom_v4.set_tooltip_text("Один или несколько IPv4-адресов DNS через запятую или пробел.")
     grid.attach(custom_v4_label, 0, 2, 1, 1)
     grid.attach(custom_v4, 1, 2, 1, 1)
 
@@ -101,6 +108,7 @@ def build_dns_tab(client=None):
     custom_v6_label.set_xalign(0)
     custom_v6 = Gtk.Entry()
     custom_v6.set_placeholder_text("Необязательно: IPv6 DNS-адреса")
+    custom_v6.set_tooltip_text("Необязательные IPv6-адреса DNS. Оставьте пустым, если провайдер не предоставляет IPv6.")
     grid.attach(custom_v6_label, 0, 3, 1, 1)
     grid.attach(custom_v6, 1, 3, 1, 1)
 
@@ -240,10 +248,12 @@ def build_dns_tab(client=None):
     add_button("Проверить состояние", lambda: run_async(
         "Проверка временного DNS", controller.status, format_status))
     add_button("Применить выбранный DNS", apply_selected)
+    buttons[-1].set_tooltip_text("Проверить VPN TUN, маршруты и DNS; применить временные настройки и проверить системное разрешение имён. При ошибке будет выполнен откат.")
     add_button("Восстановить исходный DNS", lambda: confirm(
         root.get_toplevel(), "Восстановить исходный DNS?",
         "Текущие временные DNS-параметры будут отменены.",
         lambda: run_async("Восстановление DNS", controller.restore,
                           lambda _data: "Исходные DNS-параметры восстановлены."),
     ))
+    buttons[-1].set_tooltip_text("Отменить временный DNS и вернуть сохранённые исходные параметры NetworkManager.")
     return root
