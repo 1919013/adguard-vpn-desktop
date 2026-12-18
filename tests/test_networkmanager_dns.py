@@ -82,7 +82,16 @@ class NetworkManagerDNSInventoryTests(unittest.TestCase):
                 encoding="utf-8",
             )
             result = NetworkManagerDNSInventory(
-                runner=runner, resolv_conf=resolv
+                runner=runner,
+                resolv_conf=resolv,
+                applied_connection_reader=lambda _path: (
+                    {
+                        "connection": {"uuid": "uuid-wired"},
+                        "ipv4": {"dns": ["192.168.17.3"]},
+                        "ipv6": {},
+                    },
+                    9,
+                ),
             ).inspect()
 
         self.assertEqual(len(result["active_connections"]), 2)
@@ -99,6 +108,11 @@ class NetworkManagerDNSInventoryTests(unittest.TestCase):
         wired = result["devices"][0]["raw"]
         self.assertIn("DHCP4.OPTION[1]", wired)
         self.assertIn("GENERAL.DBUS-PATH", wired)
+        applied = result["dbus_devices"][0]["applied_dns_snapshot"]
+        self.assertTrue(applied["available"])
+        self.assertEqual(applied["connection_uuid"], "uuid-wired")
+        self.assertEqual(applied["version_id"], 9)
+        self.assertEqual(applied["families"]["ipv4"]["dns_servers"], ["192.168.17.3"])
 
 
     def test_dbus_device_introspection_reports_required_methods_without_mutation(self):
