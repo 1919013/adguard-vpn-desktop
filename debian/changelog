@@ -1,3 +1,15 @@
+adguard-vpn-desktop (0.2.11) unstable; urgency=medium
+
+  * Add read-only NetworkManager applied-connection DNS snapshot using GIO D-Bus.
+  * Extract only approved IPv4/IPv6 DNS properties, UUID and version ID; discard other settings.
+  * Decode legacy byte-array and structured dns-data DNS server representations.
+  * Show applied DNS profile state alongside DHCP/RA device DNS inventory.
+  * Add the missing “Проверить все подключения” action to the DNS tab.
+  * Keep general-purpose NetworkManager DNS apply/restore disabled pending Debian 13 integration tests.
+  * Extend tests, Help, research register and release checklist.
+
+ -- ADGuard VPN Desktop contributors <noreply@example.invalid>  Fri, 18 Dec 2026 18:00:00 +0300
+
 adguard-vpn-desktop (0.2.10) unstable; urgency=medium
 
   * Prevent the Program AdGuard tab from crashing when backup metadata is inaccessible.
