@@ -91,6 +91,8 @@ def build_dns_tab(manager: DNSManager | None = None):
     root.pack_start(action_row, False, False, 0)
     action_row2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
     root.pack_start(action_row2, False, False, 0)
+    action_row3 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    root.pack_start(action_row3, False, False, 0)
 
     buttons = []
 
@@ -333,6 +335,15 @@ def build_dns_tab(manager: DNSManager | None = None):
             "Сначала будет проверена копия; при ошибке выполняется откат.",
             lambda: run_async("Восстановление DNS", controller.restore,
                               lambda _result: "Исходные DNS-параметры восстановлены и проверены."),
+        ),
+    )
+    add_button(
+        action_row3, "Проверить все подключения",
+        "Только чтение: показать активные интерфейсы, DNS от DHCP/RA, настройки профилей и применённый DNS",
+        lambda: run_async(
+            "Проверка всех подключений (только чтение)",
+            controller.get_network_inventory,
+            format_network_inventory,
         ),
     )
 
