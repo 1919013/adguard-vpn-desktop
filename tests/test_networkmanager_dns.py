@@ -107,9 +107,6 @@ class NetworkManagerDNSInventoryTests(unittest.TestCase):
         def runner(argv, timeout=12):
             calls.append(argv)
             return 0, "GetAppliedConnection method - (a{sa{sv}}t) -\nReapply method a{sa{sv}}tu -"
-                "GetAppliedConnection method - (a{sa{sv}}t) -",
-                "Reapply method a{sa{sv}}tu -",
-            ])
 
         inventory = NetworkManagerDNSInventory(runner=runner)
         result = inventory._inspect_dbus_device(
