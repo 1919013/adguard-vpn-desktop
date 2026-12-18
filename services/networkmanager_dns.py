@@ -165,22 +165,34 @@ class NetworkManagerDNSInventory:
         methods = {}
         for line in output.splitlines():
             columns = line.split()
-            if len(columns) >= 2 and columns[1] == "method":
-                methods[columns[0]] = line.strip()
-        get_applied = "GetAppliedConnection" in methods
-        reapply = "Reapply" in methods
+            if len(columns) >= 4 and columns[1] == "method":
+                methods[columns[0]] = {
+                    "input": columns[2],
+                    "output": columns[3],
+                    "line": line.strip(),
+                }
+        get_sig = methods.get("GetAppliedConnection", {})
+        reapply_sig = methods.get("Reapply", {})
+        get_applied = (
+            get_sig.get("input") == "u"
+            and get_sig.get("output") == "(a{sa{sv}}t)"
+        )
+        reapply = (
+            reapply_sig.get("input") == "a{sa{sv}}tu"
+            and reapply_sig.get("output") == "-"
+        )
         return {
             "device_path": device_path,
             "available": True,
             "get_applied_connection": get_applied,
             "reapply": reapply,
             "methods": {
-                name: methods[name]
+                name: methods[name]["line"]
                 for name in ("GetAppliedConnection", "Reapply")
                 if name in methods
             },
             "error": None if get_applied and reapply else
-                "Один или оба требуемых метода отсутствуют в интерфейсе Device.",
+                "Методы отсутствуют или их сигнатуры не совпадают с ожидаемым API.",
         }
 
     def inspect(self) -> dict:
