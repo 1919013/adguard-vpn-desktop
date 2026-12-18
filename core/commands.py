@@ -10,7 +10,7 @@ from collections.abc import Sequence
 
 CLI = "adguardvpn-cli"
 ASKPASS_HELPER = "/usr/libexec/adguard-vpn-desktop-askpass"
-_VPN_OPERATION_LOCK = threading.Lock()
+_VPN_OPERATION_LOCK = threading.RLock()
 _CONNECT_PROCESS: subprocess.Popen | None = None
 _CONNECT_LOG = Path.home() / ".local" / "state" / "adguard-vpn-desktop" / "vpn-connect.log"
 
@@ -166,6 +166,78 @@ def launch_cli_connect(
     finally:
         _VPN_OPERATION_LOCK.release()
 
+
+
+def connect_cli_location(
+    args: Sequence[str],
+    *,
+    city: str | None,
+    cli_path: str = CLI,
+    status_runner=run_cli,
+    timeout: int = 75,
+) -> tuple[int, str]:
+    """Connect to a requested location, safely switching an existing session.
+
+    The re-entrant operation lock covers the complete disconnect/connect
+    transaction, so the Connection and Program tabs cannot start a competing
+    lifecycle operation in the gap between the two CLI commands.
+    """
+    if isinstance(args, (str, bytes)) or not all(isinstance(arg, str) for arg in args):
+        return 2, "Аргументы команды должны быть последовательностью строк."
+    if not _VPN_OPERATION_LOCK.acquire(blocking=False):
+        return 1, "Другая операция подключения или отключения VPN уже выполняется."
+
+    try:
+        status_code, status = status_runner(["status"], timeout=8)
+        if status_code != 0:
+            return status_code, (
+                "Не удалось достоверно определить состояние VPN; переключение отменено.\\n"
+                + (status or "Команда status не вернула подробностей.")
+            )
+
+        if _is_connected(status):
+            if not city:
+                return 0, "VPN уже подключён.\\n" + status
+
+            import re
+            match = re.search(
+                r"(?im)^\\s*Connected\\s+to\\s+(.+?)\\s+in\\s+(?:TUN|SOCKS)\\s+mode\\b",
+                status,
+            )
+            if not match:
+                return 1, (
+                    "VPN подключён, но активную локацию нельзя надёжно определить; "
+                    "переключение отменено.\\n" + status
+                )
+
+            current = match.group(1).strip().casefold()
+            target = city.split(",", 1)[0].strip().casefold()
+            if target and (target == current or target in current or current in target):
+                return 0, "VPN уже подключён к выбранной локации.\\n" + status
+
+            disconnect_code, disconnect_output = disconnect_cli(
+                cli_path=cli_path, runner=status_runner, timeout=45
+            )
+            if disconnect_code != 0:
+                return disconnect_code, (
+                    "Не удалось подтвердить отключение прежнего сервера; "
+                    "новое подключение не запускалось.\\n"
+                    + (disconnect_output or "Проверьте состояние VPN командой status.")
+                )
+        elif not _is_disconnected(status):
+            return 1, (
+                "CLI вернул неизвестное состояние VPN; переключение отменено.\\n"
+                + (status or "Проверьте adguardvpn-cli status вручную.")
+            )
+
+        code, output = launch_cli_connect(
+            args, cli_path=cli_path, status_runner=status_runner, timeout=timeout
+        )
+        if code == 0:
+            return 0, "Переключение на выбранный сервер завершено.\\n" + output
+        return code, "Не удалось подключиться к выбранному серверу.\\n" + output
+    finally:
+        _VPN_OPERATION_LOCK.release()
 
 def disconnect_cli(
     *,
