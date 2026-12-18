@@ -179,6 +179,24 @@ class VPNSwitchLifecycleTests(unittest.TestCase):
         disconnect.assert_called_once()
         launch.assert_called_once()
 
+    def test_switch_does_not_report_success_if_cli_connects_to_wrong_location(self):
+        with (
+            mock.patch.object(commands, "disconnect_cli", return_value=(0, "VPN stopped")),
+            mock.patch.object(
+                commands, "launch_cli_connect",
+                return_value=(0, "Connected to STOCKHOLM in TUN mode, running on tun0"),
+            ),
+        ):
+            code, output = commands.connect_cli_location(
+                ["connect", "-y", "-l", "Riga"], city="Riga",
+                status_runner=lambda args, timeout=8: (
+                    0, "Connected to AMSTERDAM in TUN mode, running on tun0"
+                ),
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("CLI подключил VPN к «STOCKHOLM»", output)
+        self.assertIn("успех переключения не подтверждён", output)
+
     def test_same_location_does_not_disconnect_or_reconnect(self):
         with (
             mock.patch.object(commands, "disconnect_cli") as disconnect,
