@@ -1,7 +1,10 @@
 """DNS provider selection and temporary NetworkManager DNS controls."""
 from __future__ import annotations
 
+import os
+import subprocess
 import threading
+from pathlib import Path
 from typing import Callable
 
 from core.commands import run_cli
@@ -43,6 +46,80 @@ class DNSController:
     def status(self) -> dict:
         return self.client.status()
 
+    def diagnose(self) -> str:
+        """Collect read-only system/CLI DNS diagnostics without changing networking."""
+        lines = ["ДИАГНОСТИКА СИСТЕМНОГО DNS (только чтение)", ""]
+
+        try:
+            result = subprocess.run(
+                ["systemctl", "is-active", "systemd-resolved"],
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                timeout=5, check=False,
+            )
+            state = (result.stdout or "").strip() or f"код {result.returncode}"
+            lines.append("systemd-resolved: " + state)
+        except (OSError, subprocess.SubprocessError) as exc:
+            lines.append("systemd-resolved: не удалось проверить: " + str(exc))
+
+        resolver = Path("/etc/resolv.conf")
+        try:
+            info = resolver.lstat()
+            if resolver.is_symlink():
+                lines.append(" /etc/resolv.conf: символическая ссылка -> " + os.readlink(resolver))
+            else:
+                lines.append(
+                    f" /etc/resolv.conf: обычный файл, владелец UID {info.st_uid}, "
+                    f"права {info.st_mode & 0o777:04o}"
+                )
+            resolved_path = resolver.resolve(strict=False)
+            lines.append(" Фактический путь: " + str(resolved_path))
+            content = resolver.read_text(encoding="utf-8", errors="replace")
+            selected = [
+                line.strip() for line in content.splitlines()
+                if line.strip().startswith(("nameserver ", "search ", "domain ", "options "))
+            ]
+            lines.append(" Содержимое DNS-директив:")
+            lines.extend("  " + item for item in selected[:20] or ["  (директивы не найдены)"])
+        except OSError as exc:
+            lines.append(" /etc/resolv.conf: ошибка чтения: " + str(exc))
+
+        try:
+            result = subprocess.run(
+                ["nmcli", "--colors", "no", "--fields",
+                 "GENERAL.DEVICE,GENERAL.TYPE,GENERAL.STATE,IP4.DNS,IP6.DNS",
+                 "device", "show"],
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                timeout=8, check=False,
+            )
+            lines.append("")
+            lines.append("NetworkManager (устройства и полученные DNS):")
+            lines.append((result.stdout or "").strip() or f"Команда завершилась с кодом {result.returncode}")
+        except (OSError, subprocess.SubprocessError) as exc:
+            lines.append("NetworkManager: не удалось получить сведения: " + str(exc))
+
+        code, output = self.cli_runner(["config", "show"], timeout=8)
+        lines.append("")
+        lines.append("Параметры AdGuard VPN CLI:")
+        if code == 0:
+            relevant = [
+                line.strip() for line in output.splitlines()
+                if any(token in line.casefold() for token in ("dns", "tun", "routing"))
+            ]
+            lines.extend(relevant or ["CLI не вернул строк DNS/TUN/маршрутизации."])
+        else:
+            lines.append(output or f"config show завершилась с кодом {code}")
+
+        code, output = self.cli_runner(["status"], timeout=8)
+        lines.append("")
+        lines.append("Состояние AdGuard VPN CLI:")
+        lines.append(output or f"status завершилась с кодом {code}")
+        lines.append("")
+        lines.append(
+            "Диагностика ничего не меняет: не перезапускает службы, не редактирует "
+            "NetworkManager и не заменяет /etc/resolv.conf."
+        )
+        return "\\n".join(lines)
+
 
 def build_dns_tab(client=None):
     """Build the DNS tab. GTK is imported lazily for headless tests."""
@@ -63,11 +140,12 @@ def build_dns_tab(client=None):
     note.set_xalign(0)
     note.set_line_wrap(True)
     note.set_markup(
-        "DNS применяется <b>временно</b> только к активным Ethernet/Wi-Fi "
-        "подключениям NetworkManager. Профили на диске не изменяются. "
-        "До применения проверяется маршрут и ответ каждого DNS-сервера; после применения "
-        "проверяется разрешение example.com системным резолвером. Если проверка не проходит, "
-        "исходные параметры автоматически восстанавливаются. "
+        "Это отдельная функция GUI, а не настройка <b>Change system DNS</b> самого CLI. "
+        "DNS применяется <b>временно</b> к активным физическим Ethernet/Wi-Fi устройствам "
+        "NetworkManager; TUN — виртуальный интерфейс, через который маршрутизируется VPN-трафик. "
+        "Профили на диске не изменяются. До применения проверяется маршрут и ответ каждого "
+        "DNS-сервера через TUN; после применения проверяется разрешение example.com системным "
+        "резолвером. При ошибке исходные параметры автоматически восстанавливаются. "
         "Пока временный DNS активен, обычные DNS-запросы вне loopback и VPN TUN блокируются. "
         "При отключении VPN или перезапуске системы watchdog возвращает исходные параметры. "
         "Защита не охватывает DoH/DoT/DoQ."
@@ -188,6 +266,7 @@ def build_dns_tab(client=None):
             f"Провайдер: {data.get('provider')}\n"
             f"Устройства: {', '.join(data.get('devices', []))}\n"
             f"Серверы: {', '.join(data.get('servers', []))}\n"
+            f"VPN TUN: {data.get('tunnel', 'не указан')}\\n"
             f"Состояние: {data.get('phase')}"
         )
 
@@ -247,6 +326,8 @@ def build_dns_tab(client=None):
 
     add_button("Проверить состояние", lambda: run_async(
         "Проверка временного DNS", controller.status, format_status))
+    add_button("Диагностика системы", lambda: run_async(
+        "Сбор read-only диагностики DNS", controller.diagnose, lambda value: value))
     add_button("Применить выбранный DNS", apply_selected)
     buttons[-1].set_tooltip_text("Проверить VPN TUN, маршруты и DNS; применить временные настройки и проверить системное разрешение имён. При ошибке будет выполнен откат.")
     add_button("Восстановить исходный DNS", lambda: confirm(
