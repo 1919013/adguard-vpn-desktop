@@ -137,7 +137,11 @@ def build_connection_tab():
             "could not" in lower or "bypass" in lower or "не удалось" in lower
         )
         warning_label.set_text(
-            "⚠ AdGuard VPN сообщает о проблеме с системным DNS. DNS-запросы могут обходить VPN."
+            "⚠ VPN-туннель и системный DNS — разные состояния. AdGuard VPN CLI не смог "
+            "применить настройку Change system DNS. По пояснению разработчика AdGuard, "
+            "при настроенном публичном системном DNS запросы всё ещё могут перенаправляться "
+            "самим CLI; это предупреждение само по себе не доказывает утечку, но защиту DNS "
+            "нужно проверить отдельно. Вкладка «DNS и защита» содержит read-only диагностику."
             if has_dns_warning else ""
         )
         if code != 0 and not clean:
