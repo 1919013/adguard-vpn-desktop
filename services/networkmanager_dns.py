@@ -69,6 +69,102 @@ def _valid_ip_list(values: list[str]) -> tuple[list[str], list[str]]:
     return list(dict.fromkeys(good)), bad
 
 
+def _variant_unpack(value):
+    """Recursively unpack GLib.Variant values without retaining raw variants."""
+    if hasattr(value, "unpack") and callable(value.unpack):
+        return _variant_unpack(value.unpack())
+    if isinstance(value, dict):
+        return {key: _variant_unpack(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_variant_unpack(item) for item in value]
+    return value
+
+
+def _dns_address(value):
+    """Convert a NetworkManager D-Bus DNS address to a canonical IP string."""
+    if isinstance(value, str):
+        candidate = value
+    elif isinstance(value, (bytes, bytearray)):
+        candidate = bytes(value)
+    elif isinstance(value, (list, tuple)) and all(
+        isinstance(part, int) and 0 <= part <= 255 for part in value
+    ):
+        candidate = bytes(value)
+    else:
+        return None
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except (ValueError, TypeError):
+        return None
+
+
+def _sanitize_applied_dns(settings: dict, version_id: int, expected_uuid: str) -> dict:
+    """Return only audited DNS fields; never expose the complete applied settings."""
+    settings = _variant_unpack(settings)
+    connection = settings.get("connection", {})
+    actual_uuid = connection.get("uuid") if isinstance(connection, dict) else None
+    if actual_uuid != expected_uuid:
+        raise NetworkManagerDNSError(
+            "UUID активного подключения изменился; снимок DNS отклонён."
+        )
+
+    families = {}
+    for family in ("ipv4", "ipv6"):
+        source = settings.get(family, {})
+        if not isinstance(source, dict):
+            source = {}
+        addresses = []
+        for raw in source.get("dns", []) or []:
+            address = _dns_address(raw)
+            if address:
+                addresses.append(address)
+        for record in source.get("dns-data", []) or []:
+            if isinstance(record, dict):
+                address = _dns_address(record.get("address"))
+                if address:
+                    addresses.append(address)
+        searches = source.get("dns-search", []) or []
+        if isinstance(searches, str):
+            searches = [searches]
+        families[family] = {
+            "dns_servers": list(dict.fromkeys(addresses)),
+            "ignore_auto_dns": source.get("ignore-auto-dns")
+                if isinstance(source.get("ignore-auto-dns"), bool) else None,
+            "dns_search": [
+                item for item in searches if isinstance(item, str)
+            ],
+            "dns_priority": source.get("dns-priority")
+                if isinstance(source.get("dns-priority"), int) else None,
+        }
+    return {
+        "connection_uuid": actual_uuid,
+        "version_id": int(version_id),
+        "families": families,
+    }
+
+
+def _read_applied_connection_gio(device_path: str) -> tuple[dict, int]:
+    """Read the applied connection over the system bus using GIO."""
+    import gi
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio, GLib
+
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    reply = bus.call_sync(
+        "org.freedesktop.NetworkManager",
+        device_path,
+        "org.freedesktop.NetworkManager.Device",
+        "GetAppliedConnection",
+        GLib.Variant("(u)", (0,)),
+        GLib.VariantType.new("(a{sa{sv}}t)"),
+        Gio.DBusCallFlags.NONE,
+        5000,
+        None,
+    )
+    settings, version_id = reply.unpack()
+    return _variant_unpack(settings), int(version_id)
+
+
 class NetworkManagerDNSInventory:
     """Collect effective and per-connection DNS state without modifying it."""
 
@@ -88,9 +184,13 @@ class NetworkManagerDNSInventory:
     def __init__(
         self, *, runner: Callable = _runner,
         resolv_conf: str | os.PathLike = "/etc/resolv.conf",
+        applied_connection_reader: Callable | None = None,
     ):
         self.runner = runner
         self.resolv_conf = Path(resolv_conf)
+        self.applied_connection_reader = (
+            applied_connection_reader or _read_applied_connection_gio
+        )
 
     def _run(self, argv: list[str]) -> str:
         code, output = self.runner(argv)
@@ -195,6 +295,29 @@ class NetworkManagerDNSInventory:
                 "Методы отсутствуют или их сигнатуры не совпадают с ожидаемым API.",
         }
 
+    def _get_applied_dns_snapshot(
+        self, device_path: str | None, expected_uuid: str | None
+    ) -> dict:
+        """Read and return only DNS properties from the currently applied state."""
+        if not device_path or not re.fullmatch(
+            r"/org/freedesktop/NetworkManager/Devices/[0-9]+", device_path
+        ):
+            return {"available": False, "error": "Некорректный D-Bus object path."}
+        if not expected_uuid:
+            return {
+                "available": False,
+                "error": "UUID активного подключения не подтверждён; чтение пропущено.",
+            }
+        try:
+            settings, version_id = self.applied_connection_reader(device_path)
+            snapshot = _sanitize_applied_dns(settings, version_id, expected_uuid)
+            return {"available": True, **snapshot, "error": None}
+        except Exception as exc:
+            return {
+                "available": False,
+                "error": f"GetAppliedConnection недоступен: {exc}",
+            }
+
     def inspect(self) -> dict:
         # Verify NetworkManager is actually available before trusting nmcli output.
         self._run(["nmcli", "--colors", "no", "general", "status"])
@@ -238,12 +361,25 @@ class NetworkManagerDNSInventory:
             connection["settings"] = settings
 
         dbus_devices = []
+        active_by_device = {
+            item.get("device"): item.get("uuid")
+            for item in active if item.get("device")
+        }
         for device in devices:
             path = device["raw"].get("GENERAL.DBUS-PATH")
-            dbus_devices.append({
+            item = {
                 "device": device.get("device"),
                 **self._inspect_dbus_device(path),
-            })
+            }
+            active_uuid = (
+                device["raw"].get("GENERAL.CON-UUID")
+                or active_by_device.get(device.get("device"))
+            )
+            if item.get("get_applied_connection") and active_uuid:
+                item["applied_dns_snapshot"] = self._get_applied_dns_snapshot(
+                    path, active_uuid
+                )
+            dbus_devices.append(item)
 
         resolver = self._resolver_file()
         active_dns = []
