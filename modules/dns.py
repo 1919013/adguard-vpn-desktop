@@ -178,6 +178,20 @@ def build_dns_tab(manager: DNSManager | None = None):
             for key, value in device.get("raw", {}).items():
                 if key.startswith(("IP4.", "IP6.", "DHCP4.", "DHCP6.")) or key == "GENERAL.DBUS-PATH":
                     lines.append(f"{key}: {value}")
+        lines.extend(["", "NETWORKMANAGER D-BUS API (ТОЛЬКО INTROSPECTION)"])
+        for item in data.get("dbus_devices", []):
+            lines.extend([
+                "",
+                f"Устройство: {item.get('device')}",
+                f"D-Bus path: {item.get('device_path')}",
+                f"Интерфейс доступен: {item.get('available')}",
+                f"GetAppliedConnection: {item.get('get_applied_connection')}",
+                f"Reapply: {item.get('reapply')}",
+            ])
+            if item.get("error"):
+                lines.append("Примечание: " + item["error"])
+            for method, signature in item.get("methods", {}).items():
+                lines.append(f"{method}: {signature}")
         resolver = data.get("resolver", {})
         lines.extend([
             "",
