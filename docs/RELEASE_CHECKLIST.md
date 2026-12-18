@@ -855,6 +855,24 @@ Do not reopen these accepted points as defects or ask the user to repeat these t
 
 
 
+## DNS / NetworkManager / DHCP review — follow-up (2026-12-18)
+
+Research bibliography: `docs/REFERENCE_SOURCES.md` (repository-only; intentionally absent from `debian/install`, so it is not shipped in the .deb).
+
+- [x] Reviewed Debian Reference chapter 5, Debian Wiki resolver/network configuration, Debian Administrator's Handbook, Debian 13 release notes, NetworkManager manuals, and official AdGuard VPN Linux DNS settings.
+- [x] Confirmed NetworkManager `nmcli device modify` changes the active device configuration temporarily and does not save the changes to the persistent connection profile.
+- [x] Confirmed NetworkManager `ignore-auto-dns` controls whether automatically supplied DNS servers/search domains (including DHCP-provided values) are ignored for automatic IPv4/IPv6 configuration.
+- [x] Documented the distinction between CLI `Change system DNS`, GUI temporary DNS on active physical Ethernet/Wi-Fi devices, and VPN TUN.
+- [x] Added `docs/dns.md` describing DHCP/RA DNS ownership, current implementation, risks and required integration tests.
+- [ ] **Critical:** inspect and test restoration when DNS came from DHCP/router, not from explicit profile DNS. Current helper snapshots profile DNS properties, not the complete effective live DNS configuration supplied by DHCP/RA.
+- [ ] Preserve and test DHCP-provided IPv4 DNS, DHCPv6/RA DNS, DNS search domains and routing domains. Verify that DHCP DNS returns after restore without stale overrides.
+- [ ] Test DHCP lease renewal and router DNS changes while temporary GUI DNS is active.
+- [ ] Test two simultaneous physical connections with different DNS sources; restore each by matching active connection UUID, not interface name alone.
+- [ ] Establish a single-owner policy for AdGuard CLI `Change system DNS` and the GUI NetworkManager DNS feature. Test both CLI setting ON and OFF; do not assume the mechanisms compose safely.
+- [ ] Keep NetworkManager profiles, DHCP configuration and `/etc/resolv.conf` unchanged unless a separate user-approved design explicitly requires otherwise.
+- [ ] Perform packet-capture integration tests for IPv4/IPv6 DNS, DHCP renewal, reconnect, VPN disconnect, CLI crash, watchdog recovery and reboot.
+- [ ] Do not mark DHCP/RA restoration or DNS leak protection as verified until these tests pass on Debian 13.
+
 ## 0.2.17 — реализация по разрешению пользователя (2026-12-18)
 
 ### Реализовано в коде; CI пройден; требуется совместная приёмка
