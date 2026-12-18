@@ -34,8 +34,8 @@ TAB_TRANSLATIONS = {
         "en": ("DNS & Protection", "Choose temporary DNS settings and inspect DNS protection and recovery.", "DNS &\nProtection"),
     },
     "info": {
-        "ru": ("Инфо об AdG GUI", "Сведения о версии графической оболочки AdG GUI, проекте, лицензии и авторстве.", "Инфо об\\nAdG GUI"),
-        "en": ("About AdG GUI", "View the AdG GUI wrapper version, project details, license, and attribution.", "About\\nAdG GUI"),
+        "ru": ("Инфо об AdG GUI", "Сведения о версии графической оболочки AdG GUI, проекте, лицензии и авторстве.", "Инфо об\nAdG GUI"),
+        "en": ("About AdG GUI", "View the AdG GUI wrapper version, project details, license, and attribution.", "About\nAdG GUI"),
     },
     "help": {
         "ru": ("Помощь", "Читайте руководство, предупреждения по безопасности и советы по устранению проблем.", "Помощь"),
