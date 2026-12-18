@@ -166,6 +166,3 @@ class NetworkManagerDNSInventoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-        def runner(argv, timeout=12):
-            calls.append(argv)
-            return 0, "GetAppliedConnection method u (a{sa{sv}}t) -\nReapply method a{sa{sv}}tu - -"
