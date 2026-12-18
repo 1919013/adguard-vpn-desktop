@@ -706,7 +706,7 @@ checks. The exact cause of the earlier hang remains unconfirmed.
   выбор провайдера и режима, применение настроек, проверку разрешения имён,
   откат при ошибке и восстановление DNS после отключения VPN. Не считать
   непроверенные сценарии реальной сетевой защиты подтверждёнными.
-- [ ] **Информация об ADGuard:** проверить версию самой оболочки, сведения о
+- [ ] **Инфо об AdG GUI:** проверить версию самой оболочки, сведения о
   проекте, назначение программы как графической оболочки для AdGuard VPN CLI,
   лицензию и авторство.
 - [ ] **Настройки:** проверить все доступные параметры, сохранение после
@@ -748,20 +748,21 @@ checks. The exact cause of the earlier hang remains unconfirmed.
 - [ ] Замечания по вкладке «Программа AdGuard»: ожидают проверки.
 - [ ] Замечания по вкладке «Сетевые интерфейсы»: ожидают проверки.
 - [ ] Замечания по вкладке «DNS и защита»: ожидают проверки.
-- [ ] Замечания по вкладке «Информация об ADGuard»: ожидают проверки.
+- [ ] Замечания по вкладке «Инфо об AdG GUI»: переименование реализовано; ручная проверка ожидает совместной приёмки.
 - [ ] Замечания по вкладке «Настройки»: ожидают проверки.
 - [ ] Замечания по вкладке «Помощь»: ожидают проверки.
 - [ ] Замечания по вкладке «Язык / Language»: ожидают проверки.
 - [ ] Общие замечания по окну, размерам, запуску из меню и стабильности:
   ожидают проверки.
 
-### Условие начала реализации
+### Разрешение на реализацию
 
-После завершения пользовательской проверки собрать все замечания в единый
-перечень, определить затрагиваемые модули и тесты, обновить release checklist,
-описание релиза и файлы помощи. Реализацию и новую сборку начинать только после
-явной команды пользователя **«делай»**. До этой команды не менять поведение
-программы и не отмечать ручные проверки как пройденные.
+18.12.2026 пользователь дал явное разрешение выполнить максимум согласованной
+работы без дополнительных запросов, после чего провести совместные испытания.
+Реализация 0.2.17 начата. Это разрешение не означает, что ручные проверки на
+Debian 13/Cinnamon можно отметить как пройденные: их результаты фиксируются
+только после совместной приёмки. Не выполнять опасные изменения сетевой
+конфигурации ОС без отдельного согласования и обратимого плана.
 
 
 ### User acceptance issue 1 — switching server while VPN is already connected
@@ -770,9 +771,9 @@ The user reports that selecting another server in the Connection tab and trying 
 
 - [ ] Reproduce in the GUI while already connected to one location and selecting a different location.
 - [ ] Inspect how the Connection tab and shared VPN lifecycle handle a connect request while a VPN session is already active.
-- [ ] Implement a safe server-switch sequence: validate the selected target, handle the existing session explicitly, disconnect/replace it safely, then connect to the selected target using the shared lifecycle and lock.
-- [ ] Confirm through bounded CLI status that the actual active location equals the selected target before showing success.
-- [ ] If switching fails, report the actual state and do not claim the new server is connected.
+- [x] Implement a safe server-switch sequence: validate the selected target, confirm the old session is disconnected, wait for the prior CLI process to exit, then connect to the selected target under one re-entrant lifecycle lock.
+- [x] Verify through bounded CLI status that the actual active location equals the selected target before showing success; a different location is reported as a mismatch, not success.
+- [x] If switching fails, report the actual state and do not claim the new server is connected.
 - [ ] Ensure timeout, disconnect failure, unavailable backend, and user cancellation do not start overlapping VPN sessions or leave an ambiguous UI state.
 - [ ] Investigate the separate `System DNS could not be configured` warning and determine whether it is related to or independent from the switching failure. Do not assume causation.
 - [ ] On Debian 13/CLI 1.8.3, test switching between at least two locations, switching back, repeated selection, timeout/offline and DNS-warning cases.
@@ -815,26 +816,29 @@ The user tested the following sequence in the Program tab / Connection tab:
 
 - [ ] Verify that the GUI disconnect action waits for and confirms the real disconnected state, and that CLI process, TUN interface, and TUN routes are cleaned up.
 - [ ] Verify backup restore succeeds only after a confirmed clean disconnect; record the selected backup identity, restored version, previous version, and automatic rollback-point identity.
-- [ ] Investigate why restored version and previous version both report `1.9.3`; determine whether this is correct for the selected backup or indicates that the backup selection/version metadata is misleading. Do not assume a defect without checking the backup manifest and installed CLI version.
+- [x] Matching restored and previous version values `1.9.3` accepted by the user; no further investigation requested.
 - [ ] Verify that the automatic rollback point is actually created, integrity-checked, retained until post-restore validation succeeds, and usable if restore validation fails.
 - [ ] After restore, verify the installed CLI executable's actual version and integrity using supported CLI/package metadata; do not rely only on the GUI's success message.
-- [ ] Verify reconnect after restore uses the shared VPN lifecycle and bounded status confirmation; compare the GUI result with a terminal `adguardvpn-cli status` check.
-- [ ] Investigate the repeated `System DNS could not be configured` warning on Debian 13/CLI 1.9.3. Determine why CLI cannot configure system DNS, inspect the supported resolver-management integration and current `/etc/resolv.conf` ownership/management, and distinguish this warning from VPN tunnel connectivity.
-- [ ] Explain clearly in the GUI that the VPN tunnel can be connected while system DNS configuration has failed, and that DNS queries may bypass the tunnel; do not present this as a fully healthy/protected state.
-- [ ] Do not automatically replace or symlink `/etc/resolv.conf`, alter NetworkManager profiles, or apply the saved CLI resolver file without explicit user authorization and a reversible, documented plan.
-- [ ] Test disconnect → restore → reconnect on Debian 13, including CLI status checks before and after each operation, and verify DNS behavior separately.
+- [x] User confirmed reconnect after restore; GUI and terminal `adguardvpn-cli status` both reported STOCKHOLM in TUN mode on `tun0`.
+- [x] Review official AdGuard VPN CLI issue #99 and its developer response: the CLI's system-DNS setting is supported in a systemd environment; a public system resolver may still be redirected by the CLI. This warning alone does not prove a DNS leak.
+- [x] Add a read-only GUI diagnostic for systemd-resolved, `/etc/resolv.conf`, NetworkManager DNS and CLI config/status.
+- [ ] Use the new diagnostic on Debian 13/CLI 1.9.3 and determine the exact local reason for the warning; do not infer it from the warning text alone.
+- [x] Explain in the GUI that VPN tunnel state and system DNS configuration are separate; the warning is not proof of a leak, but DNS protection still requires independent verification.
+- [x] The new diagnostic is read-only. No automatic replacement/symlink of `/etc/resolv.conf`, NetworkManager profile changes, or application of the CLI resolver file was introduced.
+- [x] User already completed and accepted disconnect → restore → reconnect; do not request this sequence again.
+- [ ] Verify DNS traffic and resolver behavior separately during joint testing.
 - [ ] Keep DNS-related acceptance items unchecked until actual resolver behavior and traffic routing have been verified.
 
 ### User acceptance issue 4 — rename the project information tab
 
 The user requests that the tab currently named **«Информация об ADGuard»** be renamed to **«Инфо об AdG GUI»** so that users do not mistake the GUI wrapper for an official AdGuard application.
 
-- [ ] Rename the visible tab title consistently to exactly `Инфо об AdG GUI` in the supported UI languages where applicable.
-- [ ] Review the tab contents and wording so they clearly identify this project as an independent graphical wrapper for the official AdGuard VPN CLI, not the official AdGuard application.
-- [ ] Update tab purpose text, in-app Help, browser-openable Help, screenshots/documentation references, and release notes where the old tab name appears as a UI label.
-- [ ] Preserve the actual project identity, repository link, license, and attribution; do not rename the project/package itself unless separately requested.
-- [ ] Add/update UI tests for the exact tab label and verify the GTK tab layout at 1366×768 and smaller supported screen sizes.
-- [ ] Manually verify the renamed tab on Debian 13/Cinnamon and ensure no duplicate or stale tab title remains.
+- [x] Rename the visible tab title to exactly `Инфо об AdG GUI` in Russian and `About AdG GUI` in English.
+- [x] Preserve the independent-wrapper disclaimer and project identity.
+- [x] Update tab purpose text, in-app Help, browser Help and README references.
+- [x] Preserve repository link, GPL-3.0-or-later license and author attribution; package/project identity unchanged.
+- [x] Update the structural regression test for the exact compact tab label.
+- [ ] Manually verify the renamed tab on Debian 13/Cinnamon and check the layout at 1366×768 and smaller supported screen sizes.
 
 
 
@@ -849,3 +853,29 @@ The user explicitly confirmed that the disconnect and backup-restore behavior de
 
 Do not reopen these accepted points as defects or ask the user to repeat these tests. This clarification does not waive the separate DNS warning investigation in User acceptance issue 3.
 
+
+
+## 0.2.17 — реализация по разрешению пользователя (2026-12-18)
+
+### Реализовано в коде; требуется CI и совместная приёмка
+
+- [x] Переключение сервера при уже активном VPN: подтверждение исходного статуса, штатное отключение старой сессии, ожидание завершения предыдущего процесса CLI, затем запуск выбранной локации.
+- [x] Единая re-entrant блокировка охватывает весь цикл отключения/подключения, чтобы вкладки не запускали пересекающиеся операции.
+- [x] После подключения проверяется фактическая локация из CLI status; если CLI сообщил другой сервер, интерфейс не объявляет переключение успешным.
+- [x] Добавлены тесты для переключения, выбора уже активной локации, отказа при неудачном отключении, зависшего старого процесса, неизвестного статуса и несовпадения фактического сервера.
+- [x] Добавлена read-only диагностика DNS: состояние systemd-resolved, тип/цель и DNS-директивы `/etc/resolv.conf`, DNS-параметры устройств NetworkManager, конфигурация и статус AdGuard VPN CLI.
+- [x] Диагностика не меняет сеть: не перезапускает службы, не редактирует NetworkManager, не заменяет `/etc/resolv.conf`.
+- [x] Документация различает параметр CLI `Change system DNS`, временное изменение DNS физических Ethernet/Wi-Fi устройств через NetworkManager и TUN как виртуальный интерфейс маршрутизации VPN.
+- [x] Предупреждение CLI объясняется с учётом ответа разработчика AdGuard в issue #99: само предупреждение не доказывает утечку; при публичном системном DNS запросы могут перенаправляться самим CLI.
+- [x] Информационная вкладка переименована в «Инфо об AdG GUI» / “About AdG GUI”.
+- [ ] Запустить CI: Python tests, compile checks, Debian package build.
+- [ ] Проверить состав и метаданные собранного пакета 0.2.17, SHA-256 и установочные сценарии.
+- [ ] Совместно проверить переключение серверов на Debian 13/Cinnamon.
+- [ ] Совместно выполнить DNS-диагностику и отдельные тесты фактического DNS-трафика; не считать read-only отчёт доказательством отсутствия утечки.
+- [ ] Проверить вручную переименование вкладки, адаптивность окна, запуск из меню, избранное и остальные вкладки.
+- [ ] Не сливать PR #21 и не создавать release tag без отдельного разрешения пользователя.
+
+### Источники по поведению DNS CLI
+
+- [x] Изучен официальный ответ разработчика AdGuard VPN CLI в issue [#99](https://github.com/AdguardTeam/AdGuardVPNCLI/issues/99): настройка системного DNS поддерживается в среде systemd; публичный системный DNS может продолжать перенаправляться CLI.
+- [ ] Локальную причину предупреждения на Debian 13/CLI 1.9.3 определить по диагностике и фактическим тестам, не по предположению о systemd-resolved.
