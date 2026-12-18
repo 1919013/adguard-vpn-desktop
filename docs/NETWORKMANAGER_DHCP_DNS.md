@@ -124,18 +124,24 @@ The DNS tab exposes this through “Проверить все подключен
 loopback/link-local resolver stubs and mismatches between per-link DNS and
 `/etc/resolv.conf`.
 
-No DNS write path is enabled. Both temporary apply and restore deliberately
-fail closed. The inventory now also performs read-only D-Bus introspection for
-active device object paths and verifies the documented input/output D-Bus
-signatures of `GetAppliedConnection` and `Reapply` on the installed
-NetworkManager Device interface. This
-proves method availability only; it does not call either method or prove that
-DNS settings can be changed and restored at runtime. The existing allowlisted test-profile manager remains separate.
-This is intentional: an nmcli profile modification is persistent, while a
-correct temporary change requires a verified NetworkManager D-Bus applied
-connection snapshot/update/restore lifecycle, plus handling of new links,
-DHCP renewals and backend-specific split DNS. Do not remove this guard until
-that lifecycle has automated tests and real Debian 13 integration evidence.
+No general-purpose DNS write path is enabled. Both temporary apply and
+restore deliberately fail closed. In addition to read-only D-Bus introspection,
+the inventory now calls `Device.GetAppliedConnection` for an active device
+when its object path and connection UUID are confirmed. The response is reduced
+in memory to a strict allowlist: connection UUID, version ID, IPv4/IPv6 DNS
+addresses (including legacy byte-array and structured `dns-data` forms),
+`ignore-auto-dns`, DNS search domains and DNS priorities. The complete applied
+settings dictionary is never returned to the UI, logged or persisted. A UUID
+mismatch or D-Bus error rejects the snapshot. The existing allowlisted
+test-profile manager remains separate.
+
+This is still read-only discovery, not a runtime update/restore lifecycle.
+The D-Bus version ID is retained as diagnostic metadata only; no `Reapply`,
+`Update2`, saved-profile modification or resolver-file write is performed.
+Do not enable general DNS writes until a separate implementation safely merges
+only approved DNS properties into fresh live settings, handles version races,
+new links, DHCP/RA renewals and backend-specific split DNS, and passes
+automated plus real Debian 13 integration tests.
 
 ### D-Bus feasibility note
 
@@ -156,6 +162,6 @@ reversible. If not, keep the write path disabled. See references 13–15 in
 
 The `GetAppliedConnection` method returns the applied connection settings structure together with a version identifier. Treat the complete settings structure as potentially sensitive: do not write it to application logs, show it in the GTK interface, or persist it before auditing which properties and secrets can be present on the target NetworkManager version.
 
-A safer design to investigate is to keep only the DNS-related baseline properties needed for rollback (IPv4/IPv6 DNS lists, auto-DNS flags, search domains and DNS priorities), while obtaining a fresh applied-connection structure immediately before each version-guarded `Reapply`. Any merge must preserve unrelated live settings and credentials, verify the active connection UUID/device identity, and refuse stale or changed state.
+The read-only implementation now extracts only the DNS-related subset (IPv4/IPv6 DNS lists, auto-DNS flags, search domains and DNS priorities), along with UUID and version ID. The complete settings structure remains transient inside the D-Bus call and is discarded after extraction. A future writer must still obtain a fresh applied-connection structure immediately before each version-guarded `Reapply`; any merge must preserve unrelated live settings and credentials, verify the active connection UUID/device identity, and refuse stale or changed state.
 
 DHCP renewals complicate rollback: blindly restoring a DNS list captured before a lease renewal may reinstate expired DHCP-provided servers. The implementation must distinguish manually configured DNS from DHCP/RA contributions and decide whether the correct baseline should be refreshed after a lease change. Until this is solved and tested, runtime writes remain disabled.
