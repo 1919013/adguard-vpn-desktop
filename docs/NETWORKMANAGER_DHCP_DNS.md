@@ -131,3 +131,17 @@ correct temporary change requires a verified NetworkManager D-Bus applied
 connection snapshot/update/restore lifecycle, plus handling of new links,
 DHCP renewals and backend-specific split DNS. Do not remove this guard until
 that lifecycle has automated tests and real Debian 13 integration evidence.
+
+### D-Bus feasibility note
+
+The documented candidate is `Device.GetAppliedConnection` followed by a
+version-guarded `Device.Reapply`. The first method returns the currently
+applied settings plus a version ID; Reapply can reject a stale version ID,
+which helps detect concurrent changes. However, NetworkManager documents
+that Reapply supports only certain setting changes. The API documentation
+does not by itself prove that every DNS property combination is accepted on
+the Debian 13 NetworkManager build. Therefore implementation must first run
+a controlled integration test on disposable/test connections and confirm
+that changing IPv4/IPv6 DNS and auto-DNS flags is accepted, effective, and
+reversible. If not, keep the write path disabled. See references 13–15 in
+`RESEARCH_SOURCES.md`.
