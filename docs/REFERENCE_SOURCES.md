@@ -23,6 +23,8 @@ This file is a project research bibliography. It is intentionally **not included
 - https://adguard-vpn.com/kb/en/adguard-vpn-for-linux/features/dns-settings/ — Official AdGuard VPN for Linux DNS settings: documents `config set-dns` and `config set-change-system-dns on/off`; notes that turning system DNS changes off leaves system DNS unchanged and DNS requests may bypass the VPN tunnel, and that these commands are inactive in SOCKS5 mode.
 - https://github.com/AdguardTeam/AdGuardVPNCLI/issues/99 — AdGuard VPN CLI issue #99: developer discussion about system DNS setup on Linux/systemd and behavior when a public system resolver is configured. This discussion must not be generalized to private LAN resolvers without testing.
 
+- https://adguard-vpn.com/kb/en/adguard-vpn-for-linux/features/vpn-modes/ — Official AdGuard VPN Linux TUN/SOCKS5 documentation: explains that TUN creates a virtual Layer-3 interface and changes routing, while SOCKS5 does not change system routes or DNS by itself.
+
 ## Project-specific engineering note
 
 The current GUI DNS helper uses `nmcli device modify` for active Ethernet/Wi-Fi devices, setting explicit DNS servers and `ignore-auto-dns=yes` temporarily. It separately snapshots selected DNS properties from the connection profile. The profile is not intentionally edited.
