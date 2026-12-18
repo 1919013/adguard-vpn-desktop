@@ -210,6 +210,26 @@ class VPNSwitchLifecycleTests(unittest.TestCase):
         self.assertIn("новое подключение не запускалось", output)
         launch.assert_not_called()
 
+    def test_switch_does_not_overlap_a_still_running_previous_cli_process(self):
+        previous = FakeProcess()
+        commands._CONNECT_PROCESS = previous
+        try:
+            with (
+                mock.patch.object(commands, "disconnect_cli", return_value=(0, "VPN stopped")),
+                mock.patch.object(commands, "launch_cli_connect") as launch,
+            ):
+                code, output = commands.connect_cli_location(
+                    ["connect", "-y", "-l", "Riga"], city="Riga",
+                    status_runner=lambda args, timeout=8: (
+                        0, "Connected to STOCKHOLM in TUN mode, running on tun0"
+                    ),
+                )
+        finally:
+            commands._CONNECT_PROCESS = None
+        self.assertEqual(code, 124)
+        self.assertIn("предыдущий процесс CLI ещё не завершился", output)
+        launch.assert_not_called()
+
     def test_switch_refuses_unknown_initial_status(self):
         with (
             mock.patch.object(commands, "disconnect_cli") as disconnect,
