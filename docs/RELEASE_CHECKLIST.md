@@ -211,7 +211,7 @@ Read `docs/NETWORKMANAGER_DHCP_DNS.md` before enabling general DNS changes.
 - [ ] Verify IPv4 and IPv6 DHCP methods, ignore-auto-dns flags, configured DNS/search domains and DNS priorities are displayed for each active profile.
 - [ ] Verify per-device effective IP4/IP6 DNS, gateways and addresses are displayed.
 - [ ] Verify DHCP4/DHCP6 option details and NetworkManager D-Bus device object paths are visible where provided.
-- [ ] Verify read-only D-Bus introspection reports `GetAppliedConnection` and `Reapply` availability for each active device; confirm no D-Bus mutation methods are called.
+- [ ] Verify read-only D-Bus introspection confirms the expected signatures of `GetAppliedConnection` and `Reapply` for each active device; confirm no D-Bus mutation methods are called.
 - [ ] Verify resolver-file symlink/target, nameservers, search domains and loopback/link-local stub detection.
 - [ ] Verify multiple active interfaces and DNS mismatch warnings on Debian 13.
 - [ ] Confirm the inventory action is read-only (no profile changes, no resolv.conf writes).
