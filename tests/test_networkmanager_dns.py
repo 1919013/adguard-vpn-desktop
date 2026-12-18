@@ -48,7 +48,7 @@ class NetworkManagerDNSInventoryTests(unittest.TestCase):
 
         def runner(argv, timeout=12):
             if "busctl" in argv:
-                return 0, "GetAppliedConnection method - (a{sa{sv}}t) -\nReapply method a{sa{sv}}tu -"
+                return 0, "GetAppliedConnection method u (a{sa{sv}}t) -\nReapply method a{sa{sv}}tu - -"
             if "general" in argv and "status" in argv:
                 return 0, "STATE:connected"
             if "device" in argv and "show" in argv:
@@ -106,7 +106,7 @@ class NetworkManagerDNSInventoryTests(unittest.TestCase):
 
         def runner(argv, timeout=12):
             calls.append(argv)
-            return 0, "GetAppliedConnection method - (a{sa{sv}}t) -\nReapply method a{sa{sv}}tu -"
+            return 0, "GetAppliedConnection method u (a{sa{sv}}t) -\nReapply method a{sa{sv}}tu - -"
 
         inventory = NetworkManagerDNSInventory(runner=runner)
         result = inventory._inspect_dbus_device(
@@ -152,4 +152,4 @@ if __name__ == "__main__":
     unittest.main()
         def runner(argv, timeout=12):
             calls.append(argv)
-            return 0, "GetAppliedConnection method - (a{sa{sv}}t) -\nReapply method a{sa{sv}}tu -"
+            return 0, "GetAppliedConnection method u (a{sa{sv}}t) -\nReapply method a{sa{sv}}tu - -"
