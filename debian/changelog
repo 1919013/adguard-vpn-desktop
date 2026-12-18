@@ -1,3 +1,15 @@
+adguard-vpn-desktop (0.2.17) unstable; urgency=medium
+
+  * Safely switch VPN locations by confirming the old session is disconnected before starting the selected server.
+  * Hold one re-entrant lifecycle lock across disconnect/connect and wait for the previous CLI process to exit before relaunch.
+  * Verify that the CLI actually connected to the requested location; do not report success for a different server.
+  * Add read-only DNS diagnostics for systemd-resolved, /etc/resolv.conf, NetworkManager DNS and AdGuard VPN CLI configuration/status.
+  * Clarify the distinction between the CLI Change system DNS setting, temporary NetworkManager DNS on physical devices, and the VPN TUN interface.
+  * Rename the information tab to “Инфо об AdG GUI” and update Russian/English navigation, Help and documentation.
+  * Add regression tests for server switching, location verification, DNS diagnostics and the renamed tab.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Fri, 18 Dec 2026 12:00:00 +0300
+
 adguard-vpn-desktop (0.2.16) unstable; urgency=medium
 
   * Launch long-lived VPN connect operations without capturing stdout/stderr pipes that can remain open in the background process.
