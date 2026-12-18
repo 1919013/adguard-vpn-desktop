@@ -16,7 +16,7 @@ class VPNService:
         self,
         runner: Runner = run_cli,
         cli_path: str = CLI,
-        connector=launch_cli_connect,
+        connector=connect_cli_location,
         disconnector=disconnect_cli,
     ):
         self.runner = runner
@@ -41,7 +41,7 @@ class VPNService:
             if not city:
                 return 2, "Название города не может быть пустым."
             args.extend(["-l", city])
-        return connect_cli_location(
+        return self.connector(
             args, city=city, cli_path=self.cli_path,
             status_runner=self.runner, timeout=75
         )
