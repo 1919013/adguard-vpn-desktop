@@ -1,0 +1,116 @@
+# NetworkManager, DHCP and DNS safety design (Debian 13)
+
+Status: research/design only. General-purpose NetworkManager DNS switching is
+not yet implemented. The current DNS tab remains limited to its explicitly
+allowlisted test profiles until implementation and real Debian 13 tests pass.
+
+## 1. DHCP DNS is independent of DHCP addressing
+
+A connection using `ipv4.method=auto` or `ipv6.method=auto` can receive
+addresses, routes, gateways, DNS servers and search domains automatically.
+NetworkManager's `ipv4.ignore-auto-dns` and `ipv6.ignore-auto-dns` control
+whether automatically received DNS/search values are used. When true,
+automatically received DNS/search values for that family are ignored and
+manually configured values are used instead. This does not itself disable
+DHCP addressing, but changing a saved profile is persistent and must not be
+used as an undocumented temporary override.
+
+## 2. Multiple active interfaces
+
+Ethernet and Wi-Fi can both be active and contribute DNS. NetworkManager's
+DNS priority orders DNS contributions across active connections: lower
+numeric values have higher priority. Negative values have special exclusion
+semantics and can exclude DNS from connections with higher numeric priority.
+This is powerful but unsafe to change without enumerating every active
+connection and preserving the previous values. IPv4 and IPv6 must be examined
+separately. Never assume the default-route interface is the only DNS source.
+
+## 3. Required behavior for ADGuard VPN Desktop
+
+Before any future general DNS write operation:
+
+1. Discover every active NetworkManager connection and device: UUID, type,
+   IPv4/IPv6 methods, DHCP/RA state, auto-DNS flags, manual DNS, search
+   domains, DNS priorities, routes and gateways.
+2. Identify who owns `/etc/resolv.conf` and detect the active DNS backend:
+   NetworkManager default handling, systemd-resolved, resolvconf, dnsmasq,
+   or another local stub/forwarder.
+3. Do not replace a local stub resolver's upstream blindly.
+4. Save a complete, versioned snapshot before changes. Preserve IPv4 and
+   IPv6 independently, including search domains, DHCP/RA behavior, routes,
+   gateways and per-connection priorities.
+5. Prefer a verified runtime-only change scoped to the active connection or
+   device. Do not persistently edit saved connection profiles for a temporary
+   VPN session.
+6. If runtime-only apply/restore cannot be verified on the installed
+   NetworkManager version, refuse the write rather than guessing.
+7. Verify the effective resolver list after applying and verify that each
+   intended resolver is routed through the expected VPN TUN.
+8. Restore the exact prior state after VPN disconnect, GUI exit, helper
+   failure, NetworkManager reconnect, DHCP renewal and reboot recovery.
+9. Detect connections activated while protection is enabled. Either safely
+   include them or stop claiming DNS protection; never silently leave a new
+   interface contributing an unprotected resolver.
+10. If restoration fails, report it clearly and provide a safe recovery path.
+    A successful command exit alone is not proof of correct DNS state.
+
+## 4. What must not be done
+
+- Do not disable DHCP just to set DNS.
+- Do not overwrite `/etc/resolv.conf` directly when a resolver manager owns it.
+- Do not persistently set `ignore-auto-dns` without explicit consent and a
+  reversible saved-state design.
+- Do not change routes, gateways, address methods or DHCP options as a side
+  effect of a DNS operation.
+- Do not assume IPv4 settings cover IPv6.
+- Do not assume the first active interface is the only DNS source.
+- Do not claim that blocking port 53 prevents DoH or DoT, which can use other
+  ports.
+
+## 5. DHCP gateway DNS and VPN DNS
+
+When a router supplies its address as DNS through DHCP, NetworkManager may
+include that resolver in the effective DNS configuration. If the product
+requires all system DNS to use the VPN resolver, it must account for every
+active connection contributing DNS. Simply appending the VPN resolver may
+leave the gateway resolver available and permit queries to bypass the VPN,
+depending on resolver ordering and routing.
+
+The correct implementation depends on the active DNS backend and topology.
+With NetworkManager's default DNS handling, auto-DNS flags and DNS priority
+affect which servers are contributed. With systemd-resolved or another
+caching plugin, per-link DNS routing domains and split-DNS behavior also
+matter. Detect the backend; do not assume one universal implementation.
+
+## 6. Safe development and test plan
+
+- Read-only inventory first; no system DNS mutation during discovery.
+- Unit tests for multiple active connections, DHCP-provided IPv4 DNS,
+  DHCPv6/RA DNS, multiple search domains, mixed priorities, and a secondary
+  interface becoming active while VPN is on.
+- Snapshot/restore tests for empty/absent properties, IPv4-only, IPv6-only
+  and dual-stack connections.
+- Fault injection for helper crash, NetworkManager restart, reconnect,
+  DHCP renewal and failed restoration.
+- Real Debian 13 tests with Ethernet and Wi-Fi separately and simultaneously.
+- Capture DNS traffic with tcpdump/tshark and verify IPv4 and IPv6 paths.
+- Confirm DNS uses the expected VPN route and restoration returns to the
+  DHCP/gateway DNS after disconnect.
+- Keep DoH/DoT limitations explicit in UI and help.
+
+## 7. Project-specific baseline to preserve
+
+Previously inspected on the project owner's Debian 13 system:
+- NetworkManager managed `Wired connection 1` on `enp1s0` and Wi-Fi
+  profile `DOD` on `wlp2s0`.
+- Both profiles used automatic addressing; `ignore-auto-dns` was false,
+  so DHCP-provided DNS was accepted.
+- The observed system resolver configuration used `192.168.17.3`.
+- systemd-resolved was not active/available in that inspection.
+
+These are historical observations, not hard-coded assumptions. Discover
+current state on every run.
+
+## References
+
+See [RESEARCH_SOURCES.md](RESEARCH_SOURCES.md) for the source register.
