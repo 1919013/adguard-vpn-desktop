@@ -31,7 +31,7 @@ def _runner(argv: list[str], timeout: int = 12) -> tuple[int, str]:
         return 1, str(exc)
 
 
-def _split_nmcli(output: str) -> list[str]:
+def _split_nmcli(output: str) -> list[list[str]]:
     """Split nmcli terse fields, respecting its backslash escaping."""
     rows = []
     for line in output.splitlines():
@@ -40,7 +40,7 @@ def _split_nmcli(output: str) -> list[str]:
             if escaped:
                 current.append(char)
                 escaped = False
-            elif char == "\\\\":
+            elif char == chr(92):
                 escaped = True
             elif char == ":":
                 fields.append("".join(current))
@@ -48,7 +48,7 @@ def _split_nmcli(output: str) -> list[str]:
             else:
                 current.append(char)
         if escaped:
-            current.append("\\\\")
+            current.append(chr(92))
         fields.append("".join(current))
         if any(fields):
             rows.append(fields)
