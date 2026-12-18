@@ -276,6 +276,7 @@ def build_dns_tab(client=None):
             f"Провайдер: {data.get('provider')}\n"
             f"Устройства: {', '.join(data.get('devices', []))}\n"
             f"Серверы: {', '.join(data.get('servers', []))}\n"
+            f"VPN TUN: {data.get('tunnel', 'не указан')}\n"
             "Исходные параметры сохранены в защищённом системном состоянии."
         )
 
