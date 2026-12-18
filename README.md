@@ -92,3 +92,10 @@ questions; it does not bypass sudo/polkit authentication.
 This is a documented follow-up, not a claim that the fix is already
 implemented or verified. See
 [the release checklist](docs/RELEASE_CHECKLIST.md), section 8.
+
+
+## Debian 13 DNS, DHCP and NetworkManager
+
+The design and safety requirements for DNS management are documented in [NETWORKMANAGER_DHCP_DNS.md](docs/NETWORKMANAGER_DHCP_DNS.md). It covers DHCP-provided gateway DNS, multiple active interfaces, IPv4/IPv6 and NetworkManager. This is research and an implementation requirement, not a claim that general-purpose DNS management is already available. The DNS tab remains limited to test profiles until implementation and real-system verification are complete.
+
+All consulted external sources and concise descriptions are collected in [RESEARCH_SOURCES.md](docs/RESEARCH_SOURCES.md). This is a source-project document and must be excluded from the Debian package.
