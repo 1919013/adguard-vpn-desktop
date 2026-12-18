@@ -92,6 +92,38 @@ class NetworkManagerDNSInventoryTests(unittest.TestCase):
         self.assertIn("DHCP4.OPTION[1]", wired)
         self.assertIn("GENERAL.DBUS-PATH", wired)
 
+
+    def test_dbus_device_introspection_reports_required_methods_without_mutation(self):
+        calls = []
+
+        def runner(argv, timeout=12):
+            calls.append(argv)
+            return 0, "\\n".join([
+                "GetAppliedConnection method - (a{sa{sv}}t) -",
+                "Reapply method a{sa{sv}}tu -",
+            ])
+
+        inventory = NetworkManagerDNSInventory(runner=runner)
+        result = inventory._inspect_dbus_device(
+            "/org/freedesktop/NetworkManager/Devices/2"
+        )
+        self.assertTrue(result["available"])
+        self.assertTrue(result["get_applied_connection"])
+        self.assertTrue(result["reapply"])
+        self.assertEqual(len(calls), 1)
+        self.assertIn("introspect", calls[0])
+
+    def test_dbus_device_introspection_rejects_untrusted_object_path(self):
+        calls = []
+        inventory = NetworkManagerDNSInventory(
+            runner=lambda argv, timeout=12: calls.append(argv) or (0, "")
+        )
+        result = inventory._inspect_dbus_device(
+            "/org/freedesktop/NetworkManager/Settings/1"
+        )
+        self.assertFalse(result["available"])
+        self.assertFalse(calls)
+
     def test_loopback_stub_is_detected(self):
         with tempfile.TemporaryDirectory() as directory:
             resolv = Path(directory) / "resolv.conf"
