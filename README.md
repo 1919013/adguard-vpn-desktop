@@ -109,3 +109,6 @@ AdGuard's CLI developer has explained in
 system DNS setting is supported in a systemd environment and that a public
 system resolver may still be redirected by the CLI. Therefore the CLI warning
 alone is not proof of a DNS leak; actual DNS traffic still requires testing. This upstream note concerns public resolvers and does not establish behavior for a private/local LAN DNS server; the GUI diagnostic identifies non-public resolver addresses.
+
+
+Networking and DNS research sources are collected in [docs/REFERENCE_SOURCES.md](docs/REFERENCE_SOURCES.md); the DHCP/RA and NetworkManager DNS design notes are in [docs/dns.md](docs/dns.md). The reference bibliography is intentionally not included in the Debian installation package.
