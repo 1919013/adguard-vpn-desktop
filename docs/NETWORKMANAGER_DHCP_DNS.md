@@ -125,7 +125,11 @@ loopback/link-local resolver stubs and mismatches between per-link DNS and
 `/etc/resolv.conf`.
 
 No DNS write path is enabled. Both temporary apply and restore deliberately
-fail closed. The existing allowlisted test-profile manager remains separate.
+fail closed. The inventory now also performs read-only D-Bus introspection for
+active device object paths and reports whether `GetAppliedConnection` and
+`Reapply` are exposed by the installed NetworkManager Device interface. This
+proves method availability only; it does not call either method or prove that
+DNS settings can be changed and restored at runtime. The existing allowlisted test-profile manager remains separate.
 This is intentional: an nmcli profile modification is persistent, while a
 correct temporary change requires a verified NetworkManager D-Bus applied
 connection snapshot/update/restore lifecycle, plus handling of new links,
