@@ -114,3 +114,20 @@ current state on every run.
 ## References
 
 See [RESEARCH_SOURCES.md](RESEARCH_SOURCES.md) for the source register.
+
+## 8. Current implementation status
+
+The first implementation step is present in `services/networkmanager_dns.py`:
+read-only inventory of active connections, per-profile IPv4/IPv6 DHCP and
+DNS properties, per-device effective DNS, and resolver-file ownership/path.
+The DNS tab exposes this through “Проверить все подключения”. It reports
+loopback/link-local resolver stubs and mismatches between per-link DNS and
+`/etc/resolv.conf`.
+
+No DNS write path is enabled. Both temporary apply and restore deliberately
+fail closed. The existing allowlisted test-profile manager remains separate.
+This is intentional: an nmcli profile modification is persistent, while a
+correct temporary change requires a verified NetworkManager D-Bus applied
+connection snapshot/update/restore lifecycle, plus handling of new links,
+DHCP renewals and backend-specific split DNS. Do not remove this guard until
+that lifecycle has automated tests and real Debian 13 integration evidence.
