@@ -123,7 +123,7 @@ class NetworkManagerDNSInventoryTests(unittest.TestCase):
         inventory = NetworkManagerDNSInventory(
             runner=lambda argv, timeout=12: (
                 0,
-                "GetAppliedConnection method u a{sa{sv}}t -\n"
+                "GetAppliedConnection method u a{sv}t -\n"
                 "Reapply method a{sa{sv}}tu - -",
             )
         )
