@@ -56,7 +56,7 @@ def _split_nmcli(output: str) -> list[str]:
 
 
 def _csv_values(value: str) -> list[str]:
-    return [item.strip() for item in re.split(r"[,;\\s]+", value or "") if item.strip()]
+    return [item.strip() for item in re.split(r"[,;\s]+", value or "") if item.strip()]
 
 
 def _valid_ip_list(values: list[str]) -> tuple[list[str], list[str]]:
