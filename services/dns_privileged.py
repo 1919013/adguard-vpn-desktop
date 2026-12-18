@@ -460,7 +460,8 @@ class TemporaryDNSHelper:
             return {"active": False}
         return {"active": True, "provider": state.get("provider"),
                 "devices": state.get("applied_devices", []),
-                "servers": state.get("servers", []), "phase": state.get("phase")}
+                "servers": state.get("servers", []), "tunnel": state.get("tunnel"),
+                "phase": state.get("phase")}
 
     def watchdog_once(self) -> bool:
         """Restore on VPN loss and re-install DNS egress protection if nftables was reset."""
