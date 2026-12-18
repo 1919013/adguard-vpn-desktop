@@ -164,5 +164,61 @@ class NetworkManagerDNSInventoryTests(unittest.TestCase):
             inventory.restore_temporary_dns()
 
 
+    def test_applied_snapshot_contains_only_dns_properties_and_decodes_ip_bytes(self):
+        from services.networkmanager_dns import _sanitize_applied_dns
+
+        settings = {
+            "connection": {"uuid": "uuid-1", "id": "Private profile name"},
+            "ipv4": {
+                "dns": [bytes([1, 1, 1, 1])],
+                "dns-data": [{"address": "8.8.8.8", "gateway": "192.0.2.1"}],
+                "ignore-auto-dns": True,
+                "dns-search": ["example.test"],
+                "dns-priority": -50,
+                "password": "must-not-leak",
+            },
+            "ipv6": {
+                "dns": [[0x20, 0x01, 0x48, 0x60, 0x48, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, 0x88, 0x88]],
+                "ignore-auto-dns": False,
+            },
+            "vpn": {"secrets": {"token": "must-not-leak"}},
+        }
+        result = _sanitize_applied_dns(settings, 42, "uuid-1")
+        self.assertEqual(result["connection_uuid"], "uuid-1")
+        self.assertEqual(result["version_id"], 42)
+        self.assertEqual(result["families"]["ipv4"]["dns_servers"], ["1.1.1.1", "8.8.8.8"])
+        self.assertEqual(result["families"]["ipv6"]["dns_servers"], ["2001:4860:4860::8888"])
+        self.assertNotIn("password", str(result))
+        self.assertNotIn("token", str(result))
+        self.assertNotIn("Private profile name", str(result))
+
+    def test_applied_snapshot_rejects_changed_connection_uuid(self):
+        from services.networkmanager_dns import _sanitize_applied_dns
+
+        with self.assertRaisesRegex(NetworkManagerDNSError, "UUID"):
+            _sanitize_applied_dns(
+                {"connection": {"uuid": "different"}, "ipv4": {}, "ipv6": {}},
+                1,
+                "expected",
+            )
+
+    def test_snapshot_reader_is_injected_and_versioned(self):
+        reader_calls = []
+        def reader(path):
+            reader_calls.append(path)
+            return (
+                {"connection": {"uuid": "uuid-2"}, "ipv4": {"dns": ["9.9.9.9"]}},
+                77,
+            )
+        inventory = NetworkManagerDNSInventory(applied_connection_reader=reader)
+        result = inventory._get_applied_dns_snapshot(
+            "/org/freedesktop/NetworkManager/Devices/4", "uuid-2"
+        )
+        self.assertTrue(result["available"])
+        self.assertEqual(result["version_id"], 77)
+        self.assertEqual(result["families"]["ipv4"]["dns_servers"], ["9.9.9.9"])
+        self.assertEqual(reader_calls, ["/org/freedesktop/NetworkManager/Devices/4"])
+
+
 if __name__ == "__main__":
     unittest.main()
