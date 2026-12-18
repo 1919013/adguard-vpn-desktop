@@ -1,6 +1,7 @@
 """DNS provider selection and temporary NetworkManager DNS controls."""
 from __future__ import annotations
 
+import ipaddress
 import os
 import subprocess
 import threading
@@ -80,6 +81,19 @@ class DNSController:
             ]
             lines.append(" Содержимое DNS-директив:")
             lines.extend("  " + item for item in selected[:20] or ["  (директивы не найдены)"])
+            for item in selected:
+                if item.startswith("nameserver "):
+                    address = item.split(None, 1)[1]
+                    try:
+                        parsed = ipaddress.ip_address(address)
+                    except ValueError:
+                        continue
+                    if not parsed.is_global:
+                        lines.append(
+                            f" DNS {parsed} не является публичным глобальным адресом. "
+                            "Пояснение AdGuard о перенаправлении публичных DNS "
+                            "нельзя автоматически переносить на этот локальный/служебный DNS."
+                        )
         except OSError as exc:
             lines.append(" /etc/resolv.conf: ошибка чтения: " + str(exc))
 
