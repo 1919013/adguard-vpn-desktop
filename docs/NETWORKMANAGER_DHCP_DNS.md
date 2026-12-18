@@ -126,8 +126,9 @@ loopback/link-local resolver stubs and mismatches between per-link DNS and
 
 No DNS write path is enabled. Both temporary apply and restore deliberately
 fail closed. The inventory now also performs read-only D-Bus introspection for
-active device object paths and reports whether `GetAppliedConnection` and
-`Reapply` are exposed by the installed NetworkManager Device interface. This
+active device object paths and verifies the documented input/output D-Bus
+signatures of `GetAppliedConnection` and `Reapply` on the installed
+NetworkManager Device interface. This
 proves method availability only; it does not call either method or prove that
 DNS settings can be changed and restored at runtime. The existing allowlisted test-profile manager remains separate.
 This is intentional: an nmcli profile modification is persistent, while a
