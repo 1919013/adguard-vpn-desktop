@@ -203,3 +203,14 @@ Read `docs/NETWORKMANAGER_DHCP_DNS.md` before enabling general DNS changes.
 - [ ] Test on real Debian 13 with wired and wireless interfaces individually and simultaneously; record tcpdump/tshark evidence.
 - [ ] Document that DNS port-53 protection does not cover DoH/DoT on other ports.
 - [ ] Keep research sources and concise descriptions in `docs/RESEARCH_SOURCES.md`; ensure that file is excluded from the Debian package.
+
+
+### 9.1. Read-only NetworkManager inventory implementation
+
+- [ ] Verify the DNS tab's “Проверить все подключения” button lists all active Ethernet/Wi-Fi connections and their UUIDs/devices.
+- [ ] Verify IPv4 and IPv6 DHCP methods, ignore-auto-dns flags, configured DNS/search domains and DNS priorities are displayed for each active profile.
+- [ ] Verify per-device effective IP4/IP6 DNS, gateways and addresses are displayed.
+- [ ] Verify resolver-file symlink/target, nameservers, search domains and loopback/link-local stub detection.
+- [ ] Verify multiple active interfaces and DNS mismatch warnings on Debian 13.
+- [ ] Confirm the inventory action is read-only (no profile changes, no resolv.conf writes).
+- [ ] Keep temporary DNS apply/restore blocked until the NetworkManager D-Bus applied-connection lifecycle and exact rollback are implemented and tested.
