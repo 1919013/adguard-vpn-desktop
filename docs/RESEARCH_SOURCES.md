@@ -90,10 +90,11 @@ installation manifest.
     Must be evaluated carefully against runtime-only semantics; do not assume
     a generic connection update is temporary.
 
-15. NetworkManager D-Bus API — Device.Reapply
+15. NetworkManager D-Bus API — Device.GetAppliedConnection and Reapply
     https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.Device.html
-    Documents reapplying connection settings to an active device. Relevant
-    to the future runtime update/rollback design and version compatibility.
+    Documents the read-only applied-connection snapshot, its version ID, and
+    the constraints on reapplying active settings. Used for DNS-only snapshot
+    extraction and to plan (but not enable) future version-guarded updates.
 
 16. NetworkManager CLI — nmcli manual
     https://networkmanager.dev/docs/api/latest/nmcli.html
