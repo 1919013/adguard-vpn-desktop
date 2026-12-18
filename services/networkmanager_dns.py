@@ -137,6 +137,52 @@ class NetworkManagerDNSInventory:
             result["error"] = str(exc)
         return result
 
+    def _inspect_dbus_device(self, device_path: str | None) -> dict:
+        """Read-only introspection of the active device D-Bus API."""
+        if not device_path or not re.fullmatch(
+            r"/org/freedesktop/NetworkManager/Devices/[0-9]+", device_path
+        ):
+            return {
+                "device_path": device_path,
+                "available": False,
+                "get_applied_connection": False,
+                "reapply": False,
+                "error": "Нет проверенного D-Bus object path устройства.",
+            }
+        code, output = self.runner([
+            "busctl", "--system", "--no-pager", "introspect",
+            "org.freedesktop.NetworkManager", device_path,
+            "org.freedesktop.NetworkManager.Device",
+        ])
+        if code:
+            return {
+                "device_path": device_path,
+                "available": False,
+                "get_applied_connection": False,
+                "reapply": False,
+                "error": output or "D-Bus introspection failed",
+            }
+        methods = {}
+        for line in output.splitlines():
+            columns = line.split()
+            if len(columns) >= 2 and columns[1] == "method":
+                methods[columns[0]] = line.strip()
+        get_applied = "GetAppliedConnection" in methods
+        reapply = "Reapply" in methods
+        return {
+            "device_path": device_path,
+            "available": True,
+            "get_applied_connection": get_applied,
+            "reapply": reapply,
+            "methods": {
+                name: methods[name]
+                for name in ("GetAppliedConnection", "Reapply")
+                if name in methods
+            },
+            "error": None if get_applied and reapply else
+                "Один или оба требуемых метода отсутствуют в интерфейсе Device.",
+        }
+
     def inspect(self) -> dict:
         # Verify NetworkManager is actually available before trusting nmcli output.
         self._run(["nmcli", "--colors", "no", "general", "status"])
@@ -179,6 +225,14 @@ class NetworkManagerDNSInventory:
                     settings[fields[0]] = ":".join(fields[1:])
             connection["settings"] = settings
 
+        dbus_devices = []
+        for device in devices:
+            path = device["raw"].get("GENERAL.DBUS-PATH")
+            dbus_devices.append({
+                "device": device.get("device"),
+                **self._inspect_dbus_device(path),
+            })
+
         resolver = self._resolver_file()
         active_dns = []
         for device in devices:
@@ -211,6 +265,7 @@ class NetworkManagerDNSInventory:
             "networkmanager_available": True,
             "active_connections": active,
             "devices": devices,
+            "dbus_devices": dbus_devices,
             "resolver": resolver,
             "effective_interface_dns": active_dns,
             "invalid_dns_values": invalid,
