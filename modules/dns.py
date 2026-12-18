@@ -176,7 +176,7 @@ def build_dns_tab(manager: DNSManager | None = None):
         for device in data.get("devices", []):
             lines.append(f"\nУстройство: {device.get('device')}")
             for key, value in device.get("raw", {}).items():
-                if key.startswith(("IP4.", "IP6.")):
+                if key.startswith(("IP4.", "IP6.", "DHCP4.", "DHCP6.")) or key == "GENERAL.DBUS-PATH":
                     lines.append(f"{key}: {value}")
         resolver = data.get("resolver", {})
         lines.extend([
