@@ -867,7 +867,9 @@ Research bibliography: `docs/REFERENCE_SOURCES.md` (repository-only; intentional
 - [x] **Implementation:** stopped using saved profile DNS addresses as a restoration recipe. The helper now records active device identity/connection UUID and restores a still-matching connection with `nmcli device reapply`, allowing NetworkManager to apply its current profile and current DHCP/RA-derived state.
 - [x] **Fail-safe restore:** verify the active connection UUID again after reapply; verify system name resolution before removing the DNS egress guard; retain the state file and guard for watchdog retry if reapply or resolver verification fails.
 - [x] **Regression tests added:** simulate two active physical connections, changed DHCPv4 DNS and changed IPv6 DNS advertisement during the temporary override, and a failed reapply that must preserve recovery state and the guard.
-- [ ] Run the updated Python test suite and Debian package CI; record actual results before considering the code change CI-verified.
+- [x] Updated Python unit tests passed: 182 tests on Python 3.11 and 3.13 (latest run 50289974554; PR run 50289982135).
+- [x] Python compile/check workflow passed (run 50289982058).
+- [ ] Debian 0.2.18 package build and artifact inspection are still pending (run 50289981996).
 - [ ] **Critical manual acceptance:** on Debian 13, prove that DNS from DHCP/router and DHCPv6/RA is restored after lease/advertisement changes while the GUI override is active. The unit tests are simulations, not proof of real NetworkManager behavior.
 - [ ] Preserve and test DHCP-provided IPv4 DNS, DHCPv6/RA DNS, DNS search domains and routing domains. Verify that DHCP DNS returns after restore without stale overrides.
 - [ ] Test DHCP lease renewal and router DNS changes while temporary GUI DNS is active.
