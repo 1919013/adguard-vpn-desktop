@@ -183,8 +183,10 @@ class NetworkManagerDNSInventory:
         for device in devices:
             raw = device["raw"]
             for key in ("IP4.DNS", "IP6.DNS"):
-                if raw.get(key):
-                    active_dns.extend(_csv_values(raw[key]))
+                for actual_key, value in raw.items():
+                    if actual_key == key or actual_key.startswith(key + "["):
+                        if value:
+                            active_dns.extend(_csv_values(value))
         active_dns, invalid = _valid_ip_list(active_dns)
         resolver_dns = resolver["nameservers"]
         warnings = []
