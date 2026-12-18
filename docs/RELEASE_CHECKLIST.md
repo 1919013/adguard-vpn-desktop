@@ -798,3 +798,41 @@ This is an intentional fail-closed safety check: restore must not proceed while 
 - [ ] Test on Debian 13/CLI 1.8.3 with connected, cleanly disconnected, CLI-logged-out-but-stale-TUN, orphaned-process, and stale-route scenarios.
 - [ ] Keep the restore block in place whenever VPN state is uncertain; never weaken the safety check merely to make the restore button proceed.
 
+
+
+### User acceptance issue 3 — disconnect, backup restore, reconnect, and DNS warning
+
+The user tested the following sequence in the Program tab / Connection tab:
+
+1. Pressed disconnect. CLI output reported `VPN stopped`, `You are now disconnected`, and the follow-up status check reported `VPN is disconnected`.
+2. After disconnect, the restore operation reported:
+   - `Восстановлена версия: 1.9.3`
+   - `Предыдущая версия: 1.9.3`
+   - `Автоматическая точка отката: 20261218T091153129190Z-v1.9.3`
+3. Connected again. The GUI reported that connection was confirmed by `status`, and the CLI reported `Connected to STOCKHOLM in TUN mode, running on tun0`.
+4. A terminal check of `adguardvpn-cli status` independently confirmed the same STOCKHOLM/TUN/tun0 state.
+5. Both GUI and terminal output included: `Warning: System DNS could not be configured. DNS queries may bypass the VPN tunnel`; the CLI says its DNS configuration was saved to `/home/vk/.local/share/adguardvpn-cli/resolv.conf`.
+
+- [ ] Verify that the GUI disconnect action waits for and confirms the real disconnected state, and that CLI process, TUN interface, and TUN routes are cleaned up.
+- [ ] Verify backup restore succeeds only after a confirmed clean disconnect; record the selected backup identity, restored version, previous version, and automatic rollback-point identity.
+- [ ] Investigate why restored version and previous version both report `1.9.3`; determine whether this is correct for the selected backup or indicates that the backup selection/version metadata is misleading. Do not assume a defect without checking the backup manifest and installed CLI version.
+- [ ] Verify that the automatic rollback point is actually created, integrity-checked, retained until post-restore validation succeeds, and usable if restore validation fails.
+- [ ] After restore, verify the installed CLI executable's actual version and integrity using supported CLI/package metadata; do not rely only on the GUI's success message.
+- [ ] Verify reconnect after restore uses the shared VPN lifecycle and bounded status confirmation; compare the GUI result with a terminal `adguardvpn-cli status` check.
+- [ ] Investigate the repeated `System DNS could not be configured` warning on Debian 13/CLI 1.9.3. Determine why CLI cannot configure system DNS, inspect the supported resolver-management integration and current `/etc/resolv.conf` ownership/management, and distinguish this warning from VPN tunnel connectivity.
+- [ ] Explain clearly in the GUI that the VPN tunnel can be connected while system DNS configuration has failed, and that DNS queries may bypass the tunnel; do not present this as a fully healthy/protected state.
+- [ ] Do not automatically replace or symlink `/etc/resolv.conf`, alter NetworkManager profiles, or apply the saved CLI resolver file without explicit user authorization and a reversible, documented plan.
+- [ ] Test disconnect → restore → reconnect on Debian 13, including CLI status checks before and after each operation, and verify DNS behavior separately.
+- [ ] Keep DNS-related acceptance items unchecked until actual resolver behavior and traffic routing have been verified.
+
+### User acceptance issue 4 — rename the project information tab
+
+The user requests that the tab currently named **«Информация об ADGuard»** be renamed to **«Инфо об AdG GUI»** so that users do not mistake the GUI wrapper for an official AdGuard application.
+
+- [ ] Rename the visible tab title consistently to exactly `Инфо об AdG GUI` in the supported UI languages where applicable.
+- [ ] Review the tab contents and wording so they clearly identify this project as an independent graphical wrapper for the official AdGuard VPN CLI, not the official AdGuard application.
+- [ ] Update tab purpose text, in-app Help, browser-openable Help, screenshots/documentation references, and release notes where the old tab name appears as a UI label.
+- [ ] Preserve the actual project identity, repository link, license, and attribution; do not rename the project/package itself unless separately requested.
+- [ ] Add/update UI tests for the exact tab label and verify the GTK tab layout at 1366×768 and smaller supported screen sizes.
+- [ ] Manually verify the renamed tab on Debian 13/Cinnamon and ensure no duplicate or stale tab title remains.
+
