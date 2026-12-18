@@ -45,11 +45,11 @@ def test_inventory_is_read_only_and_reports_multiple_active_connections(tmp_path
             return 0, "\n".join([
                 "GENERAL.DEVICE:enp1s0",
                 "GENERAL.TYPE:ethernet",
-                "IP4.DNS:192.168.17.3",
+                "IP4.DNS[1]:192.168.17.3",
                 "IP6.DNS:",
                 "GENERAL.DEVICE:wlp2s0",
                 "GENERAL.TYPE:wifi",
-                "IP4.DNS:192.168.17.4",
+                "IP4.DNS[1]:192.168.17.4",
                 "IP6.DNS:",
             ])
         if "connection" in argv and "--active" in argv:
