@@ -4,18 +4,18 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 **Before every release:** follow the [release completeness and regression checklist](docs/RELEASE_CHECKLIST.md). A green CI build does not prove that the application works safely on a real Debian system.
 
-## Implemented in branch 0.2.16
+## Implemented in branch 0.2.17
 
-- AdGuard VPN CLI connection, disconnection, status and location selection.
+- AdGuard VPN CLI connection, disconnection, status and location selection, including safe server switching with disconnect confirmation, one shared lifecycle lock and verification of the actual selected location.
 - Last-known-good location cache: saved locations appear immediately; refresh is asynchronous and failed/empty responses never erase the previous list.
 - Program AdGuard tab: CLI detection, version, build ID and calculated SHA-256 of the executable, update checks, update with pre-update backup, installation backup/list/restore with rollback point, and VPN connect/disconnect via CLI.
 - Read-only discovery of network interfaces, IP addresses and NetworkManager device state.
 - Debian/Flatpak application catalog, search, custom executable paths, protected launch through VPN, and stop-routing without terminating the application.
-- DNS & Protection tab: provider/mode selection, custom IPv4/IPv6 resolver addresses, temporary DNS application to active Ethernet/Wi-Fi NetworkManager devices, and restoration.
+- DNS & Protection tab: provider/mode selection, custom IPv4/IPv6 resolver addresses, temporary DNS application to active physical Ethernet/Wi-Fi NetworkManager devices, restoration, and read-only diagnostics of systemd-resolved, /etc/resolv.conf, NetworkManager and CLI DNS settings.
 - Plain-DNS provider catalog: AdGuard DNS (default/non-filtering/family), Google Public DNS, Cloudflare (standard/security/family), Quad9 (security/unsecured), and OpenDNS.
 - Fixed privileged helper and polkit authorization; original DNS settings are stored in a root-owned mode-0600 state file. Saved NetworkManager profiles are not modified.
 - Temporary nftables guard drops classic UDP/TCP DNS port 53 outside loopback and the active VPN TUN; a watchdog monitors VPN state and retries restoration.
-- About tab with project purpose, version, license and author attribution.
+- “About AdG GUI” tab with project purpose, version, license and author attribution.
 - Every tab now has a short purpose description below its heading; long tab labels wrap to two lines to keep navigation compact.
 - Dedicated Language tab persists the choice; Russian is complete, while the English translation is currently partial (tab names and purpose descriptions).
 - Applications tab integrates native AdGuard VPN CLI site exclusions for exact domains and wildcard domain zones in the General exclusion list; it does not change the active VPN mode automatically.
@@ -28,7 +28,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 ## Limitations and release status
 
-- Version 0.2.16 is a **preview build for controlled testing**, not a production-ready release. All 172 Python unit tests passed on Python 3.11 and 3.13 (CI run 50098256235); Python compile checks also passed (run 50098256339). The 0.2.16 Debian package build and real Debian 13 runtime acceptance are pending.
+- Version 0.2.17 is a **preview build for controlled testing**, not a production-ready release. New CI tests, Python compile checks and Debian package build are pending; real Debian 13/Cinnamon acceptance must be performed separately.
 - Only one protected application at a time is supported. D-Bus activation and already-running instances are refused.
 - Program update/backup/restore support the standard /opt/adguardvpn_cli installation only. User settings and credentials are not included in installation backups.
 - DNS apply requires a confirmed active VPN TUN. Resolver routes and DNS responses are checked before applying; failure triggers rollback.
@@ -68,7 +68,7 @@ idea: Karpushin Viktor — https://t.me/Karpuschin
 
 See [README.ru.md](README.ru.md) for Russian.
 
-## VPN connection reliability (0.2.16)
+## VPN connection and server switching (0.2.17)
 
 The Connection tab, favorite-server action and Program tab now use one shared
 VPN lifecycle. The long-lived CLI connect process is launched without an
@@ -90,3 +90,22 @@ including fresh and cached authorization, cancellation, wrong password,
 disconnect/reconnect, backend timeout and repeated clicks. The earlier hang's
 precise root cause has not been conclusively proven. See section 8 of the
 [release checklist](docs/RELEASE_CHECKLIST.md).
+
+## DNS integration diagnostics (0.2.17)
+
+The CLI's `Change system DNS` option, the GUI's temporary NetworkManager DNS
+feature, and the VPN TUN interface are separate mechanisms. The DNS tab's
+provider selection changes only active physical Ethernet/Wi-Fi devices managed
+by NetworkManager; the TUN interface is used to route the selected resolver
+traffic through the VPN. Saved NetworkManager profiles are not edited.
+
+The new read-only diagnostic reports whether systemd-resolved is active, how
+`/etc/resolv.conf` is managed, current NetworkManager DNS values, and the
+relevant AdGuard VPN CLI configuration/status. It does not restart services,
+change resolver settings, or replace `/etc/resolv.conf`.
+
+AdGuard's CLI developer has explained in
+[issue #99](https://github.com/AdguardTeam/AdGuardVPNCLI/issues/99) that the
+system DNS setting is supported in a systemd environment and that a public
+system resolver may still be redirected by the CLI. Therefore the CLI warning
+alone is not proof of a DNS leak; actual DNS traffic still requires testing.
