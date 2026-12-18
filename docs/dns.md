@@ -23,24 +23,25 @@ For an automatically configured connection, NetworkManager's `ipv4.ignore-auto-d
 The privileged helper currently:
 
 - discovers active Ethernet/Wi-Fi devices dynamically;
-- records the active connection UUID and selected DNS properties from each connection profile;
+- records the active device name, type and connection UUID; it no longer snapshots profile DNS addresses as a restoration recipe;
 - uses `nmcli device modify` to temporarily set the chosen DNS servers on the active device and set `ignore-auto-dns=yes` for IPv4/IPv6;
 - verifies the active device DNS and system name resolution;
 - keeps a root-owned rollback state and watchdog;
-- restores the recorded DNS properties to the active device when the VPN stops or recovery is needed.
+- restores each still-matching active connection with `nmcli device reapply`, asking NetworkManager to reapply the current active profile and its current DHCP/RA-derived state instead of replaying old DNS IP addresses;
+- verifies that the system resolver works again before removing the DNS egress guard; if reapply or resolver verification fails, the state and guard remain for watchdog retry.
 
-NetworkManager documents `nmcli device modify` as a temporary change to the active device configuration; it is not saved to the connection profile. This is appropriate for a temporary feature, but it does not by itself prove that DHCP-provided DNS will be restored exactly.
+NetworkManager documents `nmcli device modify` as a temporary change to the active device configuration, not saved in the persistent profile. It documents `nmcli device reapply` as an attempt to apply the active connection's current configuration to the device. This is the selected restoration mechanism: it avoids restoring stale DNS addresses captured before a DHCP lease renewal. The helper matches the original active connection UUID again after reapply and does not apply the old state to a replacement connection.
 
-**Open integration risk:** the current snapshot reads DNS fields from the connection profile, not a complete snapshot of the effective live DNS state obtained from DHCP/RA. It also does not currently preserve all DNS search domains/routing domains. If the profile has no manual DNS and the router supplied a resolver through DHCP, the project must prove that clearing the temporary override and restoring automatic DNS causes NetworkManager to resume using the current DHCP/RA DNS without requiring a disruptive reconnect or waiting for a lease renewal.
+**Remaining integration risk:** command-level and mocked tests cannot prove the behavior of every NetworkManager version, DHCP client, DHCPv6/RA source or resolver backend. The actual Debian 13 tests below remain mandatory, especially lease renewal and changed router DNS while the temporary override is active. Search domains and routing domains must also be checked in the effective resolver state on the target system.
 
 A router/DHCP DNS address such as `192.168.x.x` is a private resolver on the local network. It is not equivalent to a public resolver such as a public DNS provider. Do not infer its behavior from AdGuard's note about public system resolvers.
 
 ## Required safe behavior
 
 - Keep the persistent NetworkManager connection profile unchanged unless the user explicitly approves a separate persistent configuration feature.
-- Snapshot the active connection identity (UUID), profile DNS properties, effective live IPv4/IPv6 DNS servers, DNS search domains/routing domains, and whether DNS came from DHCP/RA or a manual profile setting.
+- Record the active connection identity (UUID) and restore through NetworkManager's current active profile; do not replay stale DNS addresses captured before DHCP/RA renewal.
 - During the temporary override, ignore automatic DNS only for the active session/family where the selected DNS override is actually applied. Preserve address, gateway, routes, DHCP operation, IPv6 SLAAC/DHCPv6 and connection identity.
-- On restore, return the active device to the original profile behavior, not merely to a guessed list of DNS IP addresses. Verify that automatically supplied DNS becomes active again.
+- On restore, run `nmcli device reapply` for the same active connection UUID, then verify the system resolver before removing the DNS egress guard. On failure, retain recovery state and retry through the watchdog.
 - Handle DHCP lease renewal, router DNS changes, Wi-Fi roam, Ethernet/Wi-Fi activation/deactivation, device disappearance, profile replacement, VPN disconnect, CLI crash, watchdog restart and reboot.
 - If the original connection is disconnected or replaced, do not apply stale settings to a different connection that happens to reuse the same interface name. Reconcile by connection UUID and current device identity.
 - Keep the DNS egress guard active until DNS restoration is verified. If restoration fails, report it and keep recovery state for the watchdog; do not silently remove protection.
@@ -50,9 +51,9 @@ A router/DHCP DNS address such as `192.168.x.x` is a private resolver on the loc
 
 ## Required Debian 13 integration tests
 
-1. DHCPv4 supplies the router's private DNS address; apply GUI DNS, renew DHCP lease while active, restore, and verify the router DNS returns.
-2. DHCPv4 supplies a DNS address that changes during lease renewal; verify no stale server remains after restore.
-3. DHCPv6 and IPv6 router advertisements supply DNS; verify both apply and restore paths.
+1. DHCPv4 supplies the router's private DNS address; apply GUI DNS, renew DHCP lease while active, restore with `nmcli device reapply`, and verify the current router DNS returns.
+2. DHCPv4 supplies a DNS address that changes during lease renewal; verify the new lease DNS, not the pre-override snapshot, is active after restore.
+3. DHCPv6 and IPv6 router advertisements supply DNS; verify current DNS and search/routing domains after reapply on restore.
 4. Static DNS configured in a NetworkManager profile; verify exact preservation.
 5. Two active physical connections (Ethernet and Wi-Fi) with different DNS sources; verify both and their independent restoration.
 6. One physical interface disconnected/reconnected or Wi-Fi roamed while the temporary DNS is active.
