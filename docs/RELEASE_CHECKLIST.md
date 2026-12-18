@@ -836,3 +836,16 @@ The user requests that the tab currently named **«Информация об ADG
 - [ ] Add/update UI tests for the exact tab label and verify the GTK tab layout at 1366×768 and smaller supported screen sizes.
 - [ ] Manually verify the renamed tab on Debian 13/Cinnamon and ensure no duplicate or stale tab title remains.
 
+
+
+### User clarification — accept disconnect and backup restore result (2026-12-18)
+
+The user explicitly confirmed that the disconnect and backup-restore behavior described in User acceptance issue 3 is correct and does not need further investigation. Treat the observed sequence as accepted by the user:
+
+- [x] GUI disconnect reported `VPN is disconnected`.
+- [x] Backup restore completed and reported restored CLI version `1.9.3`.
+- [x] The displayed previous version was also `1.9.3`; the user confirmed this is expected and asked not to investigate the matching version values.
+- [x] The automatic rollback point was created and its identifier was displayed; the user accepted this result and does not request further checking of it.
+
+Do not reopen these accepted points as defects or ask the user to repeat these tests. This clarification does not waive the separate DNS warning investigation in User acceptance issue 3.
+
