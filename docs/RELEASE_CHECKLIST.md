@@ -184,3 +184,22 @@ Multiple rapid clicks can also start competing CLI operations.
 **Diagnostic status:** CLI 1.8.3 supports connect -y/--yes. The hang cause
 remains a hypothesis, not a confirmed root cause. Do not describe this fix as
 implemented until the above checks pass.
+
+
+## 9. NetworkManager, DHCP and DNS coexistence (Debian 13)
+
+Read `docs/NETWORKMANAGER_DHCP_DNS.md` before enabling general DNS changes.
+
+- [ ] Inventory every active NetworkManager connection, not only the default route: device, UUID, IPv4/IPv6 method, DHCP/RA state, auto-DNS flags, manual DNS, search domains, DNS priority, routes and gateways.
+- [ ] Detect the active resolver backend and ownership of `/etc/resolv.conf`; detect local stub resolvers such as systemd-resolved/dnsmasq.
+- [ ] Preserve DHCP and router-advertisement address, route and gateway behavior. DNS changes must not disable DHCP or rewrite unrelated settings.
+- [ ] Handle DHCP-provided gateway DNS explicitly. Do not leave an unprotected gateway resolver contributing DNS while claiming full VPN DNS protection.
+- [ ] Inspect and preserve IPv4 and IPv6 DNS independently, including automatically received search domains.
+- [ ] Account for multiple active interfaces (Ethernet + Wi-Fi) and DNS priority interactions. Test a secondary interface connecting while VPN is on.
+- [ ] Prefer verified runtime-only changes. Do not persistently modify saved NetworkManager profiles for temporary VPN DNS changes.
+- [ ] Capture a complete pre-change snapshot and restore exact prior state after disconnect, crash, helper failure, reconnect, DHCP renewal and reboot.
+- [ ] Verify effective DNS after apply and restore; verify resolver routes through the intended TUN and test IPv4 and IPv6 traffic.
+- [ ] Refuse unsafe or unknown resolver backends rather than guessing.
+- [ ] Test on real Debian 13 with wired and wireless interfaces individually and simultaneously; record tcpdump/tshark evidence.
+- [ ] Document that DNS port-53 protection does not cover DoH/DoT on other ports.
+- [ ] Keep research sources and concise descriptions in `docs/RESEARCH_SOURCES.md`; ensure that file is excluded from the Debian package.
