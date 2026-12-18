@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from core.commands import CLI, disconnect_cli, launch_cli_connect, run_cli
+from core.commands import CLI, connect_cli_location, disconnect_cli, run_cli
 from core.servers import parse_locations
 
 Runner = Callable[..., tuple[int, str]]
@@ -41,8 +41,9 @@ class VPNService:
             if not city:
                 return 2, "Название города не может быть пустым."
             args.extend(["-l", city])
-        return self.connector(
-            args, cli_path=self.cli_path, status_runner=self.runner, timeout=75
+        return connect_cli_location(
+            args, city=city, cli_path=self.cli_path,
+            status_runner=self.runner, timeout=75
         )
 
     def disconnect(self) -> tuple[int, str]:
