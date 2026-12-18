@@ -245,6 +245,25 @@ def connect_cli_location(
             args, cli_path=cli_path, status_runner=status_runner, timeout=timeout
         )
         if code == 0:
+            if city:
+                import re
+                match = re.search(
+                    r"(?im)^\s*Connected\s+to\s+(.+?)\s+in\s+(?:TUN|SOCKS)\s+mode\b",
+                    output,
+                )
+                target = city.split(",", 1)[0].strip().casefold()
+                if not match:
+                    return 1, (
+                        "VPN подключён, но CLI не позволил подтвердить выбранную локацию. "
+                        "Проверьте фактический сервер командой status.\n" + output
+                    )
+                actual = match.group(1).strip()
+                if target not in actual.casefold() and actual.casefold() not in target:
+                    return 1, (
+                        f"CLI подключил VPN к «{actual}», а был выбран сервер «{city}». "
+                        "Текущее подключение оставлено активным; успех переключения не подтверждён.\n"
+                        + output
+                    )
             return 0, "Переключение на выбранный сервер завершено.\n" + output
         return code, "Не удалось подключиться к выбранному серверу.\n" + output
     finally:
