@@ -214,7 +214,7 @@ def connect_cli_location(
 
             current = match.group(1).strip().casefold()
             target = city.split(",", 1)[0].strip().casefold()
-            if target and (target == current or target in current or current in target):
+            if target and target == current:
                 return 0, "VPN уже подключён к выбранной локации.\n" + status
 
             disconnect_code, disconnect_output = disconnect_cli(
@@ -260,7 +260,7 @@ def connect_cli_location(
                         "Проверьте фактический сервер командой status.\n" + output
                     )
                 actual = match.group(1).strip()
-                if target not in actual.casefold() and actual.casefold() not in target:
+                if target != actual.casefold():
                     return 1, (
                         f"CLI подключил VPN к «{actual}», а был выбран сервер «{city}». "
                         "Текущее подключение оставлено активным; успех переключения не подтверждён.\n"
