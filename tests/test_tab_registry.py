@@ -52,7 +52,7 @@ class TabRegistryTests(unittest.TestCase):
         language_source = (ROOT / "services" / "language.py").read_text(encoding="utf-8")
         self.assertIn("Программа\\nAdGuard", language_source)
         self.assertIn("Сетевые\\nинтерфейсы", language_source)
-        self.assertIn("Инфо об\nAdG GUI", language_source)
+        self.assertIn("Инфо об\\nAdG GUI", language_source)
 
 
 if __name__ == "__main__":
