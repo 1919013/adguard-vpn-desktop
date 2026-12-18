@@ -49,10 +49,13 @@ class NetworkManagerDNSInventoryTests(unittest.TestCase):
                     "GENERAL.TYPE:ethernet",
                     "IP4.DNS[1]:192.168.17.3",
                     "IP6.DNS:",
+                    "DHCP4.OPTION[1]:domain_name_servers = 192.168.17.3",
+                    "GENERAL.DBUS-PATH:/org/freedesktop/NetworkManager/Devices/2",
                     "GENERAL.DEVICE:wlp2s0",
                     "GENERAL.TYPE:wifi",
                     "IP4.DNS[1]:192.168.17.4",
                     "IP6.DNS:",
+                    "DHCP4.OPTION[1]:domain_name_servers = 192.168.17.4",
                 ])
             if "connection" in argv and "--active" in argv:
                 return 0, (
