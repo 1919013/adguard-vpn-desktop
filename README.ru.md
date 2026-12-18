@@ -44,6 +44,8 @@
 
 В docs/COMPONENT_REVIEW.md опубликован разбор четырёх проектов, их лицензий, архитектурных решений и того, что было принято или отклонено. Чужой исходный код, скриншоты и значки не копировались.
 
+Документация, использованная для исследования DNS и DHCP в Debian/NetworkManager и AdGuard VPN CLI, собрана в [docs/REFERENCE_SOURCES.md](docs/REFERENCE_SOURCES.md); анализ взаимодействия DHCP/RA, NetworkManager и временного DNS описан в [docs/dns.md](docs/dns.md). Файл ссылок не включён в Debian-пакет.
+
 Источники:
 - SpazzRabbit/adguardvpn-gui — MIT; ориентир по настольному интерфейсу и выбору локаций: https://github.com/SpazzRabbit/adguardvpn-gui
 - bernardopg/dms-adguard-vpn-plugin — MIT; разделение парсеров и сервиса, устойчивое обновление списка локаций: https://github.com/bernardopg/dms-adguard-vpn-plugin
