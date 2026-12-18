@@ -118,6 +118,22 @@ class NetworkManagerDNSInventoryTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertIn("introspect", calls[0])
 
+
+    def test_dbus_device_introspection_rejects_unexpected_method_signature(self):
+        inventory = NetworkManagerDNSInventory(
+            runner=lambda argv, timeout=12: (
+                0,
+                "GetAppliedConnection method u a{sa{sv}}t -\\n"
+                "Reapply method a{sa{sv}}tu - -",
+            )
+        )
+        result = inventory._inspect_dbus_device(
+            "/org/freedesktop/NetworkManager/Devices/2"
+        )
+        self.assertFalse(result["get_applied_connection"])
+        self.assertTrue(result["reapply"])
+        self.assertIsNotNone(result["error"])
+
     def test_dbus_device_introspection_rejects_untrusted_object_path(self):
         calls = []
         inventory = NetworkManagerDNSInventory(
