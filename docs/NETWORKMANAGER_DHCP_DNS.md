@@ -149,3 +149,12 @@ a controlled integration test on disposable/test connections and confirm
 that changing IPv4/IPv6 DNS and auto-DNS flags is accepted, effective, and
 reversible. If not, keep the write path disabled. See references 13–15 in
 `RESEARCH_SOURCES.md`.
+
+
+## 9. Snapshot privacy and DHCP renewal semantics
+
+The `GetAppliedConnection` method returns the applied connection settings structure together with a version identifier. Treat the complete settings structure as potentially sensitive: do not write it to application logs, show it in the GTK interface, or persist it before auditing which properties and secrets can be present on the target NetworkManager version.
+
+A safer design to investigate is to keep only the DNS-related baseline properties needed for rollback (IPv4/IPv6 DNS lists, auto-DNS flags, search domains and DNS priorities), while obtaining a fresh applied-connection structure immediately before each version-guarded `Reapply`. Any merge must preserve unrelated live settings and credentials, verify the active connection UUID/device identity, and refuse stale or changed state.
+
+DHCP renewals complicate rollback: blindly restoring a DNS list captured before a lease renewal may reinstate expired DHCP-provided servers. The implementation must distinguish manually configured DNS from DHCP/RA contributions and decide whether the correct baseline should be refreshed after a lease change. Until this is solved and tested, runtime writes remain disabled.
