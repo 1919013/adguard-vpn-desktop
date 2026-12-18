@@ -183,8 +183,11 @@ class TemporaryDNSHelperTests(unittest.TestCase):
             self._apply()
         self.assertFalse(os.path.exists(self.state_file))
         self.assertFalse(self.fake.nft_exists)
-        self.assertGreaterEqual(
-            sum(1 for c in self.fake.commands if c[:3] == ["nmcli", "device", "modify"]), 3
+        self.assertEqual(
+            sum(1 for c in self.fake.commands if c[:3] == ["nmcli", "device", "modify"]), 2
+        )
+        self.assertEqual(
+            sum(1 for c in self.fake.commands if c[:3] == ["nmcli", "device", "reapply"]), 2
         )
 
     def test_refuses_dns_server_route_outside_vpn(self):
@@ -207,7 +210,8 @@ class TemporaryDNSHelperTests(unittest.TestCase):
                 self._apply()
         self.assertFalse(os.path.exists(self.state_file))
         self.assertFalse(self.fake.nft_exists)
-        self.assertGreaterEqual(sum(1 for c in self.fake.commands if c[:3] == ["nmcli", "device", "modify"]), 3)
+        self.assertEqual(sum(1 for c in self.fake.commands if c[:3] == ["nmcli", "device", "modify"]), 2)
+        self.assertEqual(sum(1 for c in self.fake.commands if c[:3] == ["nmcli", "device", "reapply"]), 2)
 
     def test_refuses_preexisting_firewall_table_without_deleting_it(self):
         self.fake.nft_exists = True
