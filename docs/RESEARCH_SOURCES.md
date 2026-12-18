@@ -100,3 +100,10 @@ installation manifest.
     Reference for terse output, escaping, connection inspection and device
     operations. Used for the current read-only inventory only; persistent
     connection modify commands are not used by the new inventory service.
+
+
+17. systemd — busctl manual
+    https://www.freedesktop.org/software/systemd/man/latest/busctl.html
+    Documents read-only D-Bus introspection used to inspect the NetworkManager
+    Device interface. The application uses it only to list available methods;
+    it does not invoke NetworkManager mutation methods.
