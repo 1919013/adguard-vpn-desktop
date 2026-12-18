@@ -13,16 +13,20 @@ class DNSControllerDiagnosticTests(unittest.TestCase):
             (0, "Connected to STOCKHOLM in TUN mode, running on tun0\nWarning: System DNS could not be configured"),
         ])
         controller = DNSController(client=object(), cli_runner=cli)
-        with mock.patch(
-            "modules.dns.subprocess.run",
-            side_effect=[
-                SimpleNamespace(returncode=0, stdout="inactive\n"),
-                SimpleNamespace(returncode=0, stdout="GENERAL.DEVICE: enp1s0\nIP4.DNS: 192.0.2.1\n"),
-            ],
-        ) as run:
+        with (
+            mock.patch(
+                "modules.dns.subprocess.run",
+                side_effect=[
+                    SimpleNamespace(returncode=0, stdout="inactive\n"),
+                    SimpleNamespace(returncode=0, stdout="GENERAL.DEVICE: enp1s0\nIP4.DNS: 192.0.2.1\n"),
+                ],
+            ) as run,
+            mock.patch("modules.dns.Path.read_text", return_value="nameserver 192.168.17.3\n"),
+        ):
             report = controller.diagnose()
 
         self.assertIn("systemd-resolved: inactive", report)
+        self.assertIn("192.168.17.3 не является публичным глобальным адресом", report)
         self.assertIn("NetworkManager", report)
         self.assertIn("Change system DNS: on", report)
         self.assertIn("System DNS could not be configured", report)
