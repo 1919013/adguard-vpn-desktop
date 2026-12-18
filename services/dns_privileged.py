@@ -198,19 +198,6 @@ class TemporaryDNSHelper:
                 devices.append((device, kind.casefold(), uuid))
         return devices
 
-    def _connection_settings(self, uuid: str) -> dict:
-        fields = ("ipv4.dns", "ipv4.ignore-auto-dns", "ipv4.dns-priority", "ipv6.dns", "ipv6.ignore-auto-dns", "ipv6.dns-priority")
-        output = self._exec(["nmcli", "--colors", "no", "--terse", "--escape", "no",
-                             "--fields", ",".join(fields), "connection", "show", "uuid", uuid])
-        values = {}
-        for line in output.splitlines():
-            if ":" in line:
-                key, value = line.split(":", 1)
-                values[key] = value
-        if set(values) != set(fields):
-            raise DNSHelperError(f"Не удалось полностью сохранить DNS-параметры подключения {uuid}.")
-        return values
-
     def _verify_device_dns(self, device: str, expected: list[str]):
         output = self._exec([
             "nmcli", "--colors", "no", "--terse", "--escape", "no",
@@ -340,12 +327,11 @@ class TemporaryDNSHelper:
         for device, kind, uuid in self._active_devices():
             snapshots.append({
                 "device": device, "type": kind, "uuid": uuid,
-                "settings": self._connection_settings(uuid),
             })
         if not snapshots:
             raise DNSHelperError("Не найдено активных Ethernet/Wi-Fi подключений для временного DNS.")
         state = {
-            "owner": "adguard-vpn-desktop-dns", "version": 1,
+            "owner": "adguard-vpn-desktop-dns", "version": 2,
             "provider": provider, "servers": normalized, "tunnel": tunnel,
             "vpn_uid": vpn_uid, "firewall_table": NFT_TABLE, "firewall_installed": False,
             "devices": snapshots, "applied_devices": [], "phase": "intent",
@@ -404,6 +390,12 @@ class TemporaryDNSHelper:
             os.close(lock_fd)
 
     def _restore_locked(self) -> dict:
+        """Return each still-matching device to its current NetworkManager profile.
+
+        Do not replay saved DNS IPs: they may be stale after DHCP renewal or
+        IPv6 RA/DHCPv6 changes. Reapply the active profile so NetworkManager
+        resolves the current static/DHCP/RA DNS state itself.
+        """
         self._require_root()
         state = self._read_state()
         if state is None:
@@ -422,26 +414,36 @@ class TemporaryDNSHelper:
                 failures.append("Некорректное имя устройства в резервной копии.")
                 continue
             if active.get(device) != uuid:
+                # The original activation is gone. Its temporary applied
+                # connection is gone too; never touch a replacement profile.
                 restored.append(device + " (подключение уже отключено/заменено)")
                 continue
-            settings = item.get("settings", {})
             try:
-                self._exec([
-                    "nmcli", "device", "modify", device,
-                    "ipv4.dns", settings["ipv4.dns"],
-                    "ipv4.ignore-auto-dns", settings["ipv4.ignore-auto-dns"],
-                    "ipv4.dns-priority", settings["ipv4.dns-priority"],
-                    "ipv6.dns", settings["ipv6.dns"],
-                    "ipv6.ignore-auto-dns", settings["ipv6.ignore-auto-dns"],
-                    "ipv6.dns-priority", settings["ipv6.dns-priority"],
-                ])
+                self._exec(["nmcli", "device", "reapply", device])
+                current = {name: con_uuid for name, _kind, con_uuid in self._active_devices()}
+                if current.get(device) != uuid:
+                    raise DNSHelperError(
+                        "активное подключение изменилось во время восстановления; "
+                        "новый профиль не затронут"
+                    )
                 restored.append(device)
             except Exception as exc:
                 failures.append(f"{device}: {exc}")
+        if not failures:
+            try:
+                # Keep the port-53 guard until the host resolver is functional
+                # again after NetworkManager has reapplied current profile/lease state.
+                self._verify_system_resolution()
+            except Exception as exc:
+                failures.append("проверка системного DNS: " + str(exc))
         if failures:
             state["phase"] = "restore-pending"
             self._write_state(state)
-            raise DNSHelperError("Не удалось восстановить все подключения; DNS-защита оставлена включённой, watchdog повторит попытку: " + "; ".join(failures))
+            raise DNSHelperError(
+                "Не удалось подтвердить восстановление DNS для всех подключений; "
+                "DNS-защита оставлена включённой, watchdog повторит попытку: "
+                + "; ".join(failures)
+            )
         if state.get("firewall_installed"):
             try:
                 self._remove_dns_egress_guard()
@@ -449,7 +451,10 @@ class TemporaryDNSHelper:
             except DNSHelperError as exc:
                 state["phase"] = "restore-pending"
                 self._write_state(state)
-                raise DNSHelperError("Исходные DNS восстановлены, но DNS-защита пока не снята; watchdog повторит попытку: " + str(exc)) from exc
+                raise DNSHelperError(
+                    "Системный DNS снова работает, но DNS-защита пока не снята; "
+                    "watchdog повторит попытку: " + str(exc)
+                ) from exc
         self.state_file.unlink(missing_ok=True)
         return {"restored": True, "devices": restored}
 
