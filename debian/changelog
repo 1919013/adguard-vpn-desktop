@@ -1,3 +1,13 @@
+adguard-vpn-desktop (0.2.18) unstable; urgency=medium
+
+  * Restore temporary NetworkManager DNS by reapplying the current active connection instead of replaying stale DNS values captured before DHCP/RA renewal.
+  * Match the original active connection UUID and verify system name resolution before removing the DNS egress guard.
+  * Keep recovery state and the DNS egress guard when reapply or resolver verification fails; let the watchdog retry.
+  * Add regression coverage for DHCPv4 DNS changes, IPv6 DNS changes, multiple active connections and failed reapply.
+  * Update DNS documentation, in-app Help and the release acceptance checklist.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Fri, 18 Dec 2026 14:55:00 +0300
+
 adguard-vpn-desktop (0.2.17) unstable; urgency=medium
 
   * Safely switch VPN locations by confirming the old session is disconnected before starting the selected server.
