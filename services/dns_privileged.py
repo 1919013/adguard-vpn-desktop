@@ -401,7 +401,6 @@ class TemporaryDNSHelper:
         if state is None:
             return {"restored": True, "already_clear": True}
         failures, restored = [], []
-        active = {device: uuid for device, _kind, uuid in self._active_devices()}
         applied_devices = state.get("applied_devices")
         if applied_devices is None:
             applied_devices = [item.get("device") for item in state.get("devices", [])]
@@ -413,7 +412,8 @@ class TemporaryDNSHelper:
             if not isinstance(device, str) or not DEVICE_RE.fullmatch(device):
                 failures.append("Некорректное имя устройства в резервной копии.")
                 continue
-            if active.get(device) != uuid:
+            active_now = {name: con_uuid for name, _kind, con_uuid in self._active_devices()}
+            if active_now.get(device) != uuid:
                 # The original activation is gone. Its temporary applied
                 # connection is gone too; never touch a replacement profile.
                 restored.append(device + " (подключение уже отключено/заменено)")
