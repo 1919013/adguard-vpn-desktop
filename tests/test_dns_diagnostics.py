@@ -9,15 +9,15 @@ from modules.dns import DNSController
 class DNSControllerDiagnosticTests(unittest.TestCase):
     def test_diagnose_reports_systemd_networkmanager_and_cli_without_mutations(self):
         cli = mock.Mock(side_effect=[
-            (0, "Change system DNS: on\\nDNS upstream: Default\\nMode: tun\\nTunnel routing mode: auto"),
-            (0, "Connected to STOCKHOLM in TUN mode, running on tun0\\nWarning: System DNS could not be configured"),
+            (0, "Change system DNS: on\nDNS upstream: Default\nMode: tun\nTunnel routing mode: auto"),
+            (0, "Connected to STOCKHOLM in TUN mode, running on tun0\nWarning: System DNS could not be configured"),
         ])
         controller = DNSController(client=object(), cli_runner=cli)
         with mock.patch(
             "modules.dns.subprocess.run",
             side_effect=[
-                SimpleNamespace(returncode=0, stdout="inactive\\n"),
-                SimpleNamespace(returncode=0, stdout="GENERAL.DEVICE: enp1s0\\nIP4.DNS: 192.0.2.1\\n"),
+                SimpleNamespace(returncode=0, stdout="inactive\n"),
+                SimpleNamespace(returncode=0, stdout="GENERAL.DEVICE: enp1s0\nIP4.DNS: 192.0.2.1\n"),
             ],
         ) as run:
             report = controller.diagnose()
