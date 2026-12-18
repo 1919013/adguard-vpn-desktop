@@ -7,6 +7,7 @@ from __future__ import annotations
 import threading
 
 from services.application_selection import load_selection, save_selection
+from services.domain_exclusions import add_domain_rule, inspect_general_exclusions, remove_domain_rule
 from services.split_tunnel_runtime import SplitTunnelRuntime
 from services.desktop_applications import (
     custom_application_from_path,
@@ -35,6 +36,118 @@ def build_applications_tab():
     )
     note.set_line_wrap(True)
     root.pack_start(note, False, False, 0)
+
+    domain_expander = Gtk.Expander(label="Домены в обход VPN")
+    domain_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    domain_box.set_border_width(8)
+    domain_expander.add(domain_box)
+    root.pack_start(domain_expander, False, False, 0)
+
+    domain_note = Gtk.Label(
+        label=(
+            "Правила записываются в штатный список исключений AdGuard VPN CLI (режим General). "
+            "Точный домен действует только для указанного имени; доменная зона создаёт правило "
+            "маски для доменов этой зоны. Текущий режим VPN автоматически не меняется."
+        ),
+        xalign=0,
+    )
+    domain_note.set_line_wrap(True)
+    domain_box.pack_start(domain_note, False, False, 0)
+
+    domain_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    domain_input = Gtk.Entry()
+    domain_input.set_placeholder_text("Например: example.com, .ru или .рф")
+    domain_input.set_hexpand(True)
+    domain_row.pack_start(domain_input, True, True, 0)
+    domain_kind = Gtk.ComboBoxText()
+    domain_kind.append("exact", "Точный домен")
+    domain_kind.append("zone", "Доменная зона")
+    domain_kind.set_active_id("exact")
+    domain_row.pack_start(domain_kind, False, False, 0)
+    domain_box.pack_start(domain_row, False, False, 0)
+
+    domain_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    domain_add = Gtk.Button(label="Добавить исключение")
+    domain_remove = Gtk.Button(label="Удалить исключение")
+    domain_refresh = Gtk.Button(label="Обновить список")
+    for button in (domain_add, domain_remove, domain_refresh):
+        domain_actions.pack_start(button, False, False, 0)
+    domain_box.pack_start(domain_actions, False, False, 0)
+
+    domain_status = Gtk.Label(label="Список исключений ещё не загружен.", xalign=0)
+    domain_status.set_line_wrap(True)
+    domain_box.pack_start(domain_status, False, False, 0)
+    domain_view = Gtk.TextView()
+    domain_view.set_editable(False)
+    domain_view.set_cursor_visible(False)
+    domain_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+    domain_view.set_size_request(-1, 72)
+    domain_scroll = Gtk.ScrolledWindow()
+    domain_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+    domain_scroll.set_min_content_height(72)
+    domain_scroll.set_max_content_height(150)
+    domain_scroll.add(domain_view)
+    domain_box.pack_start(domain_scroll, False, False, 0)
+
+    def set_domain_list(text):
+        domain_view.get_buffer().set_text(text)
+
+    def show_domain_data(result, error=None):
+        if error:
+            domain_status.set_text("Не удалось получить исключения: " + error)
+            return False
+        mode = result["mode"]
+        if mode == "general":
+            prefix = "Активен режим General. "
+        elif mode == "selective":
+            prefix = (
+                "Внимание: активен режим Selective. Список General сохранён, "
+                "но сейчас он не управляет обходом VPN. Режим автоматически не изменён. "
+            )
+        else:
+            prefix = "Не удалось однозначно определить активный режим исключений. "
+        domain_status.set_text(prefix + "Список General получен из AdGuard VPN CLI.")
+        set_domain_list(result["exclusions"] or "В списке General пока нет исключений.")
+        return False
+
+    def refresh_domain_exclusions(*_):
+        domain_status.set_text("Читаю список исключений AdGuard VPN CLI…")
+        def worker():
+            try:
+                result = inspect_general_exclusions()
+                GLib.idle_add(show_domain_data, result, None)
+            except Exception as exc:
+                GLib.idle_add(show_domain_data, None, str(exc))
+        threading.Thread(target=worker, name="adguard-domain-exclusions-read", daemon=True).start()
+
+    def change_domain_exclusion(operation):
+        value = domain_input.get_text().strip()
+        kind = domain_kind.get_active_id()
+        if not value:
+            domain_status.set_text("Введите домен или доменную зону.")
+            return
+        domain_add.set_sensitive(False)
+        domain_remove.set_sensitive(False)
+        domain_status.set_text("Изменяю список исключений AdGuard VPN CLI…")
+        def worker():
+            try:
+                code, output, pattern = operation(value, kind)
+                if code:
+                    GLib.idle_add(domain_status.set_text, "CLI отклонил правило " + pattern + ": " + output)
+                else:
+                    GLib.idle_add(domain_status.set_text, "Правило " + pattern + " обработано: " + output)
+                    GLib.idle_add(refresh_domain_exclusions)
+            except Exception as exc:
+                GLib.idle_add(domain_status.set_text, "Не удалось изменить правило: " + str(exc))
+            GLib.idle_add(domain_add.set_sensitive, True)
+            GLib.idle_add(domain_remove.set_sensitive, True)
+        threading.Thread(target=worker, name="adguard-domain-exclusion-write", daemon=True).start()
+
+    domain_add.connect("clicked", lambda *_: change_domain_exclusion(add_domain_rule))
+    domain_remove.connect("clicked", lambda *_: change_domain_exclusion(remove_domain_rule))
+    domain_refresh.connect("clicked", refresh_domain_exclusions)
+    domain_expander.connect("notify::expanded", lambda expander, *_: refresh_domain_exclusions() if expander.get_expanded() else None)
+    domain_expander.set_expanded(False)
 
     search = Gtk.SearchEntry()
     search.set_placeholder_text("Поиск по началу названия: например, tel")

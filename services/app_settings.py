@@ -10,6 +10,7 @@ DEFAULT_SETTINGS = {
     "refresh_status_on_startup": True,
     "refresh_locations_on_startup": True,
     "keep_location_cache": True,
+    "language": "ru",
 }
 SETTING_KEYS = frozenset(DEFAULT_SETTINGS)
 
@@ -28,6 +29,11 @@ def _validated(values: dict) -> dict:
         raise ValueError("Обнаружены неизвестные параметры: " + ", ".join(sorted(unknown)))
     result = dict(DEFAULT_SETTINGS)
     for key, value in values.items():
+        if key == "language":
+            if not isinstance(value, str) or value not in {"ru", "en"}:
+                raise ValueError("Язык должен быть ru или en.")
+            result[key] = value
+            continue
         if type(value) is not bool:
             raise ValueError(f"Параметр {key} должен иметь логическое значение.")
         result[key] = value

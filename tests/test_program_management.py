@@ -1,4 +1,5 @@
 """Tests for safe AdGuard VPN CLI management and backup metadata."""
+import hashlib
 import json
 import tempfile
 import unittest
@@ -30,6 +31,24 @@ class ProgramManagerTests(unittest.TestCase):
             ["/opt/adguardvpn_cli/adguardvpn-cli", "--version"], timeout=15
         )
 
+    def test_reads_build_id_and_sha256_of_installed_cli(self):
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "adguardvpn-cli"
+            binary.write_bytes(b"test AdGuard CLI executable")
+            build_id = "20261211T172042000229Z-v1.8.3"
+            with mock.patch.object(program_manager, "locate_cli", return_value=str(binary)), \
+                 mock.patch.object(
+                     program_manager, "_run",
+                     return_value=(0, "AdGuard VPN CLI v1.8.3\nBuild ID: " + build_id),
+                 ):
+                result = program_manager.inspect_installation()
+            self.assertEqual(result["version"], "1.8.3")
+            self.assertEqual(result["build_id"], build_id)
+            self.assertEqual(
+                result["sha256"],
+                hashlib.sha256(b"test AdGuard CLI executable").hexdigest(),
+            )
+
     def test_check_update_uses_official_cli_subcommand(self):
         with mock.patch.object(program_manager, "locate_cli", return_value="/opt/adguardvpn_cli/adguardvpn-cli"), \
              mock.patch.object(program_manager, "_run", return_value=(0, "No updates available")) as run:
@@ -38,6 +57,42 @@ class ProgramManagerTests(unittest.TestCase):
         run.assert_called_once_with(
             ["/opt/adguardvpn_cli/adguardvpn-cli", "check-update"], timeout=90
         )
+
+    def test_connect_uses_shared_vpn_service_with_resolved_cli_path(self):
+        service = mock.Mock()
+        service.connect.return_value = (0, "Connected to RIGA in TUN mode, running on tun0")
+        with (
+            mock.patch.object(program_manager, "locate_cli", return_value="/opt/adguardvpn_cli/adguardvpn-cli"),
+            mock.patch.object(program_manager, "_vpn_service", return_value=service) as factory,
+        ):
+            code, output = program_manager.connect()
+        self.assertEqual(code, 0)
+        self.assertIn("Connected to RIGA", output)
+        factory.assert_called_once_with("/opt/adguardvpn_cli/adguardvpn-cli")
+        service.connect.assert_called_once_with()
+
+    def test_connect_reports_missing_cli_without_launching(self):
+        with (
+            mock.patch.object(program_manager, "locate_cli", return_value=None),
+            mock.patch.object(program_manager, "_vpn_service") as factory,
+        ):
+            code, output = program_manager.connect()
+        self.assertEqual(code, 127)
+        self.assertIn("не установлен", output)
+        factory.assert_not_called()
+
+    def test_disconnect_uses_shared_vpn_service(self):
+        service = mock.Mock()
+        service.disconnect.return_value = (0, "Disconnected")
+        with (
+            mock.patch.object(program_manager, "locate_cli", return_value="/opt/adguardvpn_cli/adguardvpn-cli"),
+            mock.patch.object(program_manager, "_vpn_service", return_value=service) as factory,
+        ):
+            code, output = program_manager.disconnect()
+        self.assertEqual(code, 0)
+        self.assertIn("Disconnected", output)
+        factory.assert_called_once_with("/opt/adguardvpn_cli/adguardvpn-cli")
+        service.disconnect.assert_called_once_with()
 
     def test_backup_listing_uses_privileged_helper(self):
         payload = {"backups": [{
@@ -227,6 +282,64 @@ class ProgramBackupValidationTests(unittest.TestCase):
                 with self.assertRaises(program_privileged.ProgramHelperError):
                     program_privileged._verify_archive(saved["id"])
 
+    def test_tun_route_diagnostics_deduplicate_repeated_routes(self):
+        routes = [
+            {"dst": "1.0.0.0/8", "dev": "tun0"},
+            {"dst": "2.0.0.0/7", "dev": "tun0"},
+            {"dst": "2000::/4", "dev": "tun0"},
+            {"dst": "default", "dev": "enp1s0"},
+        ]
+        with mock.patch.object(program_privileged, "_run", return_value=(0, json.dumps(routes))):
+            self.assertEqual(program_privileged._routes_using_tun(), ["tun0"])
+
+    def test_tun_interface_diagnostics_deduplicate_names(self):
+        links = [
+            {"ifname": "tun0", "flags": ["UP"]},
+            {"ifname": "tun0", "flags": ["UP"]},
+            {"ifname": "wlp2s0", "flags": ["UP"]},
+        ]
+        with mock.patch.object(program_privileged, "_run", return_value=(0, json.dumps(links))):
+            self.assertEqual(program_privileged._tun_interfaces(), ["tun0"])
+
+    def test_logged_out_cli_is_accepted_only_when_runtime_is_absent(self):
+        with (
+            mock.patch.object(program_privileged, "_run", return_value=(1, "You are not logged in")),
+            mock.patch.object(program_privileged, "_active_cli_processes", return_value=[]),
+            mock.patch.object(program_privileged, "_tun_interfaces", return_value=[]),
+            mock.patch.object(program_privileged, "_routes_using_tun", return_value=[]),
+        ):
+            program_privileged._require_disconnected()
+
+    def test_logged_out_cli_is_rejected_when_tun_interface_exists(self):
+        with (
+            mock.patch.object(program_privileged, "_run", return_value=(1, "You are not logged in")),
+            mock.patch.object(program_privileged, "_active_cli_processes", return_value=[]),
+            mock.patch.object(program_privileged, "_tun_interfaces", return_value=["tun0"]),
+            mock.patch.object(program_privileged, "_routes_using_tun", return_value=[]),
+        ):
+            with self.assertRaises(program_privileged.ProgramHelperError):
+                program_privileged._require_disconnected()
+
+    def test_logged_out_cli_is_rejected_when_cli_process_exists(self):
+        with (
+            mock.patch.object(program_privileged, "_run", return_value=(1, "You are not logged in")),
+            mock.patch.object(program_privileged, "_active_cli_processes", return_value=["1234"]),
+            mock.patch.object(program_privileged, "_tun_interfaces", return_value=[]),
+            mock.patch.object(program_privileged, "_routes_using_tun", return_value=[]),
+        ):
+            with self.assertRaises(program_privileged.ProgramHelperError):
+                program_privileged._require_disconnected()
+
+    def test_logged_out_cli_is_rejected_when_tun_route_exists(self):
+        with (
+            mock.patch.object(program_privileged, "_run", return_value=(1, "You are not logged in")),
+            mock.patch.object(program_privileged, "_active_cli_processes", return_value=[]),
+            mock.patch.object(program_privileged, "_tun_interfaces", return_value=[]),
+            mock.patch.object(program_privileged, "_routes_using_tun", return_value=["tun0"]),
+        ):
+            with self.assertRaises(program_privileged.ProgramHelperError):
+                program_privileged._require_disconnected()
+
     def test_update_and_restore_fail_closed_if_status_is_unknown(self):
         with mock.patch.object(program_privileged, "_run", return_value=(1, "status timeout")):
             with self.assertRaises(program_privileged.ProgramHelperError):
@@ -246,23 +359,27 @@ class ProgramTabRegistrationTests(unittest.TestCase):
     def test_program_tab_is_registered_in_main_notebook(self):
         source = (Path(__file__).parents[1] / "ui" / "tabs.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
-        calls = [
+        assignments = [
             node for node in ast.walk(tree)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "_append_scrollable_tab"
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "TAB_REGISTRY" for target in node.targets)
         ]
+        self.assertTrue(assignments)
+        entries = assignments[0].value.elts
         self.assertTrue(any(
-            len(call.args) == 3
-            and isinstance(call.args[0], ast.Name)
-            and call.args[0].id == "notebook"
-            and isinstance(call.args[1], ast.Call)
-            and isinstance(call.args[1].func, ast.Name)
-            and call.args[1].func.id == "build_program_tab"
-            and isinstance(call.args[2], ast.Constant)
-            and call.args[2].value == "Программа AdGuard"
-            for call in calls
+            isinstance(entry, ast.Tuple)
+            and len(entry.elts) == 3
+            and isinstance(entry.elts[0], ast.Constant)
+            and entry.elts[0].value == "program"
+            and isinstance(entry.elts[1], ast.Name)
+            and entry.elts[1].id == "build_program_tab"
+            for entry in entries
         ))
+
+    def test_language_tab_is_registered_in_main_notebook(self):
+        source = (Path(__file__).parents[1] / "ui" / "tabs.py").read_text(encoding="utf-8")
+        self.assertIn("build_language_tab", source)
+        self.assertIn('"language"', source)
 
 
 if __name__ == "__main__":

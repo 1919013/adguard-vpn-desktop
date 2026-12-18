@@ -13,19 +13,96 @@ Verify the actual GTK notebook at runtime and compare it with this inventory:
 - [ ] **Программа AdGuard** — mandatory product-management tab (see section 2).
 - [ ] Сетевые интерфейсы — discover active interfaces and show which interface the VPN uses.
 - [ ] DNS и защита — DNS inspection, protection state, safe apply/restore behavior.
-- [ ] Информация об ADGuard — project identity, version, license and attribution.
+- [ ] Инфо об AdG GUI — project identity, version, license and attribution.
 - [ ] Настройки — persistent user preferences with save/reset/apply-restart behavior.
 - [ ] Помощь — in-app help and browser-openable full help.
+
+- [x] **Язык / Language** — dedicated language-selection tab is present in source; language persistence is covered by unit tests, but GTK/runtime verification remains pending (see requirements below).
+
+### Language selection tab — application-wide language switching (new user requirement)
+
+Add a dedicated **Язык / Language** tab where the user can choose the application's
+display language. This is a separate required tab, not merely a language selector
+hidden in Settings.
+
+- [ ] Provide a clearly visible list of all languages actually supported by the
+  application; do not advertise a language until its UI translations are complete
+  enough to use.
+- [ ] Allow the user to switch the interface language without reinstalling the
+  package. Apply the change immediately where practical; if a restart is required
+  for some components, explain this clearly and provide a safe restart action or
+  instruction.
+- [ ] Persist the selected language per user so it survives application close,
+  restart, Debian reboot, and package upgrade.
+- [ ] On first launch, choose a sensible default from the user's desktop/system
+  locale when a supported translation exists; otherwise fall back to the project's
+  documented default language.
+- [ ] Always provide a reliable fallback language and ensure missing translation
+  strings never appear as blank labels, raw translation keys, or application errors.
+- [ ] Translate all user-visible application text consistently: tab headings and
+  purpose descriptions, buttons, labels, dialogs, validation and error messages,
+  notifications, menus, tooltips, and status text.
+- [ ] Keep in-app Help, full HTML Help, and packaged documentation language-aware;
+  if a document is not available in the selected language, clearly offer an
+  available language rather than showing a broken or empty page.
+- [ ] Ensure language switching does not change VPN, DNS, routing, favorites,
+  backup, or other user settings and does not interrupt an active VPN connection.
+- [ ] Store the preference safely in the user's configuration directory with
+  appropriate permissions; handle invalid values, missing files, and write errors
+  without crashing or silently losing other settings.
+- [ ] Document how new translations are added and maintained; use a consistent
+  translation mechanism and avoid hardcoding user-facing strings in UI modules.
+- [ ] Add automated tests for supported-language discovery, locale-based first
+  launch, switching, persistence, fallback for missing strings, and malformed
+  preference data.
+- [ ] Manually verify the language tab and complete UI on Debian 13/Cinnamon,
+  including switching while connected to VPN and after restarting the application.
+
+Acceptance criterion: the user can open the dedicated language tab, select any
+fully supported language, and see the application consistently use that language;
+the choice remains selected after restart and does not alter network or VPN state.
 
 Do not silently remove, rename, merge, or replace a required tab with a placeholder.
 If a tab is intentionally deferred, the release is blocked until the project owner
 explicitly accepts that scope change.
 
+
+### Tab purpose descriptions — concise explanation below every tab title (new user requirement)
+
+At the top of **every** application tab, directly below its title/header, show a
+short, plain-language explanation of what that tab is for. This is a consistent
+orientation aid, not a replacement for the tab title, controls, tooltips, or full help.
+
+- [ ] Add a concise purpose sentence to every required tab, including Connection,
+  Applications, Program, Network Interfaces, DNS & Protection, Info AdG GUI,
+  Settings, Help, and Language.
+- [ ] Place the sentence immediately under the tab's main heading, before the
+  tab's controls or content; do not put it only in a tooltip, status bar, or Help.
+- [ ] Describe the actual functions available in that tab, using clear language
+  understandable to a non-technical user; avoid vague phrases such as “manage
+  settings here”.
+- [ ] Keep each explanation brief (normally one sentence), visually secondary to
+  the tab title, readable at 1366×768 and smaller supported screen sizes, and
+  consistent in style across tabs.
+- [ ] Ensure the explanation remains visible and does not get pushed out of view
+  by scrolling or responsive layout; it may scroll with the tab content if the
+  whole tab is a single scrollable page, but must remain at the top.
+- [ ] Provide the explanations in the application's UI language and keep wording
+  aligned with the in-app Help, full HTML Help, and user documentation.
+- [ ] Update the Help and release documentation whenever a tab's purpose or
+  functionality changes.
+- [ ] Add UI tests that verify every required tab has a non-empty purpose
+  description in the correct position; manually review wording and layout in GTK.
+
+Acceptance criterion: when the user opens any tab, its heading is immediately
+followed by a short explanation of what can be done there, before the tab's
+interactive controls.
+
 ### Connection tab — favorite VPN servers (new user requirement)
 
-The existing server/location list currently works normally. Add the following as a
-required feature for the Connection tab; this is a specification only and is not
-implemented yet.
+The existing server/location list currently works normally. The branch contains a
+persistent Favorites implementation in the Connection tab. Keep the following
+acceptance requirements as a release gate; runtime verification remains pending.
 
 - [ ] Allow the user to mark/unmark any server or location as a favorite directly
   from the normal server list (for example, with a star/favorite control).
@@ -194,16 +271,19 @@ Acceptance criterion: the user can view the backup list through the same secure
 system authorization flow used by the DNS tab, without weakening filesystem
 permissions or exposing backup contents to the unprivileged GUI.
 
-### Application menu launcher — no terminal window (new user-reported issue)
+### Application menu launcher — Cinnamon integration and legacy user-launcher migration
 
-- User-reported behaviour: starting ADGuard VPN Desktop from the Debian application menu opens an empty command-line window; closing that window also closes the GUI.
-- Ensure the installed desktop entry has `Terminal=false` and launches the GTK application directly, without a terminal emulator or shell wrapper.
-- Use an explicit installed executable/interpreter path; ensure the menu starts the GUI process independently of any interactive terminal.
-- Keep stdout/stderr non-interactive and prevent startup diagnostics from requiring a terminal; route diagnostics to the application's normal logging mechanism where appropriate.
-- Verify Debian package installs the corrected `.desktop` file in `/usr/share/applications`, refreshes desktop database/cache when needed, and does not leave a stale duplicate launcher.
-- Add automated checks for `Terminal=false` and the exact menu Exec command.
-- Manual acceptance test on Debian 13 + Cinnamon: launch from menu, confirm no terminal window appears, close unrelated terminal windows and confirm GUI remains open, close GUI normally and confirm no orphaned process remains.
-- Do not use `nohup`/background shell hacks as a substitute for a correct desktop entry.
+- User-reported behaviour: starting ADGuard VPN Desktop from the Debian application menu opened an empty command-line window; closing that window also closed the GUI. Diagnosis identified a stale per-user override at `~/.local/share/applications/adguard-vpn-desktop.desktop` with `Terminal=true`, which took precedence over the correct package launcher.
+- [x] Ensure the package installs the canonical `/usr/share/applications/adguard-vpn-desktop.desktop` entry with `Terminal=false`, `DBusActivatable=false`, and an explicit installed executable path.
+- [x] Ensure the GUI process is independent of interactive terminals; closing any terminal must not terminate the application. Do not rely on `nohup`, shell backgrounding, or other launch hacks.
+- [x] During package install/upgrade, detect and safely migrate only the known conflicting per-user launcher for this application (including the legacy `~/.local/share/applications/adguard-vpn-desktop.desktop` override). The migration must work for all applicable local user accounts, not only the account running the package manager.
+- [x] Before changing a user launcher, preserve it as a clearly named backup; never overwrite or delete unrelated desktop entries. Handle missing home directories, unusual home paths, permissions, symlinks and malformed desktop files safely; do not follow paths outside the intended user's home.
+- [x] Make the migration idempotent: repeated installs/upgrades must not create backup piles, duplicate menu entries, or undo a valid canonical launcher. Document where the backup is kept and how to restore it.
+- [x] Refresh the desktop-entry database/cache when appropriate (when the utility is installed); and verify Cinnamon discovers the canonical menu item without requiring the user to edit files manually.
+- [x] Add automated package/maintainer-script tests covering `Terminal=false`, the exact `Exec` command, detection of the legacy override, safe backup/migration, multi-user handling, idempotency, and protection of unrelated files.
+- Manual acceptance test on Debian 13 + Cinnamon: upgrade while the legacy per-user override exists; confirm it is backed up and no longer shadows the system entry; launch from the menu with no terminal; close unrelated terminals and confirm the GUI remains open; close GUI normally and confirm no orphaned process remains.
+- Test both a fresh installation and an upgrade from a version that left the old user-level desktop file behind.
+
 
 
 ## 3. Existing feature regression checks
@@ -235,6 +315,14 @@ or test only against the developer's or project owner's monitor resolution.
   the available work area.
 - [ ] Keep notebook tabs accessible when their labels do not all fit; use tab scrolling
   or another accessible navigation pattern.
+
+- [ ] Keep the tab-navigation button area compact horizontally: allow long tab
+  names to wrap onto two lines (where needed) instead of forcing a single long
+  horizontal row or excessively wide buttons. Preserve readable alignment,
+  consistent button sizing, and the full tab name; do not truncate labels.
+- [ ] Verify two-line tab labels at 1366×768 and smaller supported resolutions,
+  including that all tabs remain reachable and the navigation area does not
+  consume excessive vertical space.
 - [ ] Avoid nested scroll containers that create confusing competing scrollbars; verify
   the scrolling behavior of each tab as a whole.
 - [ ] Check layout behavior with desktop scaling / HiDPI settings and different font sizes.
@@ -245,6 +333,28 @@ or test only against the developer's or project owner's monitor resolution.
   usable work area.
 - [ ] Record which resolutions and desktop environments were actually tested. Do not
   mark untested configurations as passed.
+
+## 5. Package-build checklist gate — mandatory for every package
+
+Before starting every Debian package build (including preview, diagnostic and
+rebuild packages), review this entire checklist against the exact source commit.
+
+- [ ] Record the source branch and full commit SHA being built.
+- [ ] Review every section of this checklist; do not rely only on the items changed
+  since the previous package.
+- [ ] For each item, record one of: passed with evidence, not applicable with a
+  reason, not yet tested, or failed. Never convert an untested item into a pass.
+- [ ] Resolve every known failure that affects the package, or explicitly document
+  it as an outstanding limitation and obtain the project owner's acceptance before
+  presenting the package as ready. A CI-green build alone is not release approval.
+- [ ] Confirm the package includes the current checklist and current in-app/browser
+  help files, including all newly added requirements and known limitations.
+- [ ] After building, inspect the exact .deb, record its version and SHA-256, and
+  compare its contents/maintainer scripts/desktop entry against the checklist.
+- [ ] Add a dated package audit record with CI run/artifact identifiers and clearly
+  separate automated checks from manual Debian/Cinnamon acceptance tests.
+- [ ] Repeat this review for every subsequent package version; a previous version's
+  checklist review does not carry forward as evidence for a new build.
 
 ## 5. Packaging and installation
 
@@ -286,7 +396,7 @@ or test only against the developer's or project owner's monitor resolution.
 
 ### Implemented and verified by automated tests / package inspection
 
-- [x] Added the “Информация об ADGuard” tab with project identity, version, license and author attribution.
+- [x] Added the “Инфо об AdG GUI” tab with project identity, version, license and author attribution.
 - [x] Replaced the Settings placeholder with three persisted options: startup VPN status check, startup location refresh, and last-known-good location cache.
 - [x] Added atomic user-settings storage under XDG config with mode 0700 directory and mode 0600 file.
 - [x] Added Save, Reset to defaults, and Save and restart controls.
@@ -316,3 +426,488 @@ or test only against the developer's or project owner's monitor resolution.
 - [ ] Release tag and published release have not been created.
 
 **Decision:** 0.2.11 is a CI-built preview for controlled Debian 13 testing, not a production-ready release. Do not mark the release checklist complete or claim DNS leak protection beyond classic UDP/TCP port 53.
+
+
+## 0.2.12 follow-up work (2026-12-11)
+
+- [x] Correct JSON boolean normalization in the split-tunnel configuration parser; valid JSON true/false and uppercase TRUE/FALSE tokens emitted by CLI variants are recognized without weakening prerequisite checks.
+- [x] Add installed CLI build-ID extraction and calculate the SHA-256 digest of the actual executable for the Program tab.
+- [x] Point the Debian menu launcher at the packaged /usr/bin/adguard-vpn-desktop executable, retain Terminal=false, and disable D-Bus activation so the launcher does not depend on an interactive terminal.
+- [x] Add automated regression coverage for JSON false values and CLI build-ID/SHA-256 reporting.
+- [x] Add an automated desktop-entry regression test for Terminal=false, the installed launcher path and exec-based wrapper.
+- [ ] Manually confirm on Debian 13 Cinnamon that no terminal window appears and closing an unrelated terminal does not terminate the GUI.
+- [ ] Verify the displayed CLI build ID and SHA-256 against the installed v1.8.3 binary on the target Debian 13 machine.
+- [ ] Complete the existing 0.2.11 real-system acceptance tests; do not treat CI or package construction as proof of GTK, polkit, DNS, split-tunnel or small-screen runtime behavior.
+
+
+### 0.2.12 CI/package record (2026-12-11)
+
+- [x] Python unit tests passed on Python 3.11 and 3.13 for commit 38728bb97c526d7a644dd20aeb7872e22edc910b (workflow run 48840542836; duplicate run 48840531775).
+- [x] Python compile/static checks passed for commit 38728bb97c526d7a644dd20aeb7872e22edc910b (workflow run 48840542463).
+- [x] Debian package build passed for commit 38728bb97c526d7a644dd20aeb7872e22edc910b (workflow run 48840542827; artifact ID 16554191360).
+- [x] Downloaded and inspected adguard-vpn-desktop_0.2.12_all.deb: Version 0.2.12, Architecture all, expected Maintainer, desktop launcher Terminal=false and Exec=/usr/bin/adguard-vpn-desktop; required GUI/helper/help/checklist files are present.
+- [x] SHA-256 of adguard-vpn-desktop_0.2.12_all.deb: 79a246a8a0e11bf266606fc84c611dfdef6df45c35537daf41c91c4f69fbf885.
+- [ ] Install and test this exact package on Debian 13/Cinnamon; verify no terminal window appears and closing unrelated terminals does not close the GUI.
+- [ ] Verify the Program tab shows the actual installed CLI version, build ID and binary SHA-256 on the target machine.
+- [ ] Complete the outstanding real-system DNS, polkit, backup/restore, split-tunnel, responsive-window and install/upgrade acceptance tests.
+
+
+### Applications tab — domain and domain-zone bypass rules (new user requirement)
+
+Add domain-based exclusions to the **Приложения** tab. The 0.2.14 branch now uses
+the official AdGuard VPN CLI site-exclusions feature for exact domains and wildcard
+suffix patterns, writing to the General exclusion list. This avoids inventing kernel
+IP routes from DNS answers. The active exclusion mode is never changed automatically;
+when Selective mode is active, the UI warns that General exclusions are stored but
+are not currently effective. Full runtime acceptance tests are still required.
+
+- [x] Add a clearly named section Домены в обход VPN in the Applications tab.
+- [x] Add and remove exact-domain and wildcard domain-zone exclusions using the
+  official CLI site-exclusions command, targeting the General list explicitly.
+- [x] Normalize case and trailing dots, convert IDN input to punycode, and reject
+  URLs, paths, ports, malformed names, and manually supplied wildcard syntax.
+- [ ] Verify on the installed AdGuard VPN CLI v1.8.3 that wildcard patterns such as
+  *.ru and *.xn--p1ai are accepted and match the intended domains.
+- [ ] Add edit, enable/disable, import/export and richer rule-management controls
+  if required after the initial native CLI integration is tested.
+- [ ] Persist rules per user in the application's configuration. Rules must survive
+  application restart, Debian reboot, and package upgrade; corrupt or unreadable
+  storage must not silently erase the last valid rules.
+- [ ] Provide safe import/export with validation and clear duplicate/conflict handling.
+- [ ] Show which rules are enabled and explain when a rule is temporarily unresolved
+  or cannot be applied.
+- [ ] Implement domain-to-route handling using a documented, supportable mechanism
+  compatible with the installed AdGuard VPN CLI and its actual routing modes.
+  Do not assume that domain names can be routed directly by the kernel.
+- [ ] Handle DNS answer changes, multiple A/AAAA records, TTL expiry, CNAME chains,
+  IPv4 and IPv6, dynamic addresses, CDN changes, and refresh failures without
+  leaving stale or unsafe routes indefinitely.
+- [ ] Prevent shared-IP collateral bypass: an IP address shared by an excluded
+  domain and unrelated domains must not cause all traffic to that IP to bypass
+  the VPN unless the limitation is explicitly surfaced and the user confirms it.
+- [ ] Avoid DNS leaks and preserve the user's configured DNS protection behavior.
+  Document interactions with system DNS, encrypted DNS (DoH/DoT/DoQ), application
+  DNS caches, and the limits of domain matching when name-to-IP attribution is
+  unavailable.
+- [ ] Define deterministic precedence when domain rules conflict with application
+  rules or other routing policies; show the effective behavior in the UI/help.
+- [ ] Fail safely: if rules cannot be resolved or applied, do not silently broaden
+  the bypass to unrelated destinations or disable existing VPN protection.
+- [ ] Add diagnostics that identify the matching rule, resolved addresses, route
+  application result, and relevant failure without exposing sensitive browsing data.
+- [ ] Verify compatibility with TUN and SCRIPT routing modes on the actual supported
+  AdGuard VPN CLI version; do not claim support for a mode that cannot enforce the
+  required domain policy.
+- [ ] Update in-app help, full HTML help, README and release notes with setup steps,
+  examples, matching semantics, limitations and troubleshooting.
+
+Acceptance tests:
+
+- [ ] Add and persist multiple suffix rules (including `.ru` and an IDN example)
+  and exact-domain rules; restart the GUI and reboot Debian to verify persistence.
+- [ ] Verify matching for apex domain, subdomains, mixed case, trailing dot and IDN.
+- [ ] Verify non-matching domains are not accidentally bypassed.
+- [ ] Verify add/edit/disable/remove/import/export operations and duplicate handling.
+- [ ] Exercise DNS changes, multiple A/AAAA answers, CNAME, TTL expiry, CDN address
+  rotation, unavailable DNS, and stale cache behavior.
+- [ ] Test shared-IP scenarios and confirm unrelated domains do not become bypassed
+  without an explicit, documented limitation and user consent.
+- [ ] Verify IPv4 and IPv6 route behavior and confirm no unexpected DNS leak.
+- [ ] Test interactions and precedence with application-based split tunneling.
+- [ ] Test real traffic on Debian 13 with the installed AdGuard VPN CLI in every
+  supported routing mode; capture traffic/routes to prove included destinations
+  use the intended path and excluded destinations bypass VPN as specified.
+- [ ] Confirm unsupported CLI modes and unresolved/ambiguous domain-to-IP cases
+  produce a clear explanation and do not weaken VPN protection.
+
+## 0.2.14 implementation record (2026-12-17)
+
+### Source changes present in the PR branch
+
+- [x] Added a shared purpose-description header to all nine notebook tabs, including the dedicated Language tab.
+- [x] Added compact tab labels with explicit line breaks for long names and GTK wrapping/width limits.
+- [x] Added a dedicated Language tab and per-user language persistence in settings.
+- [x] Clearly mark English as a partial translation; only tab names and purpose descriptions are currently translated. Russian remains the complete UI language.
+- [x] Added native AdGuard VPN CLI domain-exclusion integration for exact domains and wildcard zone patterns in the General exclusion list.
+- [x] Keep the active CLI exclusion mode unchanged and warn when Selective mode is active.
+- [x] Added unit tests for domain normalization, IDN/punycode, CLI argument construction, and persisted language preference.
+- [x] Changed backup/update safety validation: when CLI status says the user is logged out, independently inspect CLI processes, TUN interfaces and routes before allowing the operation.
+- [x] Added tests for logged-out state with no runtime evidence and for process/TUN/route evidence that must block restore.
+- [x] Updated in-app Help, browser-openable Help, README files, installation guide and Debian changelog.
+- [x] Added the Debian maintainer-script migration helper for the known legacy Cinnamon launcher override, with backup preservation and no-follow path checks.
+- [x] Added tests for symlink rejection, unrelated entries, existing backups, idempotency, multi-user behavior, and package integration.
+
+### Not yet verified
+
+- [x] Python checks and the complete unit-test suite passed on source commit 006860a642a40d3ec909d97d67b406062b68f54b (Python 3.11 and 3.13; 157 tests in the integration test job).
+- [x] GitHub Actions Debian package build passed for source commit 006860a642a40d3ec909d97d67b406062b68f54b; the exact .deb was downloaded, inspected and compiled.
+- [ ] GTK runtime test: all nine tabs, purpose text placement, no duplicate headings, and two-line tab labels.
+- [ ] Manual language switching, persistence after restart/reboot, and preservation of other settings. English remains partial.
+- [ ] Real CLI v1.8.3 integration: list/add/remove/show of exact and wildcard exclusions, .ru, .рф, and behavior under General versus Selective mode.
+- [ ] Verify that existing user exclusions in both modes are preserved.
+- [ ] Real Debian 13 test: create backup, log out of CLI, restore backup while independently confirming that no CLI process, TUN interface or route remains.
+- [ ] Verify that active VPN processes, TUN interfaces or routes always block restore/update even when CLI is logged out.
+- [ ] Complete all outstanding real-system DNS, polkit, split-tunneling, Cinnamon launcher, favorites, and responsive-window tests.
+
+**Decision:** 0.2.14 is an implementation preview until CI and the required Debian 13/Cinnamon acceptance tests are complete. The English UI is not a complete translation. Do not mark the release ready based only on source changes or CI.
+
+### 0.2.14 CI and package audit — 2026-12-17
+
+- Source branch: fix/0.2.12-launcher-cli-metadata-parser.
+- Source commit: 006860a642a40d3ec909d97d67b406062b68f54b.
+- Python unit tests passed on Python 3.11 and 3.13 (workflow run 50075870145).
+- Complete integration test job passed: 157 tests (workflow run 50075869819).
+- Debian package build passed (workflow run 50075869843; artifact ID 17127890204).
+- Package: adguard-vpn-desktop_0.2.14_all.deb; Version 0.2.14; Architecture all; expected Maintainer metadata.
+- SHA-256: 9c618499f2846aed28e962bc640d4101a83deaa5cd387a289ff9ad11a6de7c89.
+- Artifact inspection confirmed the language tab module, domain-exclusion service, launcher-migration service/helper, in-app/browser help, installation guide, split-tunneling guide and release checklist are packaged.
+- Package desktop entry confirmed Exec=/usr/bin/adguard-vpn-desktop, TryExec=/usr/bin/adguard-vpn-desktop, Terminal=false and DBusActivatable=false.
+- Package postinst invokes the launcher migration helper; helper mode is executable. Extracted Python modules passed compileall and postinst passed sh -n.
+- Manual GTK, Debian 13/Cinnamon, actual CLI v1.8.3 domain wildcard, DNS/polkit, backup/restore and network traffic acceptance tests remain outstanding.
+
+**Audit scope:** this record describes the exact source commit and artifact above. Later documentation-only commits do not change the recorded artifact; the final delivered package must be identified separately by its own build commit and SHA-256.
+
+
+## 0.2.15 user acceptance follow-up — 2026-12-17
+
+### DNS reliability and recovery
+
+- [x] Add a system-resolver check after applying temporary DNS settings; a failed lookup triggers transactional rollback.
+- [x] Validate that each direct DNS probe receives a successful response with at least one answer.
+- [x] Explain the post-apply resolver check and rollback behavior in the DNS tab, in-app help, HTML help and troubleshooting guide.
+- [ ] On Debian 13, test every provider/mode and confirm ordinary websites load after applying DNS.
+- [ ] Confirm the system resolver is actually using the selected provider on NetworkManager-managed Ethernet and Wi-Fi, separately and simultaneously.
+- [ ] Verify rollback when the selected resolver is unreachable, the system resolver fails, NetworkManager changes state, or VPN disconnects during application.
+- [ ] Verify DNS restoration after service restart, CLI crash, DHCP renewal, suspend/resume and reboot.
+- [ ] Capture traffic to verify classic DNS port 53 uses TUN; remember DoH/DoT/DoQ are outside this guard.
+
+### VPN connection lifecycle
+
+- [x] Use the documented CLI `connect -y` option in the Program tab to avoid an unanswered interactive confirmation.
+- [x] Re-check CLI `status` after connect and disconnect; never report success solely because the command exited with code 0.
+- [x] Rename Program-tab controls to “Подключить VPN” and “Отключить VPN” and clarify that they manage the VPN connection, not a separate systemd service.
+- [ ] On Debian 13/CLI 1.8.3, verify connect after disconnect, reconnect to the last location, and correct error display when logged out/offline.
+- [ ] Verify no duplicate CLI processes or orphaned TUN state are created by repeated connect/disconnect actions.
+
+### Network interfaces and restore diagnostics
+
+- [x] Replace inert, non-persistent interface checkboxes with a read-only interface list and role explanations.
+- [x] Explain physical Ethernet/Wi-Fi, virtual TUN, UP/DOWN state, IP addresses and NetworkManager metadata.
+- [x] Deduplicate CLI process PIDs, TUN interface names and route-interface names in restore diagnostics.
+- [ ] Confirm the interface descriptions match actual Debian 13/Cinnamon output for wired, Wi-Fi, TUN and other virtual interfaces.
+- [ ] Verify active VPN always blocks CLI update/restore; logged-out status must still fail closed when live process/TUN/route evidence exists.
+
+### Explicitly deferred
+
+- Split-tunneling redesign and simultaneous multi-application routing are not part of 0.2.15. Preserve existing behavior and limitations; do not mark split-tunneling integration tests as passed.
+
+### 0.2.15 package gate
+
+- [x] Record the exact source branch and commit for the CI build: `fix/0.2.12-launcher-cli-metadata-parser`, `a0f57abe9318b20bdb22cd246f1afbee63a5c164`.
+- [x] Pass Python 3.11/3.13 unit tests (CI runs 50084938191 and 50084920759; both passed).
+- [x] Build and inspect the Debian 13-compatible `.deb` (workflow run 50084952036; helper/service units, polkit policy, desktop launcher and help/checklist files present; Python sources compile; postinst passes `sh -n`).
+- [x] Record CI run 50084952036, artifact ID 17131491314, package version 0.2.15 and SHA-256 `ef8ad327fcf449ebe1ffd20fb8bd952c892b537469e63d9bb77251e451542111`.
+- [ ] Install the exact package on Debian 13/Cinnamon and complete the manual checks above before calling it stable.
+
+
+### 0.2.15 CI/package audit — 2026-12-17
+
+- Source branch: `fix/0.2.12-launcher-cli-metadata-parser`.
+- Source commit: `a0f57abe9318b20bdb22cd246f1afbee63a5c164`.
+- Python unit tests passed on Python 3.11 and 3.13 (workflow runs 50084938191 and 50084920759).
+- Debian package build passed (workflow run 50084952036; artifact ID 17131491314).
+- Package: `adguard-vpn-desktop_0.2.15_all.deb`; Version 0.2.15; Architecture all.
+- SHA-256: `ef8ad327fcf449ebe1ffd20fb8bd952c892b537469e63d9bb77251e451542111`.
+- Package inspection confirmed version and Maintainer metadata, systemd DNS watchdog unit, executable launcher, in-app/HTML help and release checklist. Extracted Python modules compiled; maintainer `postinst` passed shell syntax validation.
+- Desktop entry confirmed `Exec=/usr/bin/adguard-vpn-desktop`, `TryExec=/usr/bin/adguard-vpn-desktop`, `Terminal=false`, `DBusActivatable=false`.
+- Actual Debian 13/Cinnamon DNS provider, connect/disconnect, DNS watchdog, restore, launcher and interface acceptance tests remain outstanding.
+
+## 8. VPN connection lifecycle and GUI hang regression (0.2.16)
+
+The Connection tab, favorite-server action, and “Программа AdGuard” tab must
+use one shared connection lifecycle. The previously observed GUI hang is
+consistent with the CLI starting a long-lived background process that inherits
+the GUI worker's stdout/stderr PIPE. The GUI can then wait for pipe EOF even
+after the VPN is connected. This is a plausible cause, not a proven exclusive
+root cause.
+
+- [ ] Verify the long-lived connect command is started with Popen and does not
+  use a captured stdout/stderr PIPE.
+- [ ] Verify stdout/stderr are redirected to a private per-user log file with
+  restrictive permissions and that no password or credential is written there.
+- [ ] Verify stdin is DEVNULL and the background process is detached from the
+  GUI session; closing a terminal or the GUI must not be required for it to
+  finish starting.
+- [ ] Verify the CLI receives SUDO_ASKPASS pointing to the packaged GTK helper.
+  When sudo authorization is not cached, a graphical password dialog must
+  appear. Cancel must fail safely; the password must never be logged or saved.
+- [ ] Verify cached sudo authorization is reused without an unnecessary
+  prompt; the askpass dialog is shown only when sudo requests authentication.
+- [ ] Verify -y/--yes is used for CLI confirmation questions but is never
+  described as bypassing sudo authentication.
+- [ ] Verify connection success is determined by separate bounded status
+  calls, not by waiting for the long-lived connect process to exit.
+- [ ] Verify timeout handling checks status again and never kills a possibly
+  working VPN process blindly. If a launch remains alive without confirmed
+  status, prevent another connect attempt and explain how to inspect status.
+- [ ] Verify a pre-existing connected VPN is detected before launching another
+  connect process.
+- [ ] Verify a failed, timed-out, or unrecognized preflight status prevents
+  a new connect launch; do not assume the VPN is disconnected when status is unknown.
+- [ ] Verify a shared in-process operation lock prevents overlapping connect
+  and disconnect calls from the Connection and Program tabs; the UI also
+  disables its local lifecycle buttons while an operation is pending.
+- [ ] Verify favorite-server connection uses the same service and lock.
+- [ ] Verify disconnect is confirmed through status and stale launcher handles
+  are cleared only after the process has actually exited.
+- [ ] Add automated tests for Popen descriptors, SUDO_ASKPASS propagation,
+  connected/disconnected parsing, existing process, duplicate calls, timeout,
+  and no blind process termination.
+- [ ] On Debian 13/Cinnamon, manually test connect, favorite connect,
+  disconnect/reconnect, cached sudo authorization, fresh password prompt,
+  cancelled prompt, wrong password, slow/unavailable backend, repeated clicks,
+  and GUI responsiveness. Record the observed results.
+- [ ] Verify package contains /usr/libexec/adguard-vpn-desktop-askpass,
+  it is executable and owned by root, and sudo is declared as a dependency.
+- [ ] Update Help and release notes only with behavior that is actually present;
+  keep manual acceptance items unchecked until the user verifies them.
+
+**Current implementation note:** the launcher uses a detached Popen process,
+a private log, stdin=DEVNULL, SUDO_ASKPASS, status polling and duplicate
+operation protection. CI tests do not replace the required Debian 13 runtime
+checks. The exact cause of the earlier hang remains unconfirmed.
+
+## 0.2.16 — пользовательская проверка вкладок перед дальнейшей разработкой
+
+Порядок работы согласован с пользователем: сначала пользователь самостоятельно
+проверяет все вкладки установленной версии 0.2.16 и сообщает замечания. До
+получения отдельной команды **«делай»** не вносить функциональные изменения,
+не исправлять найденные дефекты в коде и не начинать новую сборку. В этот период
+только фиксировать результаты и дополнять этот чек-лист.
+
+### Последовательная проверка вкладок
+
+- [ ] **Подключение:** проверить отображение состояния VPN, список локаций,
+  обновление списка, подключение, отключение, повторное подключение и отсутствие
+  зависания интерфейса. Проверить, что уже активное соединение распознаётся и
+  повторный запуск не создаёт второе подключение.
+- [ ] **Приложения:** проверить отображение списка приложений, доступность
+  предусмотренных действий и понятность сообщений. Раздельное туннелирование
+  пользователь ранее отложил; не начинать его переработку без отдельного
+  согласования.
+- [ ] **Программа AdGuard:** проверить обнаружение CLI, версию, ID сборки и
+  SHA-256, проверку обновлений, список резервных копий, создание и восстановление
+  резервной копии, запуск и остановку VPN. Отдельно проверить запрос системной
+  авторизации и обработку отмены/ошибки.
+- [ ] **Сетевые интерфейсы:** проверить автоматическое обнаружение физических,
+  беспроводных и виртуальных интерфейсов, состояния UP/DOWN, адреса и корректное
+  определение интерфейса, используемого VPN.
+- [ ] **DNS и защита:** проверить отображение текущего DNS и состояния защиты,
+  выбор провайдера и режима, применение настроек, проверку разрешения имён,
+  откат при ошибке и восстановление DNS после отключения VPN. Не считать
+  непроверенные сценарии реальной сетевой защиты подтверждёнными.
+- [ ] **Инфо об AdG GUI:** проверить версию самой оболочки, сведения о
+  проекте, назначение программы как графической оболочки для AdGuard VPN CLI,
+  лицензию и авторство.
+- [ ] **Настройки:** проверить все доступные параметры, сохранение после
+  закрытия/повторного запуска, корректное применение и отсутствие неожиданного
+  сброса других пользовательских настроек.
+- [ ] **Помощь:** проверить полноту и соответствие фактическому интерфейсу,
+  доступность встроенной и открываемой в браузере справки, инструкции и
+  диагностические пояснения.
+- [ ] **Язык / Language:** проверить наличие вкладки, список реально
+  поддерживаемых языков, переключение, сохранение выбора и отсутствие
+  непереведённых ключей или пустых надписей. Английский язык пока обозначен
+  как частичный; не считать его полной локализацией.
+
+### Общие проверки при просмотре всех вкладок
+
+- [ ] Все обязательные вкладки присутствуют, не пусты и не заменены заглушками.
+- [ ] Заголовок и краткое описание назначения вкладки видны и соответствуют
+  её реальным функциям.
+- [ ] Все кнопки и элементы управления имеют понятное назначение и дают
+  ожидаемый результат; нет неработающих или вводящих в заблуждение элементов.
+- [ ] Диалоги ошибок читаемы, длинный текст можно прокручивать; сообщения
+  объясняют причину и следующий безопасный шаг.
+- [ ] Окно и содержимое вкладок помещаются на экране 1366×768 и на меньших
+  поддерживаемых разрешениях; важные кнопки не оказываются за пределами окна.
+- [ ] Длительные операции не блокируют GTK-интерфейс; повторные нажатия не
+  запускают конфликтующие операции.
+- [ ] Проверить поведение при отключённой сети, тайм-ауте CLI, пустом ответе,
+  недоступном VPN backend и отмене запроса авторизации.
+- [ ] Проверить, что закрытие постороннего терминала не закрывает приложение,
+  запущенное из меню Cinnamon; при запуске из меню не появляется пустое окно
+  терминала.
+- [ ] Проверить, что обновление/перезапуск GUI не приводит к потере избранного,
+  настроек, языка и других пользовательских данных.
+
+### Журнал замечаний пользователя
+
+- [ ] Замечания по вкладке «Подключение»: ожидают проверки.
+- [ ] Замечания по вкладке «Приложения»: ожидают проверки.
+- [ ] Замечания по вкладке «Программа AdGuard»: ожидают проверки.
+- [ ] Замечания по вкладке «Сетевые интерфейсы»: ожидают проверки.
+- [ ] Замечания по вкладке «DNS и защита»: ожидают проверки.
+- [ ] Замечания по вкладке «Инфо об AdG GUI»: переименование реализовано; ручная проверка ожидает совместной приёмки.
+- [ ] Замечания по вкладке «Настройки»: ожидают проверки.
+- [ ] Замечания по вкладке «Помощь»: ожидают проверки.
+- [ ] Замечания по вкладке «Язык / Language»: ожидают проверки.
+- [ ] Общие замечания по окну, размерам, запуску из меню и стабильности:
+  ожидают проверки.
+
+### Разрешение на реализацию
+
+18.12.2026 пользователь дал явное разрешение выполнить максимум согласованной
+работы без дополнительных запросов, после чего провести совместные испытания.
+Реализация 0.2.17 начата. Это разрешение не означает, что ручные проверки на
+Debian 13/Cinnamon можно отметить как пройденные: их результаты фиксируются
+только после совместной приёмки. Не выполнять опасные изменения сетевой
+конфигурации ОС без отдельного согласования и обратимого плана.
+
+
+### User acceptance issue 1 — switching server while VPN is already connected
+
+The user reports that selecting another server in the Connection tab and trying to connect does not switch the active server. The CLI continues to report `Connected to STOCKHOLM in TUN mode, running on tun0`, followed by a warning that system DNS could not be configured and that the DNS configuration was saved to `/home/vk/.local/share/adguardvpn-cli/resolv.conf`.
+
+- [ ] Reproduce in the GUI while already connected to one location and selecting a different location.
+- [ ] Inspect how the Connection tab and shared VPN lifecycle handle a connect request while a VPN session is already active.
+- [x] Implement a safe server-switch sequence: validate the selected target, confirm the old session is disconnected, wait for the prior CLI process to exit, then connect to the selected target under one re-entrant lifecycle lock.
+- [x] Verify through bounded CLI status that the actual active location equals the selected target before showing success; a different location is reported as a mismatch, not success.
+- [x] If switching fails, report the actual state and do not claim the new server is connected.
+- [ ] Ensure timeout, disconnect failure, unavailable backend, and user cancellation do not start overlapping VPN sessions or leave an ambiguous UI state.
+- [ ] Investigate the separate `System DNS could not be configured` warning and determine whether it is related to or independent from the switching failure. Do not assume causation.
+- [ ] On Debian 13/CLI 1.8.3, test switching between at least two locations, switching back, repeated selection, timeout/offline and DNS-warning cases.
+- [ ] Update Help/release documentation only after actual behavior is verified.
+
+### User acceptance issue 2 — backup restore is blocked by detected VPN state
+
+During an attempted restore in the Program tab, the GUI displayed:
+
+`Состояние VPN нельзя считать отключённым: обнаружены процессы CLI: 16846; TUN-интерфейсы: tun0; маршруты через TUN: tun0. Отключите VPN и повторите операцию.`
+
+This is an intentional fail-closed safety check: restore must not proceed while a CLI process, TUN interface, or route through TUN indicates that VPN state may still be active. The message is appropriate if these indicators belong to a live VPN session. However, the indicators must be verified and stale/orphaned state must be diagnosed rather than treated as proof that a healthy connection is active.
+
+- [ ] Reproduce the restore block while the VPN is genuinely connected; confirm restore is refused and no files are changed.
+- [ ] Disconnect VPN normally, then verify the CLI process exits and TUN interface/routes are removed before retrying restore.
+- [ ] Verify that a remaining CLI process, TUN interface, or TUN route independently causes a safe block, including when CLI status says logged out or disconnected.
+- [ ] Determine whether PID 16846 is a live AdGuard VPN CLI process and whether `tun0` and the listed routes are current; do not terminate processes or remove routes automatically without validating ownership and state.
+- [ ] Test stale/orphaned process, interface, and route cases separately. Diagnostics should identify which evidence remains and give a safe, actionable next step.
+- [ ] Ensure process detection checks executable identity/command line and does not mistake unrelated processes for AdGuard VPN CLI.
+- [ ] Ensure TUN and route detection is dynamic and does not hardcode `tun0` or physical interface names.
+- [ ] Re-check state immediately before privileged restore begins to avoid a race with a new VPN connection.
+- [ ] Confirm that after a verified clean disconnect, the user can restore a valid backup; retain atomic restore, rollback-on-failure, and user-data preservation guarantees.
+- [ ] Test on Debian 13/CLI 1.8.3 with connected, cleanly disconnected, CLI-logged-out-but-stale-TUN, orphaned-process, and stale-route scenarios.
+- [ ] Keep the restore block in place whenever VPN state is uncertain; never weaken the safety check merely to make the restore button proceed.
+
+
+
+### User acceptance issue 3 — disconnect, backup restore, reconnect, and DNS warning
+
+The user tested the following sequence in the Program tab / Connection tab:
+
+1. Pressed disconnect. CLI output reported `VPN stopped`, `You are now disconnected`, and the follow-up status check reported `VPN is disconnected`.
+2. After disconnect, the restore operation reported:
+   - `Восстановлена версия: 1.9.3`
+   - `Предыдущая версия: 1.9.3`
+   - `Автоматическая точка отката: 20261218T091153129190Z-v1.9.3`
+3. Connected again. The GUI reported that connection was confirmed by `status`, and the CLI reported `Connected to STOCKHOLM in TUN mode, running on tun0`.
+4. A terminal check of `adguardvpn-cli status` independently confirmed the same STOCKHOLM/TUN/tun0 state.
+5. Both GUI and terminal output included: `Warning: System DNS could not be configured. DNS queries may bypass the VPN tunnel`; the CLI says its DNS configuration was saved to `/home/vk/.local/share/adguardvpn-cli/resolv.conf`.
+
+- [ ] Verify that the GUI disconnect action waits for and confirms the real disconnected state, and that CLI process, TUN interface, and TUN routes are cleaned up.
+- [ ] Verify backup restore succeeds only after a confirmed clean disconnect; record the selected backup identity, restored version, previous version, and automatic rollback-point identity.
+- [x] Matching restored and previous version values `1.9.3` accepted by the user; no further investigation requested.
+- [ ] Verify that the automatic rollback point is actually created, integrity-checked, retained until post-restore validation succeeds, and usable if restore validation fails.
+- [ ] After restore, verify the installed CLI executable's actual version and integrity using supported CLI/package metadata; do not rely only on the GUI's success message.
+- [x] User confirmed reconnect after restore; GUI and terminal `adguardvpn-cli status` both reported STOCKHOLM in TUN mode on `tun0`.
+- [x] Review official AdGuard VPN CLI issue #99 and its developer response: the CLI's system-DNS setting is supported in a systemd environment; a public system resolver may still be redirected by the CLI. This warning alone does not prove a DNS leak.
+- [x] Add a read-only GUI diagnostic for systemd-resolved, `/etc/resolv.conf`, NetworkManager DNS and CLI config/status.
+- [ ] Use the new diagnostic on Debian 13/CLI 1.9.3 and determine the exact local reason for the warning; do not infer it from the warning text alone.
+- [x] Explain in the GUI that VPN tunnel state and system DNS configuration are separate; the warning is not proof of a leak, but DNS protection still requires independent verification.
+- [x] The new diagnostic is read-only. No automatic replacement/symlink of `/etc/resolv.conf`, NetworkManager profile changes, or application of the CLI resolver file was introduced.
+- [x] User already completed and accepted disconnect → restore → reconnect; do not request this sequence again.
+- [ ] Verify DNS traffic and resolver behavior separately during joint testing.
+- [ ] Keep DNS-related acceptance items unchecked until actual resolver behavior and traffic routing have been verified.
+
+### User acceptance issue 4 — rename the project information tab
+
+The user requests that the tab currently named **«Инфо об AdG GUI»** be renamed to **«Инфо об AdG GUI»** so that users do not mistake the GUI wrapper for an official AdGuard application.
+
+- [x] Rename the visible tab title to exactly `Инфо об AdG GUI` in Russian and `About AdG GUI` in English.
+- [x] Preserve the independent-wrapper disclaimer and project identity.
+- [x] Update tab purpose text, in-app Help, browser Help and README references.
+- [x] Preserve repository link, GPL-3.0-or-later license and author attribution; package/project identity unchanged.
+- [x] Update the structural regression test for the exact compact tab label.
+- [ ] Manually verify the renamed tab on Debian 13/Cinnamon and check the layout at 1366×768 and smaller supported screen sizes.
+
+
+
+### User clarification — accept disconnect and backup restore result (2026-12-18)
+
+The user explicitly confirmed that the disconnect and backup-restore behavior described in User acceptance issue 3 is correct and does not need further investigation. Treat the observed sequence as accepted by the user:
+
+- [x] GUI disconnect reported `VPN is disconnected`.
+- [x] Backup restore completed and reported restored CLI version `1.9.3`.
+- [x] The displayed previous version was also `1.9.3`; the user confirmed this is expected and asked not to investigate the matching version values.
+- [x] The automatic rollback point was created and its identifier was displayed; the user accepted this result and does not request further checking of it.
+
+Do not reopen these accepted points as defects or ask the user to repeat these tests. This clarification does not waive the separate DNS warning investigation in User acceptance issue 3.
+
+
+
+## DNS / NetworkManager / DHCP review — follow-up (2026-12-18)
+
+Research bibliography: `docs/REFERENCE_SOURCES.md` (repository-only; intentionally absent from `debian/install`, so it is not shipped in the .deb).
+
+- [x] Reviewed Debian Reference chapter 5, Debian Wiki resolver/network configuration, Debian Administrator's Handbook, Debian 13 release notes, NetworkManager manuals, and official AdGuard VPN Linux DNS settings.
+- [x] Confirmed NetworkManager `nmcli device modify` changes the active device configuration temporarily and does not save the changes to the persistent connection profile.
+- [x] Confirmed NetworkManager `ignore-auto-dns` controls whether automatically supplied DNS servers/search domains (including DHCP-provided values) are ignored for automatic IPv4/IPv6 configuration.
+- [x] Documented the distinction between CLI `Change system DNS`, GUI temporary DNS on active physical Ethernet/Wi-Fi devices, and VPN TUN.
+- [x] Added `docs/dns.md` describing DHCP/RA DNS ownership, current implementation, risks and required integration tests.
+- [x] **Implementation:** stopped using saved profile DNS addresses as a restoration recipe. The helper now records active device identity/connection UUID and restores a still-matching connection with `nmcli device reapply`, allowing NetworkManager to apply its current profile and current DHCP/RA-derived state.
+- [x] **Fail-safe restore:** verify the active connection UUID again after reapply; verify system name resolution before removing the DNS egress guard; retain the state file and guard for watchdog retry if reapply or resolver verification fails.
+- [x] **Regression tests added:** simulate two active physical connections, changed DHCPv4 DNS and changed IPv6 DNS advertisement during the temporary override, and a failed reapply that must preserve recovery state and the guard.
+- [x] Updated Python unit tests passed: 182 tests on Python 3.11 and 3.13 (latest run 50289974554; PR run 50289982135).
+- [x] Python compile/check workflow passed (run 50289982058).
+- [x] Debian 0.2.18 package build passed (PR workflow run 50290083294).
+- [x] Downloaded and inspected artifact ID `17222623012`: `adguard-vpn-desktop_0.2.18_all.deb`, 118,986 bytes, Package `adguard-vpn-desktop`, Version `0.2.18`, Architecture `all`.
+- [x] Verified package contents include the updated DNS helper, DNS watchdog service/helper, browser Help and release checklist.
+- [x] SHA-256: `bd8c3bae375bc36c3f22fde08577a870ddd963acbc324012f55f3f8620d191a8`.
+- [ ] Install and test the package on the user's Debian 13/Cinnamon system; CI packaging does not constitute live NetworkManager/DHCP/RA acceptance.
+- [ ] **Critical manual acceptance:** on Debian 13, prove that DNS from DHCP/router and DHCPv6/RA is restored after lease/advertisement changes while the GUI override is active. The unit tests are simulations, not proof of real NetworkManager behavior.
+- [ ] Preserve and test DHCP-provided IPv4 DNS, DHCPv6/RA DNS, DNS search domains and routing domains. Verify that DHCP DNS returns after restore without stale overrides.
+- [ ] Test DHCP lease renewal and router DNS changes while temporary GUI DNS is active.
+- [ ] Test two simultaneous physical connections with different DNS sources; restore each by matching active connection UUID, not interface name alone.
+- [ ] Establish a single-owner policy for AdGuard CLI `Change system DNS` and the GUI NetworkManager DNS feature. Test both CLI setting ON and OFF; do not assume the mechanisms compose safely.
+- [ ] Keep NetworkManager profiles, DHCP configuration and `/etc/resolv.conf` unchanged unless a separate user-approved design explicitly requires otherwise.
+- [ ] Perform packet-capture integration tests for IPv4/IPv6 DNS, DHCP renewal, reconnect, VPN disconnect, CLI crash, watchdog recovery and reboot.
+- [ ] Do not mark DHCP/RA restoration or DNS leak protection as verified until these tests pass on Debian 13.
+
+## 0.2.17 — реализация по разрешению пользователя (2026-12-18)
+
+### Реализовано в коде; CI пройден; требуется совместная приёмка
+
+- [x] Переключение сервера при уже активном VPN: подтверждение исходного статуса, штатное отключение старой сессии, ожидание завершения предыдущего процесса CLI, затем запуск выбранной локации.
+- [x] Единая re-entrant блокировка охватывает весь цикл отключения/подключения, чтобы вкладки не запускали пересекающиеся операции.
+- [x] После подключения проверяется фактическая локация из CLI status; если CLI сообщил другой сервер, интерфейс не объявляет переключение успешным.
+- [x] Добавлены тесты для переключения, выбора уже активной локации, отказа при неудачном отключении, зависшего старого процесса, неизвестного статуса и несовпадения фактического сервера.
+- [x] Добавлена read-only диагностика DNS: состояние systemd-resolved, тип/цель и DNS-директивы `/etc/resolv.conf`, классификация непубличных DNS-адресов, DNS-параметры устройств NetworkManager, конфигурация и статус AdGuard VPN CLI.
+- [x] Диагностика не меняет сеть: не перезапускает службы, не редактирует NetworkManager, не заменяет `/etc/resolv.conf`.
+- [x] Документация различает параметр CLI `Change system DNS`, временное изменение DNS физических Ethernet/Wi-Fi устройств через NetworkManager и TUN как виртуальный интерфейс маршрутизации VPN.
+- [x] Предупреждение CLI объясняется с учётом ответа разработчика AdGuard в issue #99: само предупреждение не доказывает утечку; при публичном системном DNS запросы могут перенаправляться самим CLI.
+- [x] Информационная вкладка переименована в «Инфо об AdG GUI» / “About AdG GUI”.
+- [x] CI: 179 Python-тестов прошли на Python 3.11 и 3.13 (run 50267341111).
+- [x] Python compile checks прошли (run 50267341072).
+- [x] Debian package build прошёл (run 50267340998).
+- [x] Проверены метаданные пакета: Package `adguard-vpn-desktop`, Version `0.2.17`, Architecture `all`; зависимости включают python3, GTK, NetworkManager, nftables, systemd, pkexec, sudo и polkitd.
+- [x] Проверено содержимое пакета: launcher, askpass helper, DNS helper, Program helper, launcher migration helper и browser Help присутствуют.
+- [x] Пакет: `adguard-vpn-desktop_0.2.17_all.deb`, 117 202 байта, SHA-256 `ad3489949cfa8f64d6b462880959908fa729b2b73059398129cad3b6e983f397`; Actions artifact ID `17212882666`.
+- [ ] Совместно проверить переключение серверов на Debian 13/Cinnamon.
+- [ ] Совместно выполнить DNS-диагностику и отдельные тесты фактического DNS-трафика; не считать read-only отчёт доказательством отсутствия утечки.
+- [ ] Проверить вручную переименование вкладки, адаптивность окна, запуск из меню, избранное и остальные вкладки.
+- [ ] Не сливать PR #21 и не создавать release tag без отдельного разрешения пользователя.
+
+### Источники по поведению DNS CLI
+
+- [x] Изучен официальный ответ разработчика AdGuard VPN CLI в issue [#99](https://github.com/AdguardTeam/AdGuardVPNCLI/issues/99): настройка системного DNS поддерживается в среде systemd; публичный системный DNS может продолжать перенаправляться CLI.
+- [ ] Локальную причину предупреждения на Debian 13/CLI 1.9.3 определить по диагностике и фактическим тестам, не по предположению о systemd-resolved.

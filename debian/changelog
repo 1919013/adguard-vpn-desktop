@@ -1,3 +1,84 @@
+adguard-vpn-desktop (0.2.18) unstable; urgency=medium
+
+  * Restore temporary NetworkManager DNS by reapplying the current active connection instead of replaying stale DNS values captured before DHCP/RA renewal.
+  * Match the original active connection UUID and verify system name resolution before removing the DNS egress guard.
+  * Keep recovery state and the DNS egress guard when reapply or resolver verification fails; let the watchdog retry.
+  * Add regression coverage for DHCPv4 DNS changes, IPv6 DNS changes, multiple active connections and failed reapply.
+  * Update DNS documentation, in-app Help and the release acceptance checklist.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Fri, 18 Dec 2026 14:55:00 +0300
+
+adguard-vpn-desktop (0.2.17) unstable; urgency=medium
+
+  * Safely switch VPN locations by confirming the old session is disconnected before starting the selected server.
+  * Hold one re-entrant lifecycle lock across disconnect/connect and wait for the previous CLI process to exit before relaunch.
+  * Verify that the CLI actually connected to the requested location; do not report success for a different server.
+  * Add read-only DNS diagnostics for systemd-resolved, /etc/resolv.conf, NetworkManager DNS and AdGuard VPN CLI configuration/status.
+  * Clarify the distinction between the CLI Change system DNS setting, temporary NetworkManager DNS on physical devices, and the VPN TUN interface.
+  * Rename the information tab to “Инфо об AdG GUI” and update Russian/English navigation, Help and documentation.
+  * Add regression tests for server switching, location verification, DNS diagnostics and the renamed tab.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Fri, 18 Dec 2026 12:00:00 +0300
+
+adguard-vpn-desktop (0.2.16) unstable; urgency=medium
+
+  * Launch long-lived VPN connect operations without capturing stdout/stderr pipes that can remain open in the background process.
+  * Redirect VPN launcher output to a private per-user log and close stdin so GUI-launched CLI processes cannot wait on a hidden terminal.
+  * Provide a GTK sudo askpass helper through SUDO_ASKPASS so privilege prompts are visible from the desktop session.
+  * Poll short CLI status requests to confirm connection/disconnection instead of waiting for the background connect process to exit.
+  * Refuse a new connection launch if the preflight status is unavailable or ambiguous; unknown VPN state is never treated as disconnected.
+  * Share one VPN lifecycle implementation between the Connection and Program tabs, with duplicate-operation protection and safe timeout handling.
+  * Add regression tests for detached process launch, inherited-pipe avoidance, already-connected state, duplicate requests and timeout behavior.
+  * Update the release checklist, troubleshooting guide, README and full Help.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Thu, 17 Dec 2026 14:00:00 +0300
+
+adguard-vpn-desktop (0.2.15) unstable; urgency=medium
+
+  * Verify system-wide DNS resolution after applying temporary NetworkManager DNS settings; automatically roll back if name resolution fails.
+  * Validate successful DNS responses and provide explicit diagnostics when a resolver or the host resolver does not work.
+  * Use the documented non-interactive AdGuard VPN CLI connect option and verify connect/disconnect results through CLI status.
+  * Clarify that Program-tab lifecycle controls manage the VPN connection, not a separate systemd service.
+  * Replace inert interface checkboxes with a read-only explanation of physical, VPN TUN and other network interfaces.
+  * Deduplicate CLI process, TUN-interface and route diagnostics during backup/restore safety checks.
+  * Expand DNS, interface and lifecycle help; update the release checklist and regression tests.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Thu, 17 Dec 2026 16:00:00 +0300
+
+adguard-vpn-desktop (0.2.14) unstable; urgency=medium
+
+  * Add a concise purpose description below every tab heading.
+  * Wrap long notebook tab labels to two lines to reduce horizontal navigation width.
+  * Add a dedicated per-user language-selection tab; English is explicitly marked as a partial translation.
+  * Integrate native AdGuard VPN CLI site exclusions for exact domains and wildcard domain zones in the General exclusion list.
+  * Preserve the active exclusion mode and warn when General exclusions are not currently effective.
+  * Allow backup/update safety checks to verify the VPN runtime independently when the CLI reports that the user is logged out.
+  * Add regression tests for domain normalization, native CLI argument handling, language persistence and logged-out restore safety.
+  * Update in-app help, HTML help, README and installation documentation.
+  * Safely migrate the known legacy Terminal=true Cinnamon launcher override for local desktop users, preserving a .legacy.bak copy.
+  * Document native domain exclusions, General/Selective semantics, wildcard examples and CLI verification limits.
+  * Package the split-tunneling/domain-exclusion guide and document launcher-backup restoration.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Thu, 17 Dec 2026 14:30:00 +0300
+
+adguard-vpn-desktop (0.2.13) unstable; urgency=medium
+
+  * Report the installed wrapper package version dynamically in the About tab instead of a stale hard-coded version.
+  * Keep a source-version fallback for development runs where the Debian package is not installed.
+  * Correct the GPL license link in the browser-openable help page.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Thu, 17 Dec 2026 14:00:00 +0300
+
+adguard-vpn-desktop (0.2.12) unstable; urgency=medium
+
+  * Fix JSON boolean parsing, including uppercase boolean tokens emitted by CLI variants, in the split-tunnel configuration validator.
+  * Show the installed CLI build ID and SHA-256 digest in the Program tab.
+  * Launch the GTK application from the installed desktop executable with Terminal=false.
+  * Add regression tests for JSON boolean variants, executable metadata and the desktop launcher.
+  * Carry forward persistent favorite servers and the 0.2.11 DNS/settings/help improvements.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Fri, 11 Dec 2026 20:45:00 +0300
+
 adguard-vpn-desktop (0.2.11) unstable; urgency=medium
 
   * Add temporary DNS provider/mode selection for AdGuard, Google, Cloudflare, Quad9 and OpenDNS.

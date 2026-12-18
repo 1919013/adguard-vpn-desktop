@@ -4,32 +4,39 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 **Before every release:** follow the [release completeness and regression checklist](docs/RELEASE_CHECKLIST.md). A green CI build does not prove that the application works safely on a real Debian system.
 
-## Implemented in branch 0.2.11
+## Implemented in branch 0.2.17
 
-- AdGuard VPN CLI connection, disconnection, status and location selection.
+- AdGuard VPN CLI connection, disconnection, status and location selection, including safe server switching with disconnect confirmation, one shared lifecycle lock and verification of the actual selected location.
 - Last-known-good location cache: saved locations appear immediately; refresh is asynchronous and failed/empty responses never erase the previous list.
-- Program AdGuard tab: CLI detection/version, update checks, update with pre-update backup, installation backup/list/restore with rollback point, and VPN connect/disconnect via CLI.
+- Program AdGuard tab: CLI detection, version, build ID and calculated SHA-256 of the executable, update checks, update with pre-update backup, installation backup/list/restore with rollback point, and VPN connect/disconnect via CLI.
 - Read-only discovery of network interfaces, IP addresses and NetworkManager device state.
 - Debian/Flatpak application catalog, search, custom executable paths, protected launch through VPN, and stop-routing without terminating the application.
-- DNS & Protection tab: provider/mode selection, custom IPv4/IPv6 resolver addresses, temporary DNS application to active Ethernet/Wi-Fi NetworkManager devices, and restoration.
+- DNS & Protection tab: provider/mode selection, custom IPv4/IPv6 resolver addresses, temporary DNS application to active physical Ethernet/Wi-Fi NetworkManager devices, restoration, and read-only diagnostics of systemd-resolved, /etc/resolv.conf, NetworkManager and CLI DNS settings.
 - Plain-DNS provider catalog: AdGuard DNS (default/non-filtering/family), Google Public DNS, Cloudflare (standard/security/family), Quad9 (security/unsecured), and OpenDNS.
 - Fixed privileged helper and polkit authorization; original DNS settings are stored in a root-owned mode-0600 state file. Saved NetworkManager profiles are not modified.
 - Temporary nftables guard drops classic UDP/TCP DNS port 53 outside loopback and the active VPN TUN; a watchdog monitors VPN state and retries restoration.
-- About tab with project purpose, version, license and author attribution.
+- “About AdG GUI” tab with project purpose, version, license and author attribution.
+- Every tab now has a short purpose description below its heading; long tab labels wrap to two lines to keep navigation compact.
+- Dedicated Language tab persists the choice; Russian is complete, while the English translation is currently partial (tab names and purpose descriptions).
+- Applications tab integrates native AdGuard VPN CLI site exclusions for exact domains and wildcard domain zones in the General exclusion list; it does not change the active VPN mode automatically.
 - Settings tab with three persisted options: check VPN status at startup, refresh VPN locations at startup, and keep the last-known-good location cache. Save, reset-to-defaults and save-and-restart controls are provided.
 - User settings are stored under ~/.config/adguard-vpn-desktop/settings.json with restrictive directory/file permissions.
 - In-app help and browser-openable HTML documentation, including the author attribution and feature limitations.
 - Work-area-aware window sizing and scrollable tab pages.
+- Debian/Cinnamon menu launcher uses the installed /usr/bin/adguard-vpn-desktop wrapper with Terminal=false; no interactive terminal is required.
+- Package upgrade safely migrates the known legacy per-user Terminal=true Cinnamon launcher to a `.legacy.bak` backup without overwriting unrelated entries.
 
 ## Limitations and release status
 
-- Version 0.2.11 is a **preview build for controlled testing**, not a production-ready release. The latest settings/About changes still need their own CI run and Debian 13 runtime checks.
+- Version 0.2.17 is a **preview build for controlled testing**, not a production-ready release. CI passed: 179 Python unit tests on Python 3.11 and 3.13 (run 50267341111), Python compile checks (run 50267341072), and Debian package build (run 50267340998). The package is `adguard-vpn-desktop_0.2.17_all.deb`, 117,202 bytes, SHA-256 `ad3489949cfa8f64d6b462880959908fa729b2b73059398129cad3b6e983f397`. Real Debian 13/Cinnamon acceptance remains required.
 - Only one protected application at a time is supported. D-Bus activation and already-running instances are refused.
 - Program update/backup/restore support the standard /opt/adguardvpn_cli installation only. User settings and credentials are not included in installation backups.
 - DNS apply requires a confirmed active VPN TUN. Resolver routes and DNS responses are checked before applying; failure triggers rollback.
 - Mullvad is not listed: its published resolver IP endpoints are intended for DoH/DoT, while encrypted DNS transport is not implemented here.
 - The DNS firewall protects only classic UDP/TCP port 53. It does not detect or block DoH, DoT, DoQ, browser secure DNS, or arbitrary encrypted DNS channels. It is not a complete DNS leak test.
 - DNS recovery still needs real testing with DHCP-provided DNS, Ethernet and Wi-Fi separately and together, IPv4/IPv6, VPN loss, CLI crash, watchdog restart and reboot.
+- English translation is incomplete: only navigation and tab-purpose descriptions are currently translated.
+- Domain exclusions use the AdGuard VPN CLI General exclusion list; General mode must be active for bypass behavior. Wildcard acceptance for `.ru` and `.рф` must be confirmed on the installed CLI v1.9.3.
 - Split tunneling, GTK behavior on small displays, polkit, backup/restore and package install/upgrade/purge require real Debian 13 tests.
 
 ## Third-party project review
@@ -60,3 +67,48 @@ GPL-3.0-or-later. The full license text is included in [LICENSE](LICENSE).
 idea: Karpushin Viktor — https://t.me/Karpuschin
 
 See [README.ru.md](README.ru.md) for Russian.
+
+## VPN connection and server switching (0.2.17)
+
+The Connection tab, favorite-server action and Program tab now use one shared
+VPN lifecycle. The long-lived CLI connect process is launched without an
+inherited stdout/stderr PIPE; output is redirected to a private user log and
+stdin is closed. The GUI confirms connection through separate bounded status
+checks rather than waiting for the background process to exit. Repeated
+connect/disconnect actions are gated across both tabs. A new connect is refused
+when CLI status is unavailable or ambiguous; the app never assumes that an
+unknown state means disconnected.
+
+If sudo authentication is required, the CLI receives a GTK askpass helper
+through SUDO_ASKPASS so a graphical password prompt can be shown from the
+desktop session. The password is not saved or written to the connection log.
+The CLI -y/--yes option answers CLI confirmation questions; it does not bypass
+sudo authentication.
+
+This implementation still requires manual acceptance on Debian 13/Cinnamon,
+including fresh and cached authorization, cancellation, wrong password,
+disconnect/reconnect, backend timeout and repeated clicks. The earlier hang's
+precise root cause has not been conclusively proven. See section 8 of the
+[release checklist](docs/RELEASE_CHECKLIST.md).
+
+## DNS integration diagnostics (0.2.17)
+
+The CLI's `Change system DNS` option, the GUI's temporary NetworkManager DNS
+feature, and the VPN TUN interface are separate mechanisms. The DNS tab's
+provider selection changes only active physical Ethernet/Wi-Fi devices managed
+by NetworkManager; the TUN interface is used to route the selected resolver
+traffic through the VPN. Saved NetworkManager profiles are not edited.
+
+The new read-only diagnostic reports whether systemd-resolved is active, how
+`/etc/resolv.conf` is managed, current NetworkManager DNS values, and the
+relevant AdGuard VPN CLI configuration/status. It does not restart services,
+change resolver settings, or replace `/etc/resolv.conf`.
+
+AdGuard's CLI developer has explained in
+[issue #99](https://github.com/AdguardTeam/AdGuardVPNCLI/issues/99) that the
+system DNS setting is supported in a systemd environment and that a public
+system resolver may still be redirected by the CLI. Therefore the CLI warning
+alone is not proof of a DNS leak; actual DNS traffic still requires testing. This upstream note concerns public resolvers and does not establish behavior for a private/local LAN DNS server; the GUI diagnostic identifies non-public resolver addresses.
+
+
+Networking and DNS research sources are collected in [docs/REFERENCE_SOURCES.md](docs/REFERENCE_SOURCES.md); the DHCP/RA and NetworkManager DNS design notes are in [docs/dns.md](docs/dns.md). The reference bibliography is intentionally not included in the Debian installation package.

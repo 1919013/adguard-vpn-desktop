@@ -63,7 +63,9 @@ def build_settings_tab():
     root.pack_start(status, False, False, 0)
 
     def current_values():
-        return {key: control.get_active() for key, control in controls.items()}
+        result = load_settings()
+        result.update({key: control.get_active() for key, control in controls.items()})
+        return result
 
     def save(show_confirmation=True):
         try:
