@@ -36,7 +36,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 - The DNS firewall protects only classic UDP/TCP port 53. It does not detect or block DoH, DoT, DoQ, browser secure DNS, or arbitrary encrypted DNS channels. It is not a complete DNS leak test.
 - DNS recovery still needs real testing with DHCP-provided DNS, Ethernet and Wi-Fi separately and together, IPv4/IPv6, VPN loss, CLI crash, watchdog restart and reboot.
 - English translation is incomplete: only navigation and tab-purpose descriptions are currently translated.
-- Domain exclusions use the AdGuard VPN CLI General exclusion list; General mode must be active for bypass behavior. Wildcard acceptance for `.ru` and `.рф` must be confirmed on the installed CLI v1.8.3.
+- Domain exclusions use the AdGuard VPN CLI General exclusion list; General mode must be active for bypass behavior. Wildcard acceptance for `.ru` and `.рф` must be confirmed on the installed CLI v1.9.3.
 - Split tunneling, GTK behavior on small displays, polkit, backup/restore and package install/upgrade/purge require real Debian 13 tests.
 
 ## Third-party project review
