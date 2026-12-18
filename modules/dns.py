@@ -118,7 +118,7 @@ class DNSController:
             "Диагностика ничего не меняет: не перезапускает службы, не редактирует "
             "NetworkManager и не заменяет /etc/resolv.conf."
         )
-        return "\\n".join(lines)
+        return "\n".join(lines)
 
 
 def build_dns_tab(client=None):
@@ -266,7 +266,7 @@ def build_dns_tab(client=None):
             f"Провайдер: {data.get('provider')}\n"
             f"Устройства: {', '.join(data.get('devices', []))}\n"
             f"Серверы: {', '.join(data.get('servers', []))}\n"
-            f"VPN TUN: {data.get('tunnel', 'не указан')}\\n"
+            f"VPN TUN: {data.get('tunnel', 'не указан')}\n"
             f"Состояние: {data.get('phase')}"
         )
 
