@@ -20,6 +20,7 @@ class FakeNetwork:
         }
         self.runtime_dns = {key: (list(v4), list(v6)) for key, (v4, v6) in self.dhcp_dns.items()}
         self.fail_reapply = False
+        self.uuids = {"enp1s0": "uuid-wired", "wlp2s0": "uuid-wifi"}
         self.nft_exists = False
         self.nft_rules = []
         self.system_dns_fail = False
@@ -52,7 +53,7 @@ class FakeNetwork:
             return SimpleNamespace(returncode=0, stdout="enp1s0:ethernet:connected\nwlp2s0:wifi:connected\ntun0:tun:connected")
         if argv[:2] == ["nmcli", "--get-values"]:
             dev = argv[-1]
-            return SimpleNamespace(returncode=0, stdout=("uuid-wired" if dev == "enp1s0" else "uuid-wifi"))
+            return SimpleNamespace(returncode=0, stdout=self.uuids.get(dev, ""))
         if argv[:2] == ["nmcli", "--colors"] and "IP4.DNS,IP6.DNS" in argv:
             dev = argv[-1]
             v4, v6 = self.runtime_dns.get(dev, ([], []))
@@ -156,6 +157,20 @@ class TemporaryDNSHelperTests(unittest.TestCase):
         self.assertEqual(self.fake.runtime_dns, self.fake.dhcp_dns)
         self.assertFalse(os.path.exists(self.state_file))
         self.assertFalse(self.fake.nft_exists)
+
+    def test_restore_does_not_reapply_a_replacement_connection(self):
+        self._apply()
+        self.fake.uuids["enp1s0"] = "replacement-profile"
+        self.fake.runtime_dns["enp1s0"] = (["192.168.1.1"], [])
+        self.assertTrue(self.helper.restore()["restored"])
+        reapply_devices = [
+            command[3] for command in self.fake.commands
+            if command[:3] == ["nmcli", "device", "reapply"]
+        ]
+        self.assertNotIn("enp1s0", reapply_devices)
+        self.assertIn("wlp2s0", reapply_devices)
+        self.assertEqual(self.fake.runtime_dns["enp1s0"], (["192.168.1.1"], []))
+        self.assertFalse(os.path.exists(self.state_file))
 
     def test_reapply_failure_keeps_state_and_dns_guard(self):
         self._apply()
