@@ -14,7 +14,12 @@ class FakeNetwork:
         self.commands = []
         self.fail_once = False
         self.vpn_connected = True
-        self.runtime_dns = {}
+        self.dhcp_dns = {
+            "enp1s0": (["192.168.1.1"], []),
+            "wlp2s0": (["192.168.2.1"], ["2001:db8::53"]),
+        }
+        self.runtime_dns = {key: (list(v4), list(v6)) for key, (v4, v6) in self.dhcp_dns.items()}
+        self.fail_reapply = False
         self.nft_exists = False
         self.nft_rules = []
         self.system_dns_fail = False
@@ -33,7 +38,11 @@ class FakeNetwork:
             self.nft_exists = False
             return SimpleNamespace(returncode=0, stdout="")
         if argv[:2] == ["getent", "ahosts"]:
-            if self.system_dns_fail:
+            overridden = any(
+                self.runtime_dns.get(dev) != self.dhcp_dns.get(dev)
+                for dev in self.dhcp_dns
+            )
+            if self.system_dns_fail and overridden:
                 return SimpleNamespace(returncode=2, stdout="Temporary failure in name resolution")
             return SimpleNamespace(returncode=0, stdout="93.184.216.34 STREAM example.com")
         if argv[:2] == ["adguardvpn-cli", "status"]:
@@ -56,6 +65,15 @@ class FakeNetwork:
             ))
         if argv[:4] in (["ip", "-j", "-4", "route"], ["ip", "-j", "-6", "route"]):
             return SimpleNamespace(returncode=0, stdout='[{"dev":"tun0"}]')
+        if argv[:3] == ["nmcli", "device", "reapply"]:
+            if self.fail_reapply:
+                return SimpleNamespace(returncode=1, stdout="simulated reapply failure")
+            dev = argv[3]
+            self.runtime_dns[dev] = (
+                list(self.dhcp_dns.get(dev, ([], []))[0]),
+                list(self.dhcp_dns.get(dev, ([], []))[1]),
+            )
+            return SimpleNamespace(returncode=0, stdout="reapplied")
         if argv[:3] == ["nmcli", "device", "modify"]:
             if self.fail_once and "wlp2s0" in argv:
                 self.fail_once = False
@@ -122,9 +140,32 @@ class TemporaryDNSHelperTests(unittest.TestCase):
         self.assertIn("ipv6.dns-priority", apply_commands[0])
         self.assertFalse(any("connection" in c and "modify" in c for c in self.fake.commands))
         self.assertTrue(self.helper.restore()["restored"])
-        restore_commands = [c for c in self.fake.commands if c[:3] == ["nmcli", "device", "modify"]]
-        self.assertIn("100", restore_commands[-1])
+        reapply_commands = [c for c in self.fake.commands if c[:3] == ["nmcli", "device", "reapply"]]
+        self.assertEqual({c[3] for c in reapply_commands}, {"enp1s0", "wlp2s0"})
+        self.assertEqual(self.fake.runtime_dns, self.fake.dhcp_dns)
+        self.assertFalse(any("connection" in c and "modify" in c for c in self.fake.commands))
         self.assertFalse(os.path.exists(self.state_file))
+
+    def test_restore_uses_current_dhcp_and_ra_dns_after_lease_change(self):
+        self._apply()
+        # Simulate DHCP renewal and a changed IPv6 DNS advertisement while the
+        # temporary DNS override is active. Restore must not replay old values.
+        self.fake.dhcp_dns["enp1s0"] = (["192.168.1.254"], [])
+        self.fake.dhcp_dns["wlp2s0"] = (["192.168.2.254"], ["2001:db8::99"])
+        self.assertTrue(self.helper.restore()["restored"])
+        self.assertEqual(self.fake.runtime_dns, self.fake.dhcp_dns)
+        self.assertFalse(os.path.exists(self.state_file))
+        self.assertFalse(self.fake.nft_exists)
+
+    def test_reapply_failure_keeps_state_and_dns_guard(self):
+        self._apply()
+        self.fake.fail_reapply = True
+        with self.assertRaisesRegex(DNSHelperError, "watchdog повторит попытку"):
+            self.helper.restore()
+        self.assertTrue(os.path.exists(self.state_file))
+        self.assertTrue(self.fake.nft_exists)
+        state = json.load(open(self.state_file, encoding="utf-8"))
+        self.assertEqual(state["phase"], "restore-pending")
 
     def test_system_resolver_is_checked_after_applying_dns(self):
         result = self._apply()
