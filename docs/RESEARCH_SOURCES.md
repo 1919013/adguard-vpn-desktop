@@ -77,3 +77,26 @@ Add each external documentation page, specification, repository or technical
 article consulted for project implementation. Include its URL and a concise
 one- or two-sentence description. Keep this register out of the Debian
 installation manifest.
+
+13. NetworkManager D-Bus API — ActiveConnection
+    https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.Connection.Active.html
+    Documents the active connection object and its applied connection state.
+    Relevant to implementing a runtime-only change without editing the
+    persistent saved profile.
+
+14. NetworkManager D-Bus API — Settings.Connection.Update2
+    https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.Settings.Connection.html
+    Documents Update2 flags and update behavior for saved connection settings.
+    Must be evaluated carefully against runtime-only semantics; do not assume
+    a generic connection update is temporary.
+
+15. NetworkManager D-Bus API — Device.Reapply
+    https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.Device.html
+    Documents reapplying connection settings to an active device. Relevant
+    to the future runtime update/rollback design and version compatibility.
+
+16. NetworkManager CLI — nmcli manual
+    https://networkmanager.dev/docs/api/latest/nmcli.html
+    Reference for terse output, escaping, connection inspection and device
+    operations. Used for the current read-only inventory only; persistent
+    connection modify commands are not used by the new inventory service.
