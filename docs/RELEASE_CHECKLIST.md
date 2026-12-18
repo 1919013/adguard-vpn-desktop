@@ -13,7 +13,7 @@ Verify the actual GTK notebook at runtime and compare it with this inventory:
 - [ ] **Программа AdGuard** — mandatory product-management tab (see section 2).
 - [ ] Сетевые интерфейсы — discover active interfaces and show which interface the VPN uses.
 - [ ] DNS и защита — DNS inspection, protection state, safe apply/restore behavior.
-- [ ] Информация об ADGuard — project identity, version, license and attribution.
+- [ ] Инфо об AdG GUI — project identity, version, license and attribution.
 - [ ] Настройки — persistent user preferences with save/reset/apply-restart behavior.
 - [ ] Помощь — in-app help and browser-openable full help.
 
@@ -74,7 +74,7 @@ short, plain-language explanation of what that tab is for. This is a consistent
 orientation aid, not a replacement for the tab title, controls, tooltips, or full help.
 
 - [ ] Add a concise purpose sentence to every required tab, including Connection,
-  Applications, Program, Network Interfaces, DNS & Protection, Info ADGuard,
+  Applications, Program, Network Interfaces, DNS & Protection, Info AdG GUI,
   Settings, Help, and Language.
 - [ ] Place the sentence immediately under the tab's main heading, before the
   tab's controls or content; do not put it only in a tooltip, status bar, or Help.
@@ -396,7 +396,7 @@ rebuild packages), review this entire checklist against the exact source commit.
 
 ### Implemented and verified by automated tests / package inspection
 
-- [x] Added the “Информация об ADGuard” tab with project identity, version, license and author attribution.
+- [x] Added the “Инфо об AdG GUI” tab with project identity, version, license and author attribution.
 - [x] Replaced the Settings placeholder with three persisted options: startup VPN status check, startup location refresh, and last-known-good location cache.
 - [x] Added atomic user-settings storage under XDG config with mode 0700 directory and mode 0600 file.
 - [x] Added Save, Reset to defaults, and Save and restart controls.
@@ -831,7 +831,7 @@ The user tested the following sequence in the Program tab / Connection tab:
 
 ### User acceptance issue 4 — rename the project information tab
 
-The user requests that the tab currently named **«Информация об ADGuard»** be renamed to **«Инфо об AdG GUI»** so that users do not mistake the GUI wrapper for an official AdGuard application.
+The user requests that the tab currently named **«Инфо об AdG GUI»** be renamed to **«Инфо об AdG GUI»** so that users do not mistake the GUI wrapper for an official AdGuard application.
 
 - [x] Rename the visible tab title to exactly `Инфо об AdG GUI` in Russian and `About AdG GUI` in English.
 - [x] Preserve the independent-wrapper disclaimer and project identity.
