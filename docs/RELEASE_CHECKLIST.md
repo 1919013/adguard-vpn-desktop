@@ -216,3 +216,5 @@ Read `docs/NETWORKMANAGER_DHCP_DNS.md` before enabling general DNS changes.
 - [ ] Verify multiple active interfaces and DNS mismatch warnings on Debian 13.
 - [ ] Confirm the inventory action is read-only (no profile changes, no resolv.conf writes).
 - [ ] Keep temporary DNS apply/restore blocked until the NetworkManager D-Bus applied-connection lifecycle and exact rollback are implemented and tested.
+- [ ] Ensure full applied-connection settings (potentially containing credentials) are never logged or displayed; audit before persistence.
+- [ ] Test DHCP/RA lease renewal while protection is active and ensure rollback does not reinstate expired DHCP DNS servers.
