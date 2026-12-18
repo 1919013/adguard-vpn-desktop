@@ -182,6 +182,8 @@ def connect_cli_location(
     transaction, so the Connection and Program tabs cannot start a competing
     lifecycle operation in the gap between the two CLI commands.
     """
+    global _CONNECT_PROCESS
+
     if isinstance(args, (str, bytes)) or not all(isinstance(arg, str) for arg in args):
         return 2, "Аргументы команды должны быть последовательностью строк."
     if not _VPN_OPERATION_LOCK.acquire(blocking=False):
