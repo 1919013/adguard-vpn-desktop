@@ -868,8 +868,12 @@ Do not reopen these accepted points as defects or ask the user to repeat these t
 - [x] Документация различает параметр CLI `Change system DNS`, временное изменение DNS физических Ethernet/Wi-Fi устройств через NetworkManager и TUN как виртуальный интерфейс маршрутизации VPN.
 - [x] Предупреждение CLI объясняется с учётом ответа разработчика AdGuard в issue #99: само предупреждение не доказывает утечку; при публичном системном DNS запросы могут перенаправляться самим CLI.
 - [x] Информационная вкладка переименована в «Инфо об AdG GUI» / “About AdG GUI”.
-- [ ] Запустить CI: Python tests, compile checks, Debian package build.
-- [ ] Проверить состав и метаданные собранного пакета 0.2.17, SHA-256 и установочные сценарии.
+- [x] CI: 179 Python-тестов прошли на Python 3.11 и 3.13 (run 50267341111).
+- [x] Python compile checks прошли (run 50267341072).
+- [x] Debian package build прошёл (run 50267340998).
+- [x] Проверены метаданные пакета: Package `adguard-vpn-desktop`, Version `0.2.17`, Architecture `all`; зависимости включают python3, GTK, NetworkManager, nftables, systemd, pkexec, sudo и polkitd.
+- [x] Проверено содержимое пакета: launcher, askpass helper, DNS helper, Program helper, launcher migration helper и browser Help присутствуют.
+- [x] Пакет: `adguard-vpn-desktop_0.2.17_all.deb`, 117 202 байта, SHA-256 `ad3489949cfa8f64d6b462880959908fa729b2b73059398129cad3b6e983f397`; Actions artifact ID `17212882666`.
 - [ ] Совместно проверить переключение серверов на Debian 13/Cinnamon.
 - [ ] Совместно выполнить DNS-диагностику и отдельные тесты фактического DNS-трафика; не считать read-only отчёт доказательством отсутствия утечки.
 - [ ] Проверить вручную переименование вкладки, адаптивность окна, запуск из меню, избранное и остальные вкладки.
