@@ -105,5 +105,12 @@ installation manifest.
 17. systemd — busctl manual
     https://www.freedesktop.org/software/systemd/man/latest/busctl.html
     Documents read-only D-Bus introspection used to inspect the NetworkManager
-    Device interface. The application uses it only to list available methods;
+    Device interface. The application uses it to verify method availability;
     it does not invoke NetworkManager mutation methods.
+
+18. GNOME GIO — D-Bus connection API
+    https://docs.gtk.org/gio/iface.DBusConnection.html
+    Documents the synchronous D-Bus method-call API used to read
+    NetworkManager's applied connection settings with a bounded timeout.
+    The application extracts only an explicit DNS-property allowlist and
+    discards the remaining settings without logging or persisting them.
