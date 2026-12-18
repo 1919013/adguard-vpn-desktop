@@ -224,6 +224,17 @@ def connect_cli_location(
                     "новое подключение не запускалось.\n"
                     + (disconnect_output or "Проверьте состояние VPN командой status.")
                 )
+            if _CONNECT_PROCESS is not None:
+                try:
+                    _CONNECT_PROCESS.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    return 124, (
+                        "VPN отключён, но предыдущий процесс CLI ещё не завершился. "
+                        "Новый процесс не запущен во избежание наложения сессий.\n"
+                        + (disconnect_output or status)
+                    )
+                if _CONNECT_PROCESS.poll() is not None:
+                    _CONNECT_PROCESS = None
         elif not _is_disconnected(status):
             return 1, (
                 "CLI вернул неизвестное состояние VPN; переключение отменено.\n"
