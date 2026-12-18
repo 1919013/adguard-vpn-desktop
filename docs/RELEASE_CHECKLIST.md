@@ -762,3 +762,39 @@ checks. The exact cause of the earlier hang remains unconfirmed.
 описание релиза и файлы помощи. Реализацию и новую сборку начинать только после
 явной команды пользователя **«делай»**. До этой команды не менять поведение
 программы и не отмечать ручные проверки как пройденные.
+
+
+### User acceptance issue 1 — switching server while VPN is already connected
+
+The user reports that selecting another server in the Connection tab and trying to connect does not switch the active server. The CLI continues to report `Connected to STOCKHOLM in TUN mode, running on tun0`, followed by a warning that system DNS could not be configured and that the DNS configuration was saved to `/home/vk/.local/share/adguardvpn-cli/resolv.conf`.
+
+- [ ] Reproduce in the GUI while already connected to one location and selecting a different location.
+- [ ] Inspect how the Connection tab and shared VPN lifecycle handle a connect request while a VPN session is already active.
+- [ ] Implement a safe server-switch sequence: validate the selected target, handle the existing session explicitly, disconnect/replace it safely, then connect to the selected target using the shared lifecycle and lock.
+- [ ] Confirm through bounded CLI status that the actual active location equals the selected target before showing success.
+- [ ] If switching fails, report the actual state and do not claim the new server is connected.
+- [ ] Ensure timeout, disconnect failure, unavailable backend, and user cancellation do not start overlapping VPN sessions or leave an ambiguous UI state.
+- [ ] Investigate the separate `System DNS could not be configured` warning and determine whether it is related to or independent from the switching failure. Do not assume causation.
+- [ ] On Debian 13/CLI 1.8.3, test switching between at least two locations, switching back, repeated selection, timeout/offline and DNS-warning cases.
+- [ ] Update Help/release documentation only after actual behavior is verified.
+
+### User acceptance issue 2 — backup restore is blocked by detected VPN state
+
+During an attempted restore in the Program tab, the GUI displayed:
+
+`Состояние VPN нельзя считать отключённым: обнаружены процессы CLI: 16846; TUN-интерфейсы: tun0; маршруты через TUN: tun0. Отключите VPN и повторите операцию.`
+
+This is an intentional fail-closed safety check: restore must not proceed while a CLI process, TUN interface, or route through TUN indicates that VPN state may still be active. The message is appropriate if these indicators belong to a live VPN session. However, the indicators must be verified and stale/orphaned state must be diagnosed rather than treated as proof that a healthy connection is active.
+
+- [ ] Reproduce the restore block while the VPN is genuinely connected; confirm restore is refused and no files are changed.
+- [ ] Disconnect VPN normally, then verify the CLI process exits and TUN interface/routes are removed before retrying restore.
+- [ ] Verify that a remaining CLI process, TUN interface, or TUN route independently causes a safe block, including when CLI status says logged out or disconnected.
+- [ ] Determine whether PID 16846 is a live AdGuard VPN CLI process and whether `tun0` and the listed routes are current; do not terminate processes or remove routes automatically without validating ownership and state.
+- [ ] Test stale/orphaned process, interface, and route cases separately. Diagnostics should identify which evidence remains and give a safe, actionable next step.
+- [ ] Ensure process detection checks executable identity/command line and does not mistake unrelated processes for AdGuard VPN CLI.
+- [ ] Ensure TUN and route detection is dynamic and does not hardcode `tun0` or physical interface names.
+- [ ] Re-check state immediately before privileged restore begins to avoid a race with a new VPN connection.
+- [ ] Confirm that after a verified clean disconnect, the user can restore a valid backup; retain atomic restore, rollback-on-failure, and user-data preservation guarantees.
+- [ ] Test on Debian 13/CLI 1.8.3 with connected, cleanly disconnected, CLI-logged-out-but-stale-TUN, orphaned-process, and stale-route scenarios.
+- [ ] Keep the restore block in place whenever VPN state is uncertain; never weaken the safety check merely to make the restore button proceed.
+
