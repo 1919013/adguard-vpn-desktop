@@ -99,3 +99,6 @@ implemented or verified. See
 The design and safety requirements for DNS management are documented in [NETWORKMANAGER_DHCP_DNS.md](docs/NETWORKMANAGER_DHCP_DNS.md). It covers DHCP-provided gateway DNS, multiple active interfaces, IPv4/IPv6 and NetworkManager. This is research and an implementation requirement, not a claim that general-purpose DNS management is already available. The DNS tab remains limited to test profiles until implementation and real-system verification are complete.
 
 All consulted external sources and concise descriptions are collected in [RESEARCH_SOURCES.md](docs/RESEARCH_SOURCES.md). This is a source-project document and must be excluded from the Debian package.
+
+
+The DNS tab includes a read-only NetworkManager inventory for active profiles, DHCP and IPv4/IPv6 DNS, per-device DNS, and `/etc/resolv.conf`. It does not modify network state. Temporary DNS writes remain deliberately disabled until a tested runtime-only apply/restore lifecycle is available.
