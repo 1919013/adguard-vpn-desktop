@@ -85,6 +85,9 @@ class NetworkManagerDNSInventoryTests(unittest.TestCase):
         )
         self.assertFalse(result["changes_made"])
         self.assertFalse(result["write_supported"])
+        wired = result["devices"][0]["raw"]
+        self.assertIn("DHCP4.OPTION[1]", wired)
+        self.assertIn("GENERAL.DBUS-PATH", wired)
 
     def test_loopback_stub_is_detected(self):
         with tempfile.TemporaryDirectory() as directory:
