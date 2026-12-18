@@ -864,7 +864,11 @@ Research bibliography: `docs/REFERENCE_SOURCES.md` (repository-only; intentional
 - [x] Confirmed NetworkManager `ignore-auto-dns` controls whether automatically supplied DNS servers/search domains (including DHCP-provided values) are ignored for automatic IPv4/IPv6 configuration.
 - [x] Documented the distinction between CLI `Change system DNS`, GUI temporary DNS on active physical Ethernet/Wi-Fi devices, and VPN TUN.
 - [x] Added `docs/dns.md` describing DHCP/RA DNS ownership, current implementation, risks and required integration tests.
-- [ ] **Critical:** inspect and test restoration when DNS came from DHCP/router, not from explicit profile DNS. Current helper snapshots profile DNS properties, not the complete effective live DNS configuration supplied by DHCP/RA.
+- [x] **Implementation:** stopped using saved profile DNS addresses as a restoration recipe. The helper now records active device identity/connection UUID and restores a still-matching connection with `nmcli device reapply`, allowing NetworkManager to apply its current profile and current DHCP/RA-derived state.
+- [x] **Fail-safe restore:** verify the active connection UUID again after reapply; verify system name resolution before removing the DNS egress guard; retain the state file and guard for watchdog retry if reapply or resolver verification fails.
+- [x] **Regression tests added:** simulate two active physical connections, changed DHCPv4 DNS and changed IPv6 DNS advertisement during the temporary override, and a failed reapply that must preserve recovery state and the guard.
+- [ ] Run the updated Python test suite and Debian package CI; record actual results before considering the code change CI-verified.
+- [ ] **Critical manual acceptance:** on Debian 13, prove that DNS from DHCP/router and DHCPv6/RA is restored after lease/advertisement changes while the GUI override is active. The unit tests are simulations, not proof of real NetworkManager behavior.
 - [ ] Preserve and test DHCP-provided IPv4 DNS, DHCPv6/RA DNS, DNS search domains and routing domains. Verify that DHCP DNS returns after restore without stale overrides.
 - [ ] Test DHCP lease renewal and router DNS changes while temporary GUI DNS is active.
 - [ ] Test two simultaneous physical connections with different DNS sources; restore each by matching active connection UUID, not interface name alone.
