@@ -159,5 +159,71 @@ class VPNConnectLauncherTests(unittest.TestCase):
         self.assertFalse(running.terminated)
 
 
+
+class VPNSwitchLifecycleTests(unittest.TestCase):
+    def test_switches_location_only_after_confirmed_disconnect(self):
+        status = "Connected to STOCKHOLM in TUN mode, running on tun0"
+        with (
+            mock.patch.object(commands, "disconnect_cli", return_value=(0, "VPN stopped")) as disconnect,
+            mock.patch.object(
+                commands, "launch_cli_connect",
+                return_value=(0, "Connected to RIGA in TUN mode, running on tun0"),
+            ) as launch,
+        ):
+            code, output = commands.connect_cli_location(
+                ["connect", "-y", "-l", "Riga"], city="Riga",
+                status_runner=lambda args, timeout=8: (0, status),
+            )
+        self.assertEqual(code, 0)
+        self.assertIn("Переключение на выбранный сервер завершено", output)
+        disconnect.assert_called_once()
+        launch.assert_called_once()
+
+    def test_same_location_does_not_disconnect_or_reconnect(self):
+        with (
+            mock.patch.object(commands, "disconnect_cli") as disconnect,
+            mock.patch.object(commands, "launch_cli_connect") as launch,
+        ):
+            code, output = commands.connect_cli_location(
+                ["connect", "-y", "-l", "Stockholm"], city="Stockholm",
+                status_runner=lambda args, timeout=8: (
+                    0, "Connected to STOCKHOLM in TUN mode, running on tun0"
+                ),
+            )
+        self.assertEqual(code, 0)
+        self.assertIn("уже подключён к выбранной локации", output)
+        disconnect.assert_not_called()
+        launch.assert_not_called()
+
+    def test_switch_aborts_if_old_session_cannot_be_disconnected(self):
+        with (
+            mock.patch.object(commands, "disconnect_cli", return_value=(124, "disconnect timeout")),
+            mock.patch.object(commands, "launch_cli_connect") as launch,
+        ):
+            code, output = commands.connect_cli_location(
+                ["connect", "-y", "-l", "Riga"], city="Riga",
+                status_runner=lambda args, timeout=8: (
+                    0, "Connected to STOCKHOLM in TUN mode, running on tun0"
+                ),
+            )
+        self.assertEqual(code, 124)
+        self.assertIn("новое подключение не запускалось", output)
+        launch.assert_not_called()
+
+    def test_switch_refuses_unknown_initial_status(self):
+        with (
+            mock.patch.object(commands, "disconnect_cli") as disconnect,
+            mock.patch.object(commands, "launch_cli_connect") as launch,
+        ):
+            code, output = commands.connect_cli_location(
+                ["connect", "-y", "-l", "Riga"], city="Riga",
+                status_runner=lambda args, timeout=8: (124, "status timeout"),
+            )
+        self.assertEqual(code, 124)
+        self.assertIn("переключение отменено", output)
+        disconnect.assert_not_called()
+        launch.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
