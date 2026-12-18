@@ -192,6 +192,25 @@ def build_dns_tab(manager: DNSManager | None = None):
                 lines.append("Примечание: " + item["error"])
             for method, signature in item.get("methods", {}).items():
                 lines.append(f"{method}: {signature}")
+            snapshot = item.get("applied_dns_snapshot")
+            if snapshot:
+                lines.extend([
+                    "ФАКТИЧЕСКИ ПРИМЕНЁННЫЕ DNS-ПАРАМЕТРЫ (только чтение)",
+                    f"Снимок получен: {snapshot.get('available')}",
+                ])
+                if snapshot.get("available"):
+                    lines.append(f"UUID: {snapshot.get('connection_uuid')}")
+                    lines.append(f"Версия настроек NetworkManager: {snapshot.get('version_id')}")
+                    for family in ("ipv4", "ipv6"):
+                        values = snapshot.get("families", {}).get(family, {})
+                        lines.extend([
+                            f"{family.upper()} DNS: {', '.join(values.get('dns_servers', [])) or 'не заданы вручную'}",
+                            f"{family.upper()} ignore-auto-dns: {values.get('ignore_auto_dns')}",
+                            f"{family.upper()} DNS search: {', '.join(values.get('dns_search', [])) or 'нет'}",
+                            f"{family.upper()} DNS priority: {values.get('dns_priority')}",
+                        ])
+                elif snapshot.get("error"):
+                    lines.append("Снимок не получен: " + snapshot["error"])
         resolver = data.get("resolver", {})
         lines.extend([
             "",
