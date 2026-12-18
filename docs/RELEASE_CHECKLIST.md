@@ -210,6 +210,7 @@ Read `docs/NETWORKMANAGER_DHCP_DNS.md` before enabling general DNS changes.
 - [ ] Verify the DNS tab's “Проверить все подключения” button lists all active Ethernet/Wi-Fi connections and their UUIDs/devices.
 - [ ] Verify IPv4 and IPv6 DHCP methods, ignore-auto-dns flags, configured DNS/search domains and DNS priorities are displayed for each active profile.
 - [ ] Verify per-device effective IP4/IP6 DNS, gateways and addresses are displayed.
+- [ ] Verify DHCP4/DHCP6 option details and NetworkManager D-Bus device object paths are visible where provided.
 - [ ] Verify resolver-file symlink/target, nameservers, search domains and loopback/link-local stub detection.
 - [ ] Verify multiple active interfaces and DNS mismatch warnings on Debian 13.
 - [ ] Confirm the inventory action is read-only (no profile changes, no resolv.conf writes).
