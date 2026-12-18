@@ -195,7 +195,7 @@ def build_dns_tab(manager: DNSManager | None = None):
             snapshot = item.get("applied_dns_snapshot")
             if snapshot:
                 lines.extend([
-                    "ФАКТИЧЕСКИ ПРИМЕНЁННЫЕ DNS-ПАРАМЕТРЫ (только чтение)",
+                    "DNS-ПАРАМЕТРЫ ПРИМЕНЁННОГО ПРОФИЛЯ (D-Bus snapshot, только чтение)",
                     f"Снимок получен: {snapshot.get('available')}",
                 ])
                 if snapshot.get("available"):
@@ -211,6 +211,10 @@ def build_dns_tab(manager: DNSManager | None = None):
                         ])
                 elif snapshot.get("error"):
                     lines.append("Снимок не получен: " + snapshot["error"])
+                lines.append(
+                    "Примечание: DNS от DHCP/RA и фактические DNS каждого интерфейса "
+                    "показаны отдельно выше в разделе «DNS УСТРОЙСТВ» и DHCP options."
+                )
         resolver = data.get("resolver", {})
         lines.extend([
             "",
