@@ -39,7 +39,7 @@ def test_inventory_is_read_only_and_reports_multiple_active_connections(tmp_path
         "ipv6.dns-priority:0",
     ])
     def runner(argv, timeout=12):
-        if argv[2:4] == ["general", "status"]:
+        if "general" in argv and "status" in argv:
             return 0, "STATE:connected"
         if "device" in argv and "show" in argv:
             return 0, "\\n".join([
