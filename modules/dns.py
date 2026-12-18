@@ -9,6 +9,7 @@ import threading
 from typing import Callable
 
 from services.dns_manager import DNSManager, DNSManagerError, TEST_PROFILES
+from services.networkmanager_dns import NetworkManagerDNSInventory, NetworkManagerDNSError
 
 
 class DNSController:
@@ -22,6 +23,9 @@ class DNSController:
 
     def get_dry_run(self) -> dict:
         return self.manager.dry_run()
+
+    def get_network_inventory(self) -> dict:
+        return NetworkManagerDNSInventory().inspect()
 
     def create_backup(self):
         return self.manager.create_backup()
@@ -147,6 +151,56 @@ def build_dns_tab(manager: DNSManager | None = None):
             "",
             "Примечание: чтение конфигурации не является полноценным DNS leak test.",
         ])
+        return "\n".join(lines)
+
+    def format_network_inventory(data: dict) -> str:
+        lines = [
+            "СЕТЕВАЯ ИНВЕНТАРИЗАЦИЯ — ТОЛЬКО ЧТЕНИЕ",
+            "Изменения сетевых настроек не выполнялись.",
+            "",
+            "АКТИВНЫЕ ПОДКЛЮЧЕНИЯ NETWORKMANAGER",
+        ]
+        for connection in data.get("active_connections", []):
+            lines.extend([
+                "",
+                f"Профиль: {connection.get('name')}",
+                f"UUID: {connection.get('uuid')}",
+                f"Тип: {connection.get('type')}",
+                f"Устройство: {connection.get('device')}",
+            ])
+            for key, value in connection.get("settings", {}).items():
+                lines.append(f"{key}: {value}")
+        if not data.get("active_connections"):
+            lines.append("Активные подключения не обнаружены.")
+        lines.extend(["", "DNS УСТРОЙСТВ"])
+        for device in data.get("devices", []):
+            lines.append(f"\nУстройство: {device.get('device')}")
+            for key, value in device.get("raw", {}).items():
+                if key.startswith(("IP4.", "IP6.")):
+                    lines.append(f"{key}: {value}")
+        resolver = data.get("resolver", {})
+        lines.extend([
+            "",
+            "/ETC/RESOLV.CONF",
+            f"Существует: {resolver.get('exists')}",
+            f"Символическая ссылка: {resolver.get('symlink')}",
+            f"Фактический путь: {resolver.get('resolved_path')}",
+            f"DNS: {', '.join(resolver.get('nameservers', [])) or 'не обнаружен'}",
+            f"Поисковые домены: {', '.join(resolver.get('search_domains', [])) or 'нет'}",
+            f"Локальный stub обнаружен: {resolver.get('stub_detected')}",
+            "",
+            "DNS активных интерфейсов: "
+            + (", ".join(data.get("effective_interface_dns", [])) or "не обнаружен"),
+            "",
+            "СОСТОЯНИЕ ИЗМЕНЕНИЙ",
+            "Временное применение: НЕ ДОСТУПНО (защита от небезопасной записи).",
+            data.get("write_block_reason", ""),
+        ])
+        if resolver.get("error"):
+            lines.append("Ошибка чтения resolver: " + resolver["error"])
+        if data.get("warnings"):
+            lines.extend(["", "ПРЕДУПРЕЖДЕНИЯ"])
+            lines.extend("- " + item for item in data["warnings"])
         return "\n".join(lines)
 
     def format_dry_run(data: dict) -> str:
