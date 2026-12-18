@@ -17,6 +17,12 @@ class NetworkManagerDNSInventoryTests(unittest.TestCase):
             [["Office: VLAN", "uuid-1", "ethernet", "enp1s0"]],
         )
 
+    def test_nmcli_terse_parser_preserves_escaped_ipv6_colons(self):
+        self.assertEqual(
+            _split_nmcli(r"IP6.DNS[1]:2001\\:4860\\:4860\\:\\:8888"),
+            [["IP6.DNS[1]", "2001:4860:4860::8888"]],
+        )
+
     def test_csv_values_splits_nmcli_dns_lists(self):
         self.assertEqual(
             _csv_values("1.1.1.1, 8.8.8.8;2001:4860:4860::8888"),
