@@ -175,7 +175,7 @@ class NetworkManagerDNSInventory:
         reapply_sig = methods.get("Reapply", {})
         get_applied = (
             get_sig.get("input") == "u"
-            and get_sig.get("output") == "(a{sa{sv}}t)"
+            and get_sig.get("output") == "a{sa{sv}}t"
         )
         reapply = (
             reapply_sig.get("input") == "a{sa{sv}}tu"
