@@ -108,4 +108,4 @@ AdGuard's CLI developer has explained in
 [issue #99](https://github.com/AdguardTeam/AdGuardVPNCLI/issues/99) that the
 system DNS setting is supported in a systemd environment and that a public
 system resolver may still be redirected by the CLI. Therefore the CLI warning
-alone is not proof of a DNS leak; actual DNS traffic still requires testing.
+alone is not proof of a DNS leak; actual DNS traffic still requires testing. This upstream note concerns public resolvers and does not establish behavior for a private/local LAN DNS server; the GUI diagnostic identifies non-public resolver addresses.
