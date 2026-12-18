@@ -19,7 +19,7 @@ class NetworkManagerDNSInventoryTests(unittest.TestCase):
 
     def test_nmcli_terse_parser_preserves_escaped_ipv6_colons(self):
         self.assertEqual(
-            _split_nmcli(r"IP6.DNS[1]:2001\\:4860\\:4860\\:\\:8888"),
+            _split_nmcli(r"IP6.DNS[1]:2001\:4860\:4860\:\:8888"),
             [["IP6.DNS[1]", "2001:4860:4860::8888"]],
         )
 
@@ -106,7 +106,7 @@ class NetworkManagerDNSInventoryTests(unittest.TestCase):
 
         def runner(argv, timeout=12):
             calls.append(argv)
-            return 0, "\\n".join([
+            return 0, "GetAppliedConnection method - (a{sa{sv}}t) -\nReapply method a{sa{sv}}tu -"
                 "GetAppliedConnection method - (a{sa{sv}}t) -",
                 "Reapply method a{sa{sv}}tu -",
             ])
