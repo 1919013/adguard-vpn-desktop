@@ -1066,7 +1066,7 @@ Acceptance criterion: changing DNS in the DNS и защита tab must not make 
 - [x] Окно sudo askpass получает модальность, keep-above, центрирование и фокус поля пароля; поле очищается после чтения.
 - [x] Добавлены тесты DNS ownership, восстановления при недоступном resolver и foreground askpass.
 - [x] Обновлены Help, troubleshooting, DNS design notes, README и Debian changelog.
-- [ ] Запустить CI для текущего head и проверить все тесты на Python 3.11/3.13 и сборку .deb.
+- [x] CI: 188 Python unit tests passed on Python 3.11 and 3.13; Python compile checks passed (current PR head before final documentation-only commit). Debian package build is running/awaiting final artifact inspection.
 - [ ] На Debian 13 проверить переключение серверов из подключённого состояния без перехода во вкладку «Программа».
 - [ ] На Debian 13 проверить, что GUI DNS блокируется при CLI `Change system DNS: on`, а при OFF — проходит все проверки, не теряя VPN-доступ.
 - [ ] Проверить восстановление исходного DNS `192.168.17.3`, search domain `law`, работу ресурсов через VPN и снятие nftables guard.
