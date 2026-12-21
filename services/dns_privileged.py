@@ -429,19 +429,17 @@ class TemporaryDNSHelper:
                 restored.append(device)
             except Exception as exc:
                 failures.append(f"{device}: {exc}")
-        if not failures:
-            try:
-                # Keep the port-53 guard until the host resolver is functional
-                # again after NetworkManager has reapplied current profile/lease state.
-                self._verify_system_resolution()
-            except Exception as exc:
-                failures.append("проверка системного DNS: " + str(exc))
+        # Once matching NetworkManager activations have been reapplied, the
+        # temporary override is gone. Remove the VPN-only DNS guard before probing
+        # the restored resolver: DHCP/router DNS may be a private LAN address
+        # reachable only through a physical interface. Keeping the guard while
+        # getent fails can itself prevent that resolver from working.
         if failures:
             state["phase"] = "restore-pending"
             self._write_state(state)
             raise DNSHelperError(
-                "Не удалось подтвердить восстановление DNS для всех подключений; "
-                "DNS-защита оставлена включённой, watchdog повторит попытку: "
+                "Не удалось восстановить временно изменённые настройки DNS; "
+                "DNS-защита и состояние сохранены для повторной попытки watchdog: "
                 + "; ".join(failures)
             )
         if state.get("firewall_installed"):
@@ -452,11 +450,24 @@ class TemporaryDNSHelper:
                 state["phase"] = "restore-pending"
                 self._write_state(state)
                 raise DNSHelperError(
-                    "Системный DNS снова работает, но DNS-защита пока не снята; "
-                    "watchdog повторит попытку: " + str(exc)
+                    "Настройки NetworkManager восстановлены, но не удалось снять "
+                    "временную DNS-защиту; watchdog повторит попытку: " + str(exc)
                 ) from exc
         self.state_file.unlink(missing_ok=True)
-        return {"restored": True, "devices": restored}
+
+        # Resolver health is separate from restoration of the saved
+        # NetworkManager activation. Never retain the VPN-only firewall rule
+        # after the original DNS configuration has been restored.
+        try:
+            self._verify_system_resolution()
+        except Exception as exc:
+            return {
+                "restored": True,
+                "devices": restored,
+                "resolver_ok": False,
+                "resolver_warning": str(exc),
+            }
+        return {"restored": True, "devices": restored, "resolver_ok": True}
 
     def status(self) -> dict:
         self._require_root()
