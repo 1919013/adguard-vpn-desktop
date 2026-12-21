@@ -24,6 +24,7 @@ class FakeNetwork:
         self.nft_exists = False
         self.nft_rules = []
         self.system_dns_fail = False
+        self.resolver_unavailable = False
 
     def runner(self, argv, **kwargs):
         self.commands.append(list(argv))
@@ -39,6 +40,8 @@ class FakeNetwork:
             self.nft_exists = False
             return SimpleNamespace(returncode=0, stdout="")
         if argv[:2] == ["getent", "ahosts"]:
+            if self.resolver_unavailable:
+                return SimpleNamespace(returncode=2, stdout="Temporary failure in name resolution")
             overridden = any(
                 self.runtime_dns.get(dev) != self.dhcp_dns.get(dev)
                 for dev in self.dhcp_dns
@@ -242,6 +245,18 @@ class TemporaryDNSHelperTests(unittest.TestCase):
         self.fake.vpn_connected = False
         self.assertTrue(self.helper.watchdog_once())
         self.assertFalse(os.path.exists(self.state_file))
+
+
+    def test_restore_releases_dns_guard_when_nm_state_is_restored_but_resolver_probe_fails(self):
+        self._apply()
+        self.fake.resolver_unavailable = True
+        result = self.helper.restore()
+        self.assertTrue(result["restored"])
+        self.assertFalse(result["resolver_ok"])
+        self.assertIn("не смог разрешить", result["resolver_warning"])
+        self.assertFalse(self.fake.nft_exists)
+        self.assertFalse(os.path.exists(self.state_file))
+        self.assertEqual(self.fake.runtime_dns, self.fake.dhcp_dns)
 
     def test_restore_keeps_state_if_nmcli_cannot_be_queried(self):
         self._apply()
