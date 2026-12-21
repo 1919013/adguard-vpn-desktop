@@ -96,3 +96,12 @@ the recovery state for watchdog retry.
 This separation prioritizes restoring the user's original network path while
 remaining explicit that name resolution may still need diagnosis. It does not
 claim that DNS is healthy merely because NetworkManager reapply succeeded.
+
+
+**Compatibility note:** the current Applications/split-tunneling validation requires
+the CLI's `Change system DNS: on`, while the GUI DNS tab now requires it to be
+off to avoid two competing system-DNS owners. These two features therefore cannot
+be used together in this build. The project must not silently toggle the CLI
+setting when switching features. A future design may coordinate the ownership
+transition explicitly, but that requires a separately tested and user-confirmed
+lifecycle.
