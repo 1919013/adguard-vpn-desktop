@@ -779,6 +779,59 @@ The user reports that selecting another server in the Connection tab and trying 
 - [ ] On Debian 13/CLI 1.8.3, test switching between at least two locations, switching back, repeated selection, timeout/offline and DNS-warning cases.
 - [ ] Update Help/release documentation only after actual behavior is verified.
 
+
+### User acceptance issue 5 — server switching is blocked until VPN is manually stopped
+
+During manual testing of the **Подключение** tab, the user tried to switch servers while the VPN was already connected. The GUI displayed:
+
+`VPN подключён, но активную локацию нельзя надёжно определить; переключение отменено.`
+
+The CLI output showed that the VPN was still connected to STOCKHOLM in TUN mode on `tun0`, followed by:
+
+`Warning: System DNS could not be configured. DNS queries may bypass the VPN tunnel`
+
+The CLI also reported that its DNS configuration had been saved to
+`/home/vk/.local/share/adguardvpn-cli/resolv.conf`.
+
+The user found a workaround, but it is unnecessarily long: open the **Программа AdGuard**
+tab, stop AdGuard VPN, return to **Подключение**, select/switch the server, return to
+**Программа AdGuard**, and start AdGuard VPN again. The user expects server switching
+to be handled directly from the Connection tab without this manual tab-hopping.
+
+- [ ] Reproduce the failure by attempting to switch from the currently active STOCKHOLM
+  location to another location while VPN is connected.
+- [ ] Inspect why the GUI cannot reliably determine the active location even though
+  CLI output explicitly reports `Connected to STOCKHOLM`, TUN mode and `tun0`.
+- [ ] Compare the parser with the exact real CLI output, including ANSI escape sequences
+  (for example, bold formatting around `STOCKHOLM` and `TUN`), line breaks, warnings,
+  and any output written to stdout versus stderr.
+- [ ] Distinguish inability to parse the active location from an actual disconnected,
+  transitional, timed-out, or otherwise unknown VPN state. Do not treat a parse failure
+  as proof that the VPN is disconnected or as a reason to leave the user with no clear
+  recovery path.
+- [ ] Ensure the Connection tab can safely switch servers in one operation: validate
+  the target, disconnect the current session, wait for the old CLI process/session to
+  finish, connect to the selected target, and verify the actual resulting location.
+- [ ] If the switch cannot be completed, preserve a truthful status and give a clear,
+  actionable explanation; do not require the user to visit the Program tab to stop
+  and restart the VPN manually as the normal workflow.
+- [ ] Investigate the `System DNS could not be configured` warning separately.
+  Determine whether it is merely concurrent CLI output or affects switching; do not
+  assume it caused the active-location detection failure.
+- [ ] Test on the user's Debian 13/Cinnamon installation with the actual installed
+  AdGuard VPN CLI: switch between at least two locations while connected, switch back,
+  repeat the operation, and test with the DNS warning present.
+- [ ] Verify that the final CLI status reports the selected server and that the GUI
+  displays the same location and connection state.
+- [ ] Update Help and release notes only after the direct server-switch workflow has
+  passed manual acceptance testing.
+
+Acceptance criterion: the user can choose another server directly in the Connection
+tab while VPN is connected; the application performs and verifies the switch without
+requiring manual stop/start actions in the Program tab. The DNS warning is diagnosed
+independently and is not silently suppressed.
+
+
 ### User acceptance issue 2 — backup restore is blocked by detected VPN state
 
 During an attempted restore in the Program tab, the GUI displayed:
