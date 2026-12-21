@@ -1073,3 +1073,42 @@ Acceptance criterion: changing DNS in the DNS и защита tab must not make 
 - [ ] Проверить DHCP renewal, DHCPv6/RA, одновременно активные Ethernet и Wi-Fi, VPN disconnect, CLI crash, watchdog и reboot.
 - [ ] На Cinnamon проверить оба диалога авторизации: тёмный Polkit и оставшийся sudo askpass, включая окно приложения поверх/свёрнуто, отмену и неверный пароль.
 - [ ] Не считать 0.2.19 принятым или готовым к релизу до ручной приёмки. Не сливать PR #21 и не создавать release tag без отдельного разрешения.
+
+### User acceptance issue — DNS watchdog cannot remove nftables guard: missing AF_NETLINK in systemd sandbox (2026-12-21)
+
+During manual DNS testing on Debian 13.7 / Cinnamon, the user selected temporary Quad9 DNS. The application showed:
+
+- Temporary DNS active; provider Quad9.
+- Devices: `enp1s0`, `wlp2s0`.
+- DNS servers: `9.9.9.10`, `149.112.112.10`, `2620:fe::10`, `2620:fe::fe:10`.
+- VPN TUN: `tun0`.
+- State: `restore-pending`.
+
+A subsequent DNS change was rejected with: “Другая операция DNS уже выполняется или файл блокировки небезопасен.”
+
+The watchdog journal repeatedly reported that NetworkManager settings had been restored, but the temporary DNS guard could not be removed:
+
+`Не удалось проверить таблицу DNS-защиты: src/mnl.c:64: Unable to initialize Netlink socket: Address family not supported by protocol`
+
+Host diagnostics established:
+
+- Debian kernel: `6.12.122+deb13-amd64`.
+- `nftables` package is installed (version `1.1.3-1`); root can run `/usr/sbin/nft`.
+- Kernel modules `nf_tables`, `nfnetlink` and `libcrc32c` are loaded.
+- `sudo nft list ruleset` succeeds and currently prints no rules.
+- The DNS lock file `/var/lib/adguard-vpn-desktop/dns-runtime.lock` is a root-owned regular file, mode 0600, size 0; its existence alone does not establish that a process holds the flock.
+- The systemd unit `adguard-vpn-desktop-dns-guard.service` in the PR branch contains `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6`, which omits `AF_NETLINK`. This is the identified cause: nftables' netlink socket is unavailable inside the sandboxed watchdog even though nftables works from an ordinary root shell.
+
+Required correction and acceptance:
+
+- [ ] Add `AF_NETLINK` to the DNS watchdog unit's `RestrictAddressFamilies` allow-list; preserve the other sandbox restrictions.
+- [ ] Add a regression test that checks the unit grants `AF_NETLINK` while retaining the required existing address families and hardening directives.
+- [ ] Add an integration/packaging test that runs the watchdog's nftables list/delete path under the actual systemd unit sandbox, not merely from an unrestricted shell.
+- [ ] Verify on Debian 13 that the watchdog can inspect and remove the app-owned `inet adguard_vpn_desktop_dns` table through Netlink.
+- [ ] Verify that a pending restore completes: NetworkManager state is restored, the app-owned guard is removed, recovery state is cleared, and DNS status no longer reports `restore-pending`.
+- [ ] Verify that a subsequent DNS operation is no longer rejected by the stale/in-progress lock condition.
+- [ ] Verify the watchdog does not delete or alter unrelated nftables tables/rules.
+- [ ] Test service restart, watchdog retry and reboot recovery; confirm no tight retry loop persists after a successful restore.
+- [ ] Do not treat the zero-byte lock file's presence as proof of a stale lock; inspect flock ownership/holders and state-file lifecycle before any cleanup.
+- [ ] Keep live Debian acceptance open until the user confirms DNS resolution, VPN resource access, and restoration of the original NetworkManager/DHCP DNS state.
+
