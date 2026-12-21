@@ -35,7 +35,7 @@ class DNSControllerOwnershipTests(unittest.TestCase):
     def test_refuses_gui_dns_when_cli_also_manages_system_dns(self):
         controller, client = self.make_controller("Change system DNS: on")
         with self.assertRaisesRegex(RuntimeError, "Change system DNS: on"):
-            controller.apply("cloudflare", "default")
+            controller.apply("cloudflare", "standard")
         self.assertEqual(client.applied, [])
 
     def test_allows_gui_dns_when_cli_dns_management_is_off(self):
