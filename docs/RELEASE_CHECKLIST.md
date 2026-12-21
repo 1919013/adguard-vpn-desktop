@@ -804,7 +804,8 @@ User preference: the dark Polkit-style system dialog is preferable because it is
 - [ ] Where a Polkit action is the correct authorization mechanism, ensure it is invoked through the system Polkit flow and that the desktop authentication agent presents the dialog in the foreground.
 - [ ] Avoid prompting twice for the same operation. Handle cancellation, denial, timeout, and missing authentication-agent cases distinctly and without hanging the GUI.
 - [x] Improve the remaining sudo askpass dialog: modal, keep-above, urgency hint,
-  centered presentation, password-field focus, and clearing the entry after use.
+  centered presentation, password-field focus, dark-theme preference where supported,
+  and clearing the entry after use.
 - [ ] Verify on Cinnamon that the askpass prompt reliably appears above the main window;
   the helper has no transient-parent handle from the CLI, so live focus testing remains required.
 - [ ] Review all tabs and privileged operations for consistent, understandable authorization behavior; explain which system action requires authentication.
