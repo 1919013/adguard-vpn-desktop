@@ -4,7 +4,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 **Before every release:** follow the [release completeness and regression checklist](docs/RELEASE_CHECKLIST.md). A green CI build does not prove that the application works safely on a real Debian system.
 
-## Implemented in branch 0.2.17
+## Implemented in development branch 0.2.19
 
 - AdGuard VPN CLI connection, disconnection, status and location selection, including safe server switching with disconnect confirmation, one shared lifecycle lock and verification of the actual selected location.
 - Last-known-good location cache: saved locations appear immediately; refresh is asynchronous and failed/empty responses never erase the previous list.
@@ -28,7 +28,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 ## Limitations and release status
 
-- Version 0.2.17 is a **preview build for controlled testing**, not a production-ready release. CI passed: 179 Python unit tests on Python 3.11 and 3.13 (run 50267341111), Python compile checks (run 50267341072), and Debian package build (run 50267340998). The package is `adguard-vpn-desktop_0.2.17_all.deb`, 117,202 bytes, SHA-256 `ad3489949cfa8f64d6b462880959908fa729b2b73059398129cad3b6e983f397`. Real Debian 13/Cinnamon acceptance remains required.
+- Version 0.2.19 is a **development build pending CI and real Debian 13 acceptance**, not a production-ready release. CI passed: 179 Python unit tests on Python 3.11 and 3.13 (run 50267341111), Python compile checks (run 50267341072), and Debian package build (run 50267340998). The package is `adguard-vpn-desktop_0.2.17_all.deb`, 117,202 bytes, SHA-256 `ad3489949cfa8f64d6b462880959908fa729b2b73059398129cad3b6e983f397`. Real Debian 13/Cinnamon acceptance remains required.
 - Only one protected application at a time is supported. D-Bus activation and already-running instances are refused.
 - Program update/backup/restore support the standard /opt/adguardvpn_cli installation only. User settings and credentials are not included in installation backups.
 - DNS apply requires a confirmed active VPN TUN. Resolver routes and DNS responses are checked before applying; failure triggers rollback.
@@ -112,3 +112,16 @@ alone is not proof of a DNS leak; actual DNS traffic still requires testing. Thi
 
 
 Networking and DNS research sources are collected in [docs/REFERENCE_SOURCES.md](docs/REFERENCE_SOURCES.md); the DHCP/RA and NetworkManager DNS design notes are in [docs/dns.md](docs/dns.md). The reference bibliography is intentionally not included in the Debian installation package.
+
+
+## 0.2.19 development fixes
+
+- Parse ANSI-formatted AdGuard VPN CLI status before detecting the current server, so a connected session can enter the normal safe server-switch sequence.
+- Enforce one system-DNS owner: GUI DNS changes are refused when CLI `Change system DNS` is on or cannot be verified. The CLI setting is never changed automatically.
+- During restore, remove the temporary VPN-only DNS firewall guard after NetworkManager has successfully reapplied the original active connection and its UUID has been verified. Resolver health is then reported separately; a failing resolver probe no longer keeps a rule that can block private DHCP/router DNS on the physical network.
+- Keep watchdog recovery state when NetworkManager reapply or removal of the project's firewall table fails.
+- Raise the desktop sudo askpass dialog above the main window and focus the password field. The system Polkit dialog and sudo askpass remain distinct authorization mechanisms.
+
+This branch still requires CI plus manual Debian 13/Cinnamon acceptance. In particular,
+test the actual router DNS `192.168.17.3`, DHCP/RA renewal, VPN resource access,
+server switching, and both password dialogs before calling the fixes accepted.
