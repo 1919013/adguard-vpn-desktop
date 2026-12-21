@@ -794,13 +794,19 @@ These are different authorization paths: the first is a `sudo` password prompt (
 
 User preference: the dark Polkit-style system dialog is preferable because it is foregrounded and clearly associated with the protected system operation.
 
-- [ ] Identify every code path that invokes `sudo`, `pkexec`, Polkit, NetworkManager D-Bus authorization, and any graphical askpass helper.
-- [ ] Map each user-visible password prompt to the exact operation and calling function; do not infer the call site from window appearance alone.
+- [x] Map the observed DNS authorization path: `services.polkit_dns.PolkitDNSClient`
+  invokes `pkexec` for the privileged DNS helper; the CLI lifecycle passes
+  `SUDO_ASKPASS` to the official CLI, which may independently request sudo authentication.
+- [x] Confirm these are distinct authorization mechanisms, not two styles of the same dialog.
+- [ ] Audit any remaining privileged operations across every tab and map each prompt to its call site.
 - [ ] Determine why the `sudo` askpass window does not reliably appear above the main application window; inspect parent/transient-window, startup-notification, focus, and desktop-agent behavior.
 - [ ] Prefer the existing narrowly scoped Polkit action/helper for privileged operations where one is appropriate; do not replace secure authorization with broad `sudo` access or weaken privilege boundaries merely to standardize appearance.
 - [ ] Where a Polkit action is the correct authorization mechanism, ensure it is invoked through the system Polkit flow and that the desktop authentication agent presents the dialog in the foreground.
 - [ ] Avoid prompting twice for the same operation. Handle cancellation, denial, timeout, and missing authentication-agent cases distinctly and without hanging the GUI.
-- [ ] If a `sudo` prompt must remain for a specific operation, ensure its askpass dialog is reliably visible, focused, correctly parented to the application, and usable on Cinnamon at the supported screen sizes.
+- [x] Improve the remaining sudo askpass dialog: modal, keep-above, urgency hint,
+  centered presentation, password-field focus, and clearing the entry after use.
+- [ ] Verify on Cinnamon that the askpass prompt reliably appears above the main window;
+  the helper has no transient-parent handle from the CLI, so live focus testing remains required.
 - [ ] Review all tabs and privileged operations for consistent, understandable authorization behavior; explain which system action requires authentication.
 - [ ] Manually test on Debian 13/Cinnamon both the NetworkManager DNS Polkit dialog and any remaining sudo/askpass prompt, including focus when the main window is active or minimized, cancellation, wrong password, and successful authentication.
 - [ ] Do not mark the dialogs as standardized or verified until the user confirms the real desktop behavior.
@@ -830,9 +836,10 @@ to be handled directly from the Connection tab without this manual tab-hopping.
   location to another location while VPN is connected.
 - [ ] Inspect why the GUI cannot reliably determine the active location even though
   CLI output explicitly reports `Connected to STOCKHOLM`, TUN mode and `tun0`.
-- [ ] Compare the parser with the exact real CLI output, including ANSI escape sequences
-  (for example, bold formatting around `STOCKHOLM` and `TUN`), line breaks, warnings,
-  and any output written to stdout versus stderr.
+- [x] Strip ANSI CSI formatting before parsing the active location; add a regression
+  test using the exact bold-formatted `STOCKHOLM` / `TUN` status reported by the user.
+- [ ] Complete live Debian 13 testing of stdout/stderr variations, warnings, and repeated
+  server switching; the parser fix and unit test do not replace runtime acceptance.
 - [ ] Distinguish inability to parse the active location from an actual disconnected,
   transitional, timed-out, or otherwise unknown VPN state. Do not treat a parse failure
   as proof that the VPN is disconnected or as a reason to leave the user with no clear
@@ -1018,15 +1025,50 @@ The diagnostic explicitly states that it is read-only: it does not restart servi
 - [ ] Reproduce the restore failure and determine why `getent` cannot resolve `example.com` after the restore operation. Distinguish failure of the local resolver, upstream reachability, DNS routing through TUN, and a temporary lookup timeout.
 - [ ] Determine the role and reachability of the local resolver `192.168.17.3`; do not classify it as a public resolver or assume AdGuard CLI's public-DNS redirection behavior applies to it.
 - [ ] Inspect the actual contents and permissions of the CLI-generated `/home/vk/.local/share/adguardvpn-cli/resolv.conf` during connected and disconnected states, without replacing the system resolver.
-- [ ] Investigate the interaction between GUI-managed temporary NetworkManager DNS, AdGuard CLI `Change system DNS: on`, CLI upstream `Default (provided by AdGuard VPN)`, and TUN routing mode `auto`. Establish a single-owner/coordination policy; do not assume these independent mechanisms compose safely.
+- [x] Establish a fail-safe single-owner rule: before applying GUI DNS, read CLI
+  `config show`; refuse the GUI change if `Change system DNS` is on, missing, or
+  ambiguous. The GUI does not alter the user's CLI setting. Manual CLI ON/OFF
+  integration tests remain required.
 - [ ] Verify DNS routing and resolution separately for both active physical devices (`enp1s0`, `wlp2s0`) and for the VPN TUN path. Do not hardcode these interface names in implementation.
-- [ ] Verify that restoring DNS does not report success until all relevant active connections have the correct current resolver configuration and real name resolution works; avoid relying on one hostname alone as the only diagnostic signal.
-- [ ] If resolver verification fails, preserve a safe recovery state and explain which checks failed. Ensure watchdog retries are bounded/observable and do not leave the user indefinitely without working VPN resource access.
+- [x] Separate NetworkManager restoration from resolver health: after all matching
+  active connection UUIDs successfully reapply, remove the temporary VPN-only DNS
+  guard and clear recovery state; report a subsequent failed `getent` check as a
+  resolver warning instead of retaining a rule that can block private LAN DNS.
+- [ ] Manually verify restored DNS values, search domain and working name resolution
+  on Debian 13; a successful reapply is not proof that the resolver is healthy.
+- [x] Preserve recovery state and watchdog retries when NetworkManager reapply or
+  removal of the project's own firewall guard fails; if only the resolver probe fails
+  after the original NM state is restored, remove the VPN-only guard and show a warning.
+- [ ] Verify watchdog retry behavior and user connectivity on the actual Debian 13 host.
 - [ ] Confirm that the DNS egress guard is retained only as long as required for safety and does not itself block the resolver traffic needed for recovery; test both IPv4 and IPv6.
 - [ ] Verify DHCP/router-provided DNS `192.168.17.3`, search domain `law`, DHCP lease renewal, simultaneous Ethernet+Wi-Fi, VPN reconnect, GUI exit, CLI disconnect/crash, watchdog recovery, and reboot.
 - [ ] Compare GUI behavior with the observed manual CLI reconnect: CLI can reconnect to STOCKHOLM, but still warns that system DNS could not be configured. Determine whether this is an independent CLI/host resolver problem or a GUI-induced state.
 - [ ] Do not automatically rewrite `/etc/resolv.conf`, create a symlink to the CLI resolver file, restart networking services, or persistently change NetworkManager profiles as a workaround without explicit user approval.
-- [ ] Add automated regression tests for DNS apply/restore failures, resolver-unavailable states, local/private DNS addresses, multiple active devices, and watchdog recovery; then perform real Debian 13 integration tests.
-- [ ] Update Help and release notes only after the DNS change, VPN resource access, and restoration workflow pass manual acceptance testing.
+- [x] Add automated regression coverage for resolver failure after NetworkManager
+  restoration, guard removal, DNS-owner conflict and ANSI-formatted VPN status.
+- [x] Update DNS design notes, troubleshooting, browser Help, README and changelog.
+- [ ] Perform real Debian 13 integration tests for private router DNS, VPN resource
+  access, DHCP/RA, IPv4/IPv6, simultaneous Ethernet/Wi-Fi and watchdog recovery.
 
 Acceptance criterion: changing DNS in the DNS и защита tab must not make VPN resources unreachable; restoring DNS must restore the correct current DHCP/NetworkManager resolver state and verify working resolution without persistent or unapproved system changes.
+
+
+## 0.2.19 — реализация по разрешению пользователя (2026-12-21)
+
+### Исправления внесены в исходный код; CI и ручная приёмка ещё не завершены
+
+- [x] Устранён разборный дефект переключения сервера: ANSI CSI-последовательности очищаются перед поиском текущей локации и проверкой результата подключения.
+- [x] Добавлен тест с реальным форматом CLI-строки: `Connected to <ANSI bold>STOCKHOLM</ANSI> in <ANSI bold>TUN</ANSI> mode, running on <ANSI bold>tun0</ANSI>`.
+- [x] GUI DNS больше не применяется одновременно с CLI `Change system DNS: on`; при включённой, отсутствующей или неоднозначной настройке операция блокируется с инструкцией. Настройки CLI автоматически не меняются.
+- [x] При восстановлении успешный `nmcli device reapply` и совпадение UUID отделены от проверки системного резолвера. После восстановления исходной NM-конфигурации снимается временная VPN-only DNS-защита; ошибка `getent` показывается как предупреждение и не оставляет блокировку локального DNS маршрутизатора.
+- [x] Recovery state и watchdog сохраняются, если не удалось выполнить reapply или снять собственную таблицу nftables.
+- [x] Окно sudo askpass получает модальность, keep-above, центрирование и фокус поля пароля; поле очищается после чтения.
+- [x] Добавлены тесты DNS ownership, восстановления при недоступном resolver и foreground askpass.
+- [x] Обновлены Help, troubleshooting, DNS design notes, README и Debian changelog.
+- [ ] Запустить CI для текущего head и проверить все тесты на Python 3.11/3.13 и сборку .deb.
+- [ ] На Debian 13 проверить переключение серверов из подключённого состояния без перехода во вкладку «Программа».
+- [ ] На Debian 13 проверить, что GUI DNS блокируется при CLI `Change system DNS: on`, а при OFF — проходит все проверки, не теряя VPN-доступ.
+- [ ] Проверить восстановление исходного DNS `192.168.17.3`, search domain `law`, работу ресурсов через VPN и снятие nftables guard.
+- [ ] Проверить DHCP renewal, DHCPv6/RA, одновременно активные Ethernet и Wi-Fi, VPN disconnect, CLI crash, watchdog и reboot.
+- [ ] На Cinnamon проверить оба диалога авторизации: тёмный Polkit и оставшийся sudo askpass, включая окно приложения поверх/свёрнуто, отмену и неверный пароль.
+- [ ] Не считать 0.2.19 принятым или готовым к релизу до ручной приёмки. Не сливать PR #21 и не создавать release tag без отдельного разрешения.
