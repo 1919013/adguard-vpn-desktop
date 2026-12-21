@@ -1056,17 +1056,17 @@ Acceptance criterion: changing DNS in the DNS и защита tab must not make 
 
 ## 0.2.19 — реализация по разрешению пользователя (2026-12-21)
 
-### Исправления внесены в исходный код; CI и ручная приёмка ещё не завершены
+### Исправления внесены в исходный код; CI пройден; ручная приёмка Debian 13 ещё обязательна
 
 - [x] Устранён разборный дефект переключения сервера: ANSI CSI-последовательности очищаются перед поиском текущей локации и проверкой результата подключения.
 - [x] Добавлен тест с реальным форматом CLI-строки: `Connected to \x1b[1mSTOCKHOLM\x1b[0m in \x1b[1mTUN\x1b[0m mode, running on \x1b[1mtun0\x1b[0m`.
 - [x] GUI DNS больше не применяется одновременно с CLI `Change system DNS: on`; при включённой, отсутствующей или неоднозначной настройке операция блокируется с инструкцией. Настройки CLI автоматически не меняются.
 - [x] При восстановлении успешный `nmcli device reapply` и совпадение UUID отделены от проверки системного резолвера. После восстановления исходной NM-конфигурации снимается временная VPN-only DNS-защита; ошибка `getent` показывается как предупреждение и не оставляет блокировку локального DNS маршрутизатора.
 - [x] Recovery state и watchdog сохраняются, если не удалось выполнить reapply или снять собственную таблицу nftables.
-- [x] Окно sudo askpass получает модальность, keep-above, центрирование и фокус поля пароля; поле очищается после чтения.
+- [x] Окно sudo askpass получает модальность, keep-above, центрирование, фокус поля пароля и предпочтение тёмной GTK-темы (если она поддерживается); поле очищается после чтения.
 - [x] Добавлены тесты DNS ownership, восстановления при недоступном resolver и foreground askpass.
 - [x] Обновлены Help, troubleshooting, DNS design notes, README и Debian changelog.
-- [x] CI: 188 Python unit tests passed on Python 3.11 and 3.13; Python compile checks passed (current PR head before final documentation-only commit). Debian package build is running/awaiting final artifact inspection.
+- [x] CI: 188 Python unit tests passed on Python 3.11 and 3.13; Python compile checks passed; Debian 0.2.19 package build passed. Package metadata, required files, launcher flags and Python bytecode compilation were inspected. Live Debian 13/Cinnamon acceptance remains open.
 - [ ] На Debian 13 проверить переключение серверов из подключённого состояния без перехода во вкладку «Программа».
 - [ ] На Debian 13 проверить, что GUI DNS блокируется при CLI `Change system DNS: on`, а при OFF — проходит все проверки, не теряя VPN-доступ.
 - [ ] Проверить восстановление исходного DNS `192.168.17.3`, search domain `law`, работу ресурсов через VPN и снятие nftables guard.
