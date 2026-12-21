@@ -43,7 +43,7 @@ class DNSControllerOwnershipTests(unittest.TestCase):
             "Change system DNS: off",
             "Connected to \x1b[1mSTOCKHOLM\x1b[0m in \x1b[1mTUN\x1b[0m mode, running on \x1b[1mtun0\x1b[0m",
         )
-        result = controller.apply("cloudflare", "default")
+        result = controller.apply("cloudflare", "standard")
         self.assertTrue(result["active"])
         self.assertEqual(
             client.applied,
