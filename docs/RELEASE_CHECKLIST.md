@@ -992,3 +992,41 @@ Research bibliography: `docs/REFERENCE_SOURCES.md` (repository-only; intentional
 
 - [x] Изучен официальный ответ разработчика AdGuard VPN CLI в issue [#99](https://github.com/AdguardTeam/AdGuardVPNCLI/issues/99): настройка системного DNS поддерживается в среде systemd; публичный системный DNS может продолжать перенаправляться CLI.
 - [ ] Локальную причину предупреждения на Debian 13/CLI 1.9.3 определить по диагностике и фактическим тестам, не по предположению о systemd-resolved.
+
+### User acceptance issue 7 — DNS change breaks VPN resource access; DNS restore cannot verify resolution
+
+During manual testing of the **DNS и защита** tab on Debian 13/Cinnamon (2026-12-21), the user reported that after changing DNS, resources accessed through AdGuard VPN become unreachable.
+
+When attempting to restore DNS, the GUI displayed:
+
+`Не удалось подтвердить восстановление DNS для всех подключений; DNS-защита оставлена включённой, watchdog повторит попытку: проверка системного DNS: Системный DNS не смог разрешить example.com после применения настроек. Исходные DNS будут восстановлены. Код getent: 2`
+
+The read-only diagnostic reported:
+
+- `systemd-resolved: inactive`.
+- `/etc/resolv.conf` is a regular file, owned by UID 0, mode 0644; actual path `/etc/resolv.conf`.
+- Resolver directives: `search law`, `nameserver 192.168.17.3`.
+- Both active physical NetworkManager devices, Ethernet `enp1s0` and Wi-Fi `wlp2s0`, report `IP4.DNS[1]: 192.168.17.3`.
+- `tun0` is active as an external TUN device; loopback is also active.
+- AdGuard VPN CLI configuration: Mode `tun`; DNS upstream `Default (provided by AdGuard VPN)`; tunnel routing `auto`; `Change system DNS: on`; TUN interface name unset; use existing TUN interface off.
+- CLI status reports connected to STOCKHOLM in TUN mode on `tun0`, but warns: `System DNS could not be configured. DNS queries may bypass the VPN tunnel`. The CLI says its resolver configuration is saved to `/home/vk/.local/share/adguardvpn-cli/resolv.conf`.
+- The user subsequently ran `adguardvpn-cli connect -l "STOCKHOLM"` manually. The CLI requested a sudo password, logged a TUN reconnect, and reported `Successfully Connected to STOCKHOLM` / `You are now connected`, but repeated the same system-DNS warning.
+
+The diagnostic explicitly states that it is read-only: it does not restart services, edit NetworkManager, or replace `/etc/resolv.conf`. Do not change this safety property without a separately approved design.
+
+- [ ] Reproduce the loss of access to VPN resources after changing DNS in the GUI; record the exact selected DNS provider/address, active physical connections, and whether VPN remains connected.
+- [ ] Reproduce the restore failure and determine why `getent` cannot resolve `example.com` after the restore operation. Distinguish failure of the local resolver, upstream reachability, DNS routing through TUN, and a temporary lookup timeout.
+- [ ] Determine the role and reachability of the local resolver `192.168.17.3`; do not classify it as a public resolver or assume AdGuard CLI's public-DNS redirection behavior applies to it.
+- [ ] Inspect the actual contents and permissions of the CLI-generated `/home/vk/.local/share/adguardvpn-cli/resolv.conf` during connected and disconnected states, without replacing the system resolver.
+- [ ] Investigate the interaction between GUI-managed temporary NetworkManager DNS, AdGuard CLI `Change system DNS: on`, CLI upstream `Default (provided by AdGuard VPN)`, and TUN routing mode `auto`. Establish a single-owner/coordination policy; do not assume these independent mechanisms compose safely.
+- [ ] Verify DNS routing and resolution separately for both active physical devices (`enp1s0`, `wlp2s0`) and for the VPN TUN path. Do not hardcode these interface names in implementation.
+- [ ] Verify that restoring DNS does not report success until all relevant active connections have the correct current resolver configuration and real name resolution works; avoid relying on one hostname alone as the only diagnostic signal.
+- [ ] If resolver verification fails, preserve a safe recovery state and explain which checks failed. Ensure watchdog retries are bounded/observable and do not leave the user indefinitely without working VPN resource access.
+- [ ] Confirm that the DNS egress guard is retained only as long as required for safety and does not itself block the resolver traffic needed for recovery; test both IPv4 and IPv6.
+- [ ] Verify DHCP/router-provided DNS `192.168.17.3`, search domain `law`, DHCP lease renewal, simultaneous Ethernet+Wi-Fi, VPN reconnect, GUI exit, CLI disconnect/crash, watchdog recovery, and reboot.
+- [ ] Compare GUI behavior with the observed manual CLI reconnect: CLI can reconnect to STOCKHOLM, but still warns that system DNS could not be configured. Determine whether this is an independent CLI/host resolver problem or a GUI-induced state.
+- [ ] Do not automatically rewrite `/etc/resolv.conf`, create a symlink to the CLI resolver file, restart networking services, or persistently change NetworkManager profiles as a workaround without explicit user approval.
+- [ ] Add automated regression tests for DNS apply/restore failures, resolver-unavailable states, local/private DNS addresses, multiple active devices, and watchdog recovery; then perform real Debian 13 integration tests.
+- [ ] Update Help and release notes only after the DNS change, VPN resource access, and restoration workflow pass manual acceptance testing.
+
+Acceptance criterion: changing DNS in the DNS и защита tab must not make VPN resources unreachable; restoring DNS must restore the correct current DHCP/NetworkManager resolver state and verify working resolution without persistent or unapproved system changes.
