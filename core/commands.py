@@ -50,9 +50,18 @@ def _tail_connect_log(limit: int = 6000) -> str:
         return ""
 
 
+def _strip_ansi(output: str) -> str:
+    """Remove ANSI CSI/OSC terminal control sequences before parsing CLI text."""
+    import re
+    text = output or ""
+    text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", text)
+    text = re.sub(r"\x1b\][^\x07]*(?:\x07|\x1b\\)", "", text)
+    return text
+
+
 def _is_connected(output: str) -> bool:
     import re
-    return bool(re.search(r"(?im)^\s*connected\s+to\b", output or ""))
+    return bool(re.search(r"(?im)^\s*connected\s+to\b", _strip_ansi(output)))
 
 
 def _is_disconnected(output: str) -> bool:
@@ -202,9 +211,10 @@ def connect_cli_location(
                 return 0, "VPN уже подключён.\n" + status
 
             import re
+            clean_status = _strip_ansi(status)
             match = re.search(
                 r"(?im)^\s*Connected\s+to\s+(.+?)\s+in\s+(?:TUN|SOCKS)\s+mode\b",
-                status,
+                clean_status,
             )
             if not match:
                 return 1, (
@@ -249,9 +259,10 @@ def connect_cli_location(
         if code == 0:
             if city:
                 import re
+                clean_output = _strip_ansi(output)
                 match = re.search(
                     r"(?im)^\s*Connected\s+to\s+(.+?)\s+in\s+(?:TUN|SOCKS)\s+mode\b",
-                    output,
+                    clean_output,
                 )
                 target = city.split(",", 1)[0].strip().casefold()
                 if not match:
