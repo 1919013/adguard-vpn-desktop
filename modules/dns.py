@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import re
 import subprocess
 import threading
 from pathlib import Path
@@ -20,20 +21,50 @@ class DNSController:
         self.client = client or PolkitDNSClient()
         self.cli_runner = cli_runner
 
+    @staticmethod
+    def _clean_cli_output(output: str) -> str:
+        return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", output or "")
+
     def vpn_interface(self) -> str:
         code, output = self.cli_runner(["status"], timeout=8)
         if code:
             raise RuntimeError("Не удалось проверить состояние AdGuard VPN CLI: " + output)
-        import re
-        clean = re.sub(r"\x1b\[[0-9;]*m", "", output or "")
+        clean = self._clean_cli_output(output)
         match = re.search(r"Connected to .+?running on ([A-Za-z0-9_.:-]+)", clean, re.I)
         if not match:
             raise RuntimeError("Сначала подключите AdGuard VPN в режиме TUN.")
         return match.group(1)
 
+    def _cli_manages_system_dns(self) -> bool:
+        code, output = self.cli_runner(["config", "show"], timeout=8)
+        if code:
+            raise RuntimeError(
+                "Не удалось проверить настройку AdGuard VPN CLI «Change system DNS»; "
+                "изменение DNS отменено. " + (output or f"Код CLI: {code}")
+            )
+        clean = self._clean_cli_output(output)
+        match = re.search(
+            r"(?im)^\s*Change\s+system\s+DNS\s*:\s*(on|off|enabled|disabled|true|false)\s*$",
+            clean,
+        )
+        if not match:
+            raise RuntimeError(
+                "Не удалось однозначно определить настройку CLI «Change system DNS». "
+                "Чтобы исключить конфликт двух владельцев DNS, изменение отменено."
+            )
+        return match.group(1).casefold() in ("on", "enabled", "true")
+
     def apply(self, provider: str, mode: str, custom_v4: str = "", custom_v6: str = "") -> dict:
         if provider == "system":
             return self.restore()
+        if self._cli_manages_system_dns():
+            raise RuntimeError(
+                "Сейчас системным DNS управляет сам AdGuard VPN CLI "
+                "(Change system DNS: on). Вкладка DNS и защита не будет одновременно "
+                "менять DNS NetworkManager: это может нарушить разрешение имён и доступ "
+                "к ресурсам через VPN. Сначала отключите настройку CLI командой "
+                "`adguardvpn-cli config set-change-system-dns off`, затем повторите."
+            )
         if provider == "custom":
             addresses = validate_custom(custom_v4, custom_v6)
         else:
@@ -294,6 +325,17 @@ def build_dns_tab(client=None):
             "Исходные параметры сохранены в защищённом системном состоянии."
         )
 
+    def format_restore(data):
+        message = "Исходные DNS-настройки NetworkManager восстановлены; временная DNS-защита снята."
+        warning = data.get("resolver_warning")
+        if warning:
+            message += (
+                "\n\nВНИМАНИЕ: настройки восстановлены, но системный DNS пока "
+                "не подтвердил разрешение имён. Проверьте подключение к сети и "
+                "DNS маршрутизатора.\n" + str(warning)
+            )
+        return message
+
     def add_button(label, callback):
         button = Gtk.Button(label=label)
         button.connect("clicked", lambda *_: callback())
@@ -324,7 +366,7 @@ def build_dns_tab(client=None):
                     "Будут возвращены исходные DNS-параметры активных подключений. "
                     "Если VPN уже отключён, watchdog мог выполнить это автоматически.",
                     lambda: run_async("Восстановление исходного DNS", controller.restore,
-                                      lambda data: "Исходные DNS-параметры восстановлены."))
+                                      format_restore))
             return
         confirm(
             root.get_toplevel(), "Временно применить DNS?",
@@ -349,7 +391,7 @@ def build_dns_tab(client=None):
         root.get_toplevel(), "Восстановить исходный DNS?",
         "Текущие временные DNS-параметры будут отменены.",
         lambda: run_async("Восстановление DNS", controller.restore,
-                          lambda _data: "Исходные DNS-параметры восстановлены."),
+                          format_restore),
     ))
     buttons[-1].set_tooltip_text("Отменить временный DNS и вернуть сохранённые исходные параметры NetworkManager.")
     return root
