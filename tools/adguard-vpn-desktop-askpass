@@ -22,6 +22,13 @@ def main() -> int:
     dialog.add_button("Подтвердить", Gtk.ResponseType.OK)
     dialog.set_default_response(Gtk.ResponseType.OK)
     dialog.set_border_width(12)
+    # sudo's askpass helper has no transient parent supplied by the CLI.
+    # Keep the prompt visible above the main application instead of allowing
+    # it to open behind the window and appear to have stalled.
+    dialog.set_modal(True)
+    dialog.set_keep_above(True)
+    dialog.set_urgency_hint(True)
+    dialog.set_position(Gtk.WindowPosition.CENTER)
 
     label = Gtk.Label(label=prompt)
     label.set_xalign(0)
@@ -33,8 +40,11 @@ def main() -> int:
     entry.set_activates_default(True)
     dialog.get_content_area().pack_start(entry, False, False, 8)
     dialog.show_all()
+    dialog.present()
+    entry.grab_focus()
     response = dialog.run()
     password = entry.get_text() if response == Gtk.ResponseType.OK else ""
+    entry.set_text("")
     dialog.destroy()
 
     if response != Gtk.ResponseType.OK or not password:
