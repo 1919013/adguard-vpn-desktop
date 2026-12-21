@@ -47,12 +47,12 @@ class DNSControllerOwnershipTests(unittest.TestCase):
         self.assertTrue(result["active"])
         self.assertEqual(
             client.applied,
-            [("cloudflare", "tun0", ("1.1.1.1", "1.0.0.1"))],
+            [("cloudflare", "tun0", ("1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001"))],
         )
 
     def test_refuses_gui_dns_when_cli_dns_owner_is_unknown(self):
         controller, client = self.make_controller("VPN mode: TUN")
-        with self.assertRaisesRegex(RuntimeError, "не удалось однозначно определить"):
+        with self.assertRaisesRegex(RuntimeError, "Не удалось однозначно определить"):
             controller.apply("cloudflare", "default")
         self.assertEqual(client.applied, [])
 
