@@ -780,6 +780,34 @@ The user reports that selecting another server in the Connection tab and trying 
 - [ ] Update Help/release documentation only after actual behavior is verified.
 
 
+
+### User acceptance issue 6 — inconsistent administrator password dialogs and window focus
+
+During manual testing, the user observed two different password/authentication windows:
+
+1. A small light dialog displaying `[sudo] пароль для vk:`. It does not reliably come to the foreground and can remain behind the application window.
+2. A dark system authentication dialog displaying:
+   `Authentication is required to temporarily change active NetworkManager DNS settings`.
+   It comes to the foreground and blocks interaction with the desktop until the user authenticates or cancels.
+
+These are different authorization paths: the first is a `sudo` password prompt (apparently through a graphical askpass helper); the second is a Polkit authentication dialog for a privileged NetworkManager operation. The exact call sites and helper configuration must be confirmed in the code before changing them.
+
+User preference: the dark Polkit-style system dialog is preferable because it is foregrounded and clearly associated with the protected system operation.
+
+- [ ] Identify every code path that invokes `sudo`, `pkexec`, Polkit, NetworkManager D-Bus authorization, and any graphical askpass helper.
+- [ ] Map each user-visible password prompt to the exact operation and calling function; do not infer the call site from window appearance alone.
+- [ ] Determine why the `sudo` askpass window does not reliably appear above the main application window; inspect parent/transient-window, startup-notification, focus, and desktop-agent behavior.
+- [ ] Prefer the existing narrowly scoped Polkit action/helper for privileged operations where one is appropriate; do not replace secure authorization with broad `sudo` access or weaken privilege boundaries merely to standardize appearance.
+- [ ] Where a Polkit action is the correct authorization mechanism, ensure it is invoked through the system Polkit flow and that the desktop authentication agent presents the dialog in the foreground.
+- [ ] Avoid prompting twice for the same operation. Handle cancellation, denial, timeout, and missing authentication-agent cases distinctly and without hanging the GUI.
+- [ ] If a `sudo` prompt must remain for a specific operation, ensure its askpass dialog is reliably visible, focused, correctly parented to the application, and usable on Cinnamon at the supported screen sizes.
+- [ ] Review all tabs and privileged operations for consistent, understandable authorization behavior; explain which system action requires authentication.
+- [ ] Manually test on Debian 13/Cinnamon both the NetworkManager DNS Polkit dialog and any remaining sudo/askpass prompt, including focus when the main window is active or minimized, cancellation, wrong password, and successful authentication.
+- [ ] Do not mark the dialogs as standardized or verified until the user confirms the real desktop behavior.
+
+Acceptance criterion: privileged operations use the narrowest appropriate authorization mechanism; authentication dialogs reliably appear in the foreground, do not get lost behind the GUI, and do not produce duplicate or unexplained password prompts. Prefer the system Polkit dialog where technically appropriate.
+
+
 ### User acceptance issue 5 — server switching is blocked until VPN is manually stopped
 
 During manual testing of the **Подключение** tab, the user tried to switch servers while the VPN was already connected. The GUI displayed:
