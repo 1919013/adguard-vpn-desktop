@@ -28,15 +28,16 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 ## Limitations and release status
 
-- Version 0.2.19 is a **development build pending CI and real Debian 13 acceptance**, not a production-ready release. CI passed: 179 Python unit tests on Python 3.11 and 3.13 (run 50267341111), Python compile checks (run 50267341072), and Debian package build (run 50267340998). The package is `adguard-vpn-desktop_0.2.17_all.deb`, 117,202 bytes, SHA-256 `ad3489949cfa8f64d6b462880959908fa729b2b73059398129cad3b6e983f397`. Real Debian 13/Cinnamon acceptance remains required.
+- Version 0.2.19 is a **development build pending package artifact inspection and real Debian 13 acceptance**, not a production-ready release. CI currently passes 188 Python unit tests on Python 3.11 and 3.13, plus Python compile checks. The Debian package build is still running; its artifact metadata and checksum will be recorded after inspection.
 - Only one protected application at a time is supported. D-Bus activation and already-running instances are refused.
 - Program update/backup/restore support the standard /opt/adguardvpn_cli installation only. User settings and credentials are not included in installation backups.
-- DNS apply requires a confirmed active VPN TUN. Resolver routes and DNS responses are checked before applying; failure triggers rollback.
+- DNS apply requires a confirmed active VPN TUN and CLI `Change system DNS: off`; if the CLI setting is on or cannot be read, the GUI refuses to compete for system-DNS ownership. Resolver routes and DNS responses are checked before applying; failure triggers rollback.
 - Mullvad is not listed: its published resolver IP endpoints are intended for DoH/DoT, while encrypted DNS transport is not implemented here.
 - The DNS firewall protects only classic UDP/TCP port 53. It does not detect or block DoH, DoT, DoQ, browser secure DNS, or arbitrary encrypted DNS channels. It is not a complete DNS leak test.
 - DNS recovery still needs real testing with DHCP-provided DNS, Ethernet and Wi-Fi separately and together, IPv4/IPv6, VPN loss, CLI crash, watchdog restart and reboot.
 - English translation is incomplete: only navigation and tab-purpose descriptions are currently translated.
 - Domain exclusions use the AdGuard VPN CLI General exclusion list; General mode must be active for bypass behavior. Wildcard acceptance for `.ru` and `.рф` must be confirmed on the installed CLI v1.9.3.
+- The current split-tunneling validation requires CLI `Change system DNS: on`, so it is mutually exclusive with the GUI DNS tab, which requires that setting off. The app does not silently toggle the CLI setting.
 - Split tunneling, GTK behavior on small displays, polkit, backup/restore and package install/upgrade/purge require real Debian 13 tests.
 
 ## Third-party project review
