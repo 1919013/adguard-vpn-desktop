@@ -439,7 +439,7 @@ class TemporaryDNSHelper:
             self._write_state(state)
             raise DNSHelperError(
                 "Не удалось восстановить временно изменённые настройки DNS; "
-                "DNS-защита и состояние сохранены для повторной попытки watchdog: "
+                "DNS-защита и состояние сохранены; watchdog повторит попытку: "
                 + "; ".join(failures)
             )
         if state.get("firewall_installed"):
