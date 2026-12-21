@@ -162,7 +162,7 @@ class VPNConnectLauncherTests(unittest.TestCase):
 
 class VPNSwitchLifecycleTests(unittest.TestCase):
     def test_switches_location_only_after_confirmed_disconnect(self):
-        status = "Connected to STOCKHOLM in TUN mode, running on tun0"
+        status = "Connected to [1mSTOCKHOLM[0m in [1mTUN[0m mode, running on [1mtun0[0m"
         with (
             mock.patch.object(commands, "disconnect_cli", return_value=(0, "VPN stopped")) as disconnect,
             mock.patch.object(
