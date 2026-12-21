@@ -65,3 +65,34 @@ A router/DHCP DNS address such as `192.168.x.x` is a private resolver on the loc
 ## References
 
 See [REFERENCE_SOURCES.md](REFERENCE_SOURCES.md) for the Debian, NetworkManager and AdGuard documentation reviewed for this design.
+
+
+## DNS ownership rule and resolver recovery (0.2.19)
+
+The GUI must not compete with the official CLI for ownership of system DNS.
+Before applying a GUI-selected provider, the controller reads `adguardvpn-cli config show`
+and requires `Change system DNS: off`. If the setting is on, missing, or cannot
+be read, the GUI refuses to modify NetworkManager and explains how to disable the
+CLI owner explicitly:
+
+```bash
+adguardvpn-cli config set-change-system-dns off
+```
+
+This is intentional fail-safe behavior. The application does not change the
+user's CLI configuration automatically. The **restore** operation remains
+available regardless of the CLI setting.
+
+During restoration, each still-matching NetworkManager activation is reapplied
+and its connection UUID is checked. Once all required reapply operations succeed,
+the temporary VPN-only port-53 guard is removed and the recovery state is cleared.
+A subsequent `getent` check is reported separately as resolver health. If the
+resolver still cannot resolve names, the UI warns the user, but does not keep a
+VPN-only firewall rule that could block a restored private DHCP/router DNS server
+on the physical LAN. A failed `nmcli device reapply`, changed/ambiguous
+connection identity, or failure to remove the project's own guard still keeps
+the recovery state for watchdog retry.
+
+This separation prioritizes restoring the user's original network path while
+remaining explicit that name resolution may still need diagnosis. It does not
+claim that DNS is healthy merely because NetworkManager reapply succeeded.
