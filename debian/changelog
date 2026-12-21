@@ -5,7 +5,7 @@ adguard-vpn-desktop (0.2.19) unstable; urgency=medium
   * Refuse GUI NetworkManager DNS changes while the official CLI has Change system DNS enabled or when DNS ownership cannot be determined; do not silently alter the user's CLI configuration.
   * After successful NetworkManager reapply and connection-UUID verification, remove the temporary VPN-only DNS guard even if the subsequent resolver health probe still fails; report resolver health separately so a private DHCP/router DNS server is not left blocked.
   * Keep recovery state and watchdog retries when NetworkManager reapply or removal of the project's own firewall guard fails.
-  * Keep the sudo askpass dialog modal, above the main application and focused; clear the password entry after use.
+  * Keep the sudo askpass dialog modal, above the main application and focused, prefer the dark GTK theme where supported, and clear the password entry after use.
   * Add DNS ownership, restore recovery and askpass dialog regression tests; update Help, troubleshooting and DNS design documentation.
 
  -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Mon, 21 Dec 2026 15:40:00 +0300
