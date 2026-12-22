@@ -10,7 +10,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 - Last-known-good location cache: saved locations appear immediately; refresh is asynchronous and failed/empty responses never erase the previous list.
 - Program AdGuard tab: CLI detection, version, build ID and calculated SHA-256 of the executable, update checks, update with pre-update backup, installation backup/list/restore with rollback point, and VPN connect/disconnect via CLI.
 - Read-only discovery of network interfaces, IP addresses and NetworkManager device state.
-- Debian/Flatpak application catalog, search, custom executable paths, protected launch through VPN, and stop-routing without terminating the application.
+- Debian/Flatpak application catalog, search, custom executable paths, simultaneous protected launch of several different applications through independent VPN routing policies, and per-app stop-routing without terminating the application.
 - DNS & Protection tab: provider/mode selection, custom IPv4/IPv6 resolver addresses, temporary DNS application to active physical Ethernet/Wi-Fi NetworkManager devices, restoration, and read-only diagnostics of systemd-resolved, /etc/resolv.conf, NetworkManager and CLI DNS settings.
 - Plain-DNS provider catalog: AdGuard DNS (default/non-filtering/family), Google Public DNS, Cloudflare (standard/security/family), Quad9 (security/unsecured), and OpenDNS.
 - Fixed privileged helper and polkit authorization; original DNS settings are stored in a root-owned mode-0600 state file. Saved NetworkManager profiles are not modified.
