@@ -1180,20 +1180,20 @@ CI success does not replace the required live Debian acceptance above.
 
 ### 0.2.21 CI and package record
 
-- [x] Python unit tests: 194 tests passed on Python 3.11 and 3.13 for the
-  initial corrected 0.2.21 head; two additional focused watchdog tests were
-  then added (ANSI-formatted connected status and changed TUN) and require the
-  latest CI rerun before final acceptance.
-- [x] Python compile checks passed for the initial corrected 0.2.21 head;
-  latest-head rerun is required after the additional tests.
-- [x] Debian package build passed for initial corrected 0.2.21 head. Artifact
-  ID: `17557801800`; ZIP SHA-256:
-  `ae9ef6a84a6ae69b81405a31a6d09ffe6463bce2695fb5684c718db1b270607a`.
+- [x] Python unit tests: 196 tests passed on Python 3.11 and 3.13 for final
+  source head `7d84ac61edfabc3b37a0dbd70ad1fd6e7fec12bb`.
+- [x] Python compile checks and the separate Python checks workflow passed on
+  the same final source head.
+- [x] Debian package build passed (workflow run `51083601212`). Artifact ID:
+  `17558465175`; ZIP SHA-256:
+  `8dd60f2975385cd46d4078eed630d1fa7b48459958590410d2e18d6ace65e4f3`.
   Extracted package SHA-256:
-  `37f7206e50c3c4b560d47b1bed4398633c76e343fc68e723d079fdd76bcd1e57`.
+  `f1a4a5d523fdd2e7f1231031e4eeb80be34531afa42b0117f84a327e3b51434d`.
 - [x] Extracted package metadata reports package `adguard-vpn-desktop`,
   version `0.2.21`, architecture `all`; packaged DNS helper compiles, and
-  systemd unit includes `AF_NETLINK` while retaining the other sandbox rules.
-- [ ] Rebuild and re-inspect the final package after the last source/test commit;
-  do not distribute the earlier artifact as the final head build.
+  systemd unit includes `AF_NETLINK` while retaining `NoNewPrivileges`,
+  `PrivateTmp`, `ProtectSystem=strict`, `ProtectHome=read-only`,
+  explicit `ReadWritePaths`, and `LockPersonality`.
 - [ ] Complete the live Debian 13.7/Cinnamon acceptance tests listed above.
+  CI and package inspection do not prove the real NetworkManager, VPN and
+  resolver behavior on the target machine.
