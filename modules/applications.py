@@ -29,9 +29,10 @@ def build_applications_tab():
     root.pack_start(title, False, False, 0)
 
     note = Gtk.Label(
-        label=("Выберите приложение и нажмите «Запустить через VPN». Оно будет запущено в отдельной "
-               "cgroup только после проверки TUN, маршрутов, DNS и установки правил. "
-               "Сначала полностью закрой уже работающий экземпляр программы. Пока запускается одно приложение за раз."),
+        label=("Выберите несколько приложений и запускайте каждое кнопкой «Запустить через VPN». "
+               "Каждое получает отдельную cgroup и независимые правила маршрутизации; "
+               "несколько разных приложений могут работать через VPN одновременно. "
+               "Сначала полностью закрой уже работающий экземпляр выбранной программы."),
         xalign=0,
     )
     note.set_line_wrap(True)
@@ -190,30 +191,30 @@ def build_applications_tab():
     selected = set()
     custom_paths = set()
     runtime = SplitTunnelRuntime()
-    launching = False
-    active_app_id = None
-    stop_requested = False
+    active_apps = {}
+    stopping_apps = set()
     launch_controls = {}
 
     def refresh_launch_controls():
         for desktop_id, pair in launch_controls.items():
             launch_button, stop_button = pair
-            launch_button.set_sensitive(not launching and desktop_id in selected)
+            active = active_apps.get(desktop_id)
+            launch_button.set_sensitive(
+                desktop_id in selected and active is None
+            )
             stop_button.set_sensitive(
-                launching and desktop_id == active_app_id and not stop_requested
+                bool(active and active.get("routing") and desktop_id not in stopping_apps)
             )
 
     def launch_application(app):
-        nonlocal launching, active_app_id, stop_requested
         if app.desktop_id not in selected:
             summary.set_text("Сначала отметь приложение флажком.")
             return
-        if launching:
-            summary.set_text("Дождись завершения текущего запуска: пока поддерживается один активный процесс.")
+        if app.desktop_id in active_apps:
+            summary.set_text("Это приложение уже запущено. Другие выбранные приложения можно запускать независимо.")
             return
-        launching = True
-        active_app_id = app.desktop_id
-        stop_requested = False
+        active_apps[app.desktop_id] = {"name": app.name, "routing": True}
+        stopping_apps.discard(app.desktop_id)
         refresh_launch_controls()
         summary.set_text(f"Подготовка безопасного запуска {app.name}…")
 
@@ -223,49 +224,55 @@ def build_applications_tab():
                 message = f"{app.name}: завершено (код {code}). Правила маршрутизации очищены."
             except Exception as exc:
                 message = f"{app.name}: запуск отменён. {exc}"
-            GLib.idle_add(finish_launch, message)
+            GLib.idle_add(finish_launch, app.desktop_id, message)
 
-        threading.Thread(target=worker, name="adguard-split-tunnel-launch", daemon=True).start()
+        threading.Thread(
+            target=worker, name="adguard-split-tunnel-" + app.desktop_id[:24], daemon=True
+        ).start()
 
-    def finish_launch(message):
-        nonlocal launching, active_app_id, stop_requested
-        launching = False
-        active_app_id = None
-        stop_requested = False
+    def finish_launch(desktop_id, message):
+        active_apps.pop(desktop_id, None)
+        stopping_apps.discard(desktop_id)
         summary.set_text(message)
         refresh_launch_controls()
         return False
 
     def stop_application_routing(app):
-        nonlocal stop_requested
-        if not launching or active_app_id != app.desktop_id:
+        active = active_apps.get(app.desktop_id)
+        if not active or not active.get("routing"):
             summary.set_text("Для этого приложения сейчас нет активной VPN-маршрутизации.")
             return
-        if stop_requested:
+        if app.desktop_id in stopping_apps:
             return
-        stop_requested = True
+        stopping_apps.add(app.desktop_id)
         refresh_launch_controls()
         summary.set_text(
             f"Отключение VPN-маршрутизации для {app.name}… "
-            "Само приложение останется запущенным."
+            "Само приложение останется запущенным и продолжит работать напрямую."
         )
 
         def worker():
             try:
-                runtime.stop_routing()
+                runtime.stop_routing(app.desktop_id)
                 GLib.idle_add(
-                    finish_stop_routing,
-                    f"{app.name}: VPN-маршрутизация прекращена. Приложение продолжает работать."
+                    finish_stop_routing, app.desktop_id,
+                    f"{app.name}: VPN-маршрутизация прекращена. Приложение продолжает работать напрямую.",
+                    False,
                 )
             except Exception as exc:
-                GLib.idle_add(finish_stop_routing, f"Не удалось отключить VPN-маршрутизацию: {exc}", True)
+                GLib.idle_add(
+                    finish_stop_routing, app.desktop_id,
+                    f"Не удалось отключить VPN-маршрутизацию {app.name}: {exc}", True,
+                )
 
-        threading.Thread(target=worker, name="adguard-split-tunnel-stop", daemon=True).start()
+        threading.Thread(
+            target=worker, name="adguard-split-tunnel-stop-" + app.desktop_id[:20], daemon=True
+        ).start()
 
-    def finish_stop_routing(message, failed=False):
-        nonlocal stop_requested
-        if failed:
-            stop_requested = False
+    def finish_stop_routing(desktop_id, message, failed=False):
+        stopping_apps.discard(desktop_id)
+        if not failed and desktop_id in active_apps:
+            active_apps[desktop_id]["routing"] = False
         summary.set_text(message)
         refresh_launch_controls()
         return False
@@ -301,7 +308,7 @@ def build_applications_tab():
             line.pack_start(check, True, True, 0)
             launch_button = Gtk.Button(label="Запустить через VPN")
             launch_button.connect("clicked", lambda _button, item=app: launch_application(item))
-            launch_button.set_sensitive(app.desktop_id in selected and not launching and not app.dbus_activatable)
+            launch_button.set_sensitive(app.desktop_id in selected and app.desktop_id not in active_apps and not app.dbus_activatable)
             if app.dbus_activatable:
                 launch_button.set_tooltip_text("D-Bus activation пока не поддерживается")
             stop_button = Gtk.Button(label="Прекратить работу приложения через VPN")
@@ -311,8 +318,9 @@ def build_applications_tab():
             stop_button.connect(
                 "clicked", lambda _button, item=app: stop_application_routing(item)
             )
+            active = active_apps.get(app.desktop_id)
             stop_button.set_sensitive(
-                launching and app.desktop_id == active_app_id and not stop_requested
+                bool(active and active.get("routing") and app.desktop_id not in stopping_apps)
             )
             launch_controls[app.desktop_id] = (launch_button, stop_button)
             line.pack_start(launch_button, False, False, 0)
