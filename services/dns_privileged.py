@@ -35,6 +35,11 @@ class DNSHelperError(RuntimeError):
     pass
 
 
+class DNSLockBusy(DNSHelperError):
+    """Another DNS operation currently owns the exclusive runtime lock."""
+    pass
+
+
 def _run(argv: list[str], *, runner: Callable = subprocess.run) -> tuple[int, str]:
     try:
         result = runner(argv, text=True, stdout=subprocess.PIPE,
@@ -75,14 +80,22 @@ class TemporaryDNSHelper:
         fd = os.open(lock_path, flags, 0o600)
         try:
             info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode) or info.st_uid != self.state_owner():
-                raise DNSHelperError("Небезопасный файл блокировки DNS.")
+        except OSError as exc:
+            os.close(fd)
+            raise DNSHelperError(f"Не удалось проверить файл блокировки DNS: {exc}") from exc
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != self.state_owner():
+            os.close(fd)
+            raise DNSHelperError("Небезопасный файл блокировки DNS.")
+        try:
             os.fchmod(fd, 0o600)
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return fd
-        except Exception:
+        except BlockingIOError as exc:
             os.close(fd)
-            raise DNSHelperError("Другая операция DNS уже выполняется или файл блокировки небезопасен.")
+            raise DNSLockBusy("Другая операция DNS уже выполняется; watchdog повторит проверку.") from exc
+        except OSError as exc:
+            os.close(fd)
+            raise DNSHelperError(f"Не удалось получить безопасную блокировку DNS: {exc}") from exc
+        return fd
 
     def _exec(self, argv: list[str]) -> str:
         code, output = _run(argv, runner=self.runner)
@@ -140,25 +153,26 @@ class TemporaryDNSHelper:
             except FileNotFoundError:
                 pass
 
-    def _vpn_interface(self, uid: int | None = None) -> str | None:
+    def _vpn_status(self, uid: int | None = None) -> tuple[str, str | None]:
+        """Return connected/disconnected/unknown; never equate a failed probe with disconnect."""
         if uid is None:
             state = self._read_state()
             uid = state.get("vpn_uid") if state else None
         if uid is None:
             raw_uid = os.environ.get("PKEXEC_UID")
             if raw_uid is None or not raw_uid.isdigit():
-                return None
+                return "unknown", None
             uid = int(raw_uid)
         try:
             account = pwd.getpwuid(int(uid))
         except (KeyError, TypeError, ValueError):
-            return None
+            return "unknown", None
         if int(uid) == 0:
             command = ["adguardvpn-cli", "status"]
         else:
             runuser = self.which("runuser")
             if not runuser:
-                return None
+                return "unknown", None
             runtime_dir = f"/run/user/{int(uid)}"
             command = [
                 runuser, "-u", account.pw_name, "--", "env",
@@ -171,10 +185,19 @@ class TemporaryDNSHelper:
             ]
         code, output = _run(command, runner=self.runner)
         if code:
-            return None
-        clean = re.sub(r"\x1b\[[0-9;]*m", "", output)
+            return "unknown", None
+        clean = re.sub(r"\\x1b\\[[0-9;]*m", "", output)
         match = re.search(r"Connected to .+?running on ([A-Za-z0-9_.:-]+)", clean, re.I)
-        return match.group(1) if match else None
+        if match:
+            return "connected", match.group(1)
+        if re.search(r"^\\s*(?:(?:AdGuard VPN|VPN)\\s+)?(?:is\\s+)?(?:disconnected|not connected)\\b",
+                     clean, re.I | re.M):
+            return "disconnected", None
+        return "unknown", None
+
+    def _vpn_interface(self, uid: int | None = None) -> str | None:
+        state, interface = self._vpn_status(uid)
+        return interface if state == "connected" else None
 
     def _active_devices(self) -> list[tuple[str, str, str]]:
         output = self._exec([
@@ -482,12 +505,22 @@ class TemporaryDNSHelper:
     def watchdog_once(self) -> bool:
         """Restore on VPN loss and re-install DNS egress protection if nftables was reset."""
         self._require_root()
-        lock_fd = self._locked()
+        try:
+            lock_fd = self._locked()
+        except DNSLockBusy:
+            # A GUI apply/restore owns the transaction. This is normal
+            # contention; skip this two-second watchdog tick without noise.
+            return False
         try:
             state = self._read_state()
             if state is None:
                 return False
-            if self._vpn_interface(state.get("vpn_uid")) != state.get("tunnel"):
+            vpn_state, vpn_interface = self._vpn_status(state.get("vpn_uid"))
+            if vpn_state == "unknown":
+                # A timeout, CLI error, missing executable or unrecognized
+                # output is not proof that the tunnel has gone away.
+                return False
+            if vpn_state == "disconnected" or vpn_interface != state.get("tunnel"):
                 self._restore_locked()
                 return True
             if state.get("firewall_installed"):
