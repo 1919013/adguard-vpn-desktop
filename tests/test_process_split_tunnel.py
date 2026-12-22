@@ -23,6 +23,15 @@ class SplitTunnelPrimitiveTests(unittest.TestCase):
              "/usr/bin/firefox", "--new-window"],
         )
 
+    def test_long_desktop_ids_get_distinct_scope_names(self):
+        first = "org.example." + ("shared-prefix-" * 8) + "One"
+        second = "org.example." + ("shared-prefix-" * 8) + "Two"
+        first_unit = build_scoped_launch_command(["/bin/true"], first)[6]
+        second_unit = build_scoped_launch_command(["/bin/true"], second)[6]
+        self.assertNotEqual(first_unit, second_unit)
+        self.assertLessEqual(len(first_unit), 80)
+        self.assertLessEqual(len(second_unit), 80)
+
     def test_flatpak_command_is_wrapped_without_losing_arguments(self):
         command = ["flatpak", "run", "com.google.Chrome", "--incognito"]
         wrapped = build_scoped_launch_command(command, "com.google.Chrome")
