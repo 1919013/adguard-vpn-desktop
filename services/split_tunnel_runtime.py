@@ -116,7 +116,11 @@ def read_cli_split_tunnel_config(runner=run_cli) -> dict:
     if routing_mode is None:
         reasons.append("не удалось определить режим маршрутизации (ожидается SCRIPT)")
     elif routing_mode != "SCRIPT":
-        reasons.append(f"требуется режим маршрутизации SCRIPT, обнаружен {routing_mode}")
+        reasons.append(
+            f"для выборочной маршрутизации приложений требуется SCRIPT, обнаружен {routing_mode}. "
+            "AUTO — системный режим: через VPN идут все приложения; переход на SCRIPT меняет "
+            "эту модель маршрутизации и требует отдельного осознанного действия пользователя"
+        )
     if dns_enabled is None:
         reasons.append("не удалось определить значение Change system DNS")
     elif not dns_enabled:
@@ -125,8 +129,10 @@ def read_cli_split_tunnel_config(runner=run_cli) -> dict:
     if reasons:
         raise SplitTunnelRuntimeError(
             "Раздельный туннель заблокирован. " + "; ".join(reasons) + ". "
-            "Откройте настройки AdGuard VPN CLI, включите TUN, SCRIPT и Change system DNS, "
-            "затем повторите запуск. Настройки автоматически не изменялись."
+            "Для выборочной маршрутизации нужны TUN, SCRIPT и Change system DNS: on. "
+            "Если сейчас используется AUTO, весь системный трафик уже направляется через VPN; "
+            "переход на SCRIPT меняет системную маршрутизацию. Оболочка ничего не переключает "
+            "автоматически — сначала осознанно настройте CLI и его route script, затем повторите запуск."
         )
     return {
         "vpn_mode": vpn_mode,
