@@ -186,11 +186,11 @@ class TemporaryDNSHelper:
         code, output = _run(command, runner=self.runner)
         if code:
             return "unknown", None
-        clean = re.sub(r"\\x1b\\[[0-9;]*m", "", output)
+        clean = re.sub(r"\x1b\[[0-9;]*m", "", output)
         match = re.search(r"Connected to .+?running on ([A-Za-z0-9_.:-]+)", clean, re.I)
         if match:
             return "connected", match.group(1)
-        if re.search(r"^\\s*(?:(?:AdGuard VPN|VPN)\\s+)?(?:is\\s+)?(?:disconnected|not connected)\\b",
+        if re.search(r"^\s*(?:(?:AdGuard VPN|VPN)\s+)?(?:is\s+)?(?:disconnected|not connected)\b",
                      clean, re.I | re.M):
             return "disconnected", None
         return "unknown", None
