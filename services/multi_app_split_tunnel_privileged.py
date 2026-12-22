@@ -92,7 +92,7 @@ class MultiApplicationSplitTunnelHelper:
         except (OSError, json.JSONDecodeError) as exc:
             raise HelperError(f"Файл состояния приложения повреждён: {exc}") from exc
         if (not isinstance(data, dict) or data.get("owner") != "adguard-vpn-desktop"
-                or data.get("scope") != scope or data.get("phase") != "active"):
+                or data.get("scope") != scope or data.get("phase") not in {"active", "intent"}):
             raise HelperError("Состояние приложения не прошло проверку владельца, scope или фазы.")
         return data
 
@@ -243,7 +243,7 @@ class MultiApplicationSplitTunnelHelper:
             "tunnel_interface": tunnel_interface, "dns_servers": dns_servers,
             "nft_table": table_for_scope(scope),
         }
-        if state is None or any(state.get(key) != value for key, value in expected.items()):
+        if state is None or state.get("phase") != "active" or any(state.get(key) != value for key, value in expected.items()):
             return False
         nft_table = expected["nft_table"]
         code, nft_text = _run(["nft", "list", "chain", "inet", nft_table, "app_output"], runner=self.runner)
