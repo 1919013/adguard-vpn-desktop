@@ -254,7 +254,7 @@ class TemporaryDNSHelperTests(unittest.TestCase):
 
     def test_watchdog_keeps_state_for_ansi_formatted_connected_status(self):
         self._apply()
-        self.fake.vpn_status_output = "\\x1b[1mConnected to STOCKHOLM in TUN mode, running on tun0\\x1b[0m"
+        self.fake.vpn_status_output = "\x1b[1mConnected to STOCKHOLM in TUN mode, running on tun0\x1b[0m"
         self.assertFalse(self.helper.watchdog_once())
         self.assertTrue(os.path.exists(self.state_file))
         self.assertTrue(self.fake.nft_exists)
