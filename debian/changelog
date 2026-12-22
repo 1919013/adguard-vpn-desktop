@@ -1,3 +1,14 @@
+adguard-vpn-desktop (0.2.22) unstable; urgency=medium
+
+  * Allow several different desktop applications to run through AdGuard VPN simultaneously using independent systemd scopes, nftables tables, packet marks, policy-routing rules and root-owned state files.
+  * Track protected application sessions independently in the GTK Applications tab; stop-routing removes only the selected application's policy while leaving its process running.
+  * Preserve fail-closed TUN, SCRIPT, DNS, IPv4/IPv6 route and live-rule verification gates; never switch CLI routing mode or DNS settings automatically.
+  * Explain that AUTO is system-wide routing and that per-application routing requires a deliberate user-configured SCRIPT route setup.
+  * Add helper regression tests for two independent app policies, verification, isolated removal and explicit removal while the app remains running.
+  * Update in-app Help, browser Help, split-tunneling design notes, README files and release checklist. Debian 13/Cinnamon live acceptance remains required.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Tue, 22 Dec 2026 17:00:00 +0300
+
 adguard-vpn-desktop (0.2.21) unstable; urgency=medium
 
   * Treat VPN status as connected, explicitly disconnected, or unknown; transient CLI errors and unrecognized output no longer trigger DNS restoration.
