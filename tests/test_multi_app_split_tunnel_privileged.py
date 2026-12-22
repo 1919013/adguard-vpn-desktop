@@ -158,7 +158,7 @@ class MultiApplicationSplitTunnelTests(unittest.TestCase):
             self.assertTrue(state_path_for_scope(scope, root / "state", 1000).exists())
             with self.assertRaisesRegex(HelperError, "текущего пользователя"):
                 user_b.apply(
-                    scope="another.scope", level=5, table=880,
+                    scope=scope, level=5, table=880,
                     cgroup_path=cgroup_path, tunnel_interface="tun0",
                     dns_servers=["46.243.231.30"], mark=0xAD654321,
                     priority=1062,
