@@ -1,8 +1,9 @@
-"""Narrow, fail-closed root helper for process split-tunnel rules.
+"""Legacy single-scope helper and shared validators for process split tunneling.
 
-The helper accepts only a fixed operation and validated numeric/scope values.
-It does not accept arbitrary shell commands, nft snippets, or file paths.
-It is not wired into the GUI until packaging and polkit policy are reviewed.
+The installed pkexec entry point now uses
+:mod:`services.multi_app_split_tunnel_privileged` for independent concurrent
+application policies. This module remains for compatibility and its validated
+cgroup/state primitives; do not wire its single-scope main() back into the GUI.
 """
 from __future__ import annotations
 
