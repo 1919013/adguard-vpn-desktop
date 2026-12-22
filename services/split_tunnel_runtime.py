@@ -284,12 +284,16 @@ class SplitTunnelRuntime:
                     "priority": plan.rule_priority,
                 })
                 policy["apply_attempted"] = True
-                self.helper.apply(
+                applied = self.helper.apply(
                     scope=scope, level=level, table=plan.route_table, cgroup_path=cgroup_path,
                     tunnel=snapshot.tunnel_interface,
                     dns_servers=tuple(dns["servers"]),
                     mark=mark, priority=plan.rule_priority,
                 )
+                # The root helper serializes concurrent app launches and may
+                # advance the priority if another app won the race after this
+                # process inspected the routing table.
+                policy["priority"] = int(applied.get("priority", plan.rule_priority))
 
             def verify_rules(_cgroup_path: str) -> bool:
                 return self.helper.verify(
