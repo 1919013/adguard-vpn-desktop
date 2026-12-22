@@ -28,6 +28,18 @@ adguardvpn-cli config set-change-system-dns off
 
 Каталог поддерживает обычный DNS по UDP/TCP порту 53: AdGuard DNS, Google Public DNS, Cloudflare, Quad9, OpenDNS и пользовательские IP-адреса. Mullvad DNS намеренно не включён: его опубликованные IP-адреса в документации предназначены для DoH/DoT, а зашифрованный транспорт в этой версии отсутствует.
 
+## Watchdog не может проверить или удалить nftables-правило
+
+Служба `adguard-vpn-desktop-dns-guard.service` работает с ограничением systemd `RestrictAddressFamilies`. Для nftables необходим Netlink; в версии 0.2.20 в allow-list добавлено `AF_NETLINK`, остальные ограничения sandbox сохранены. После обновления проверьте unit и журнал:
+
+```bash
+systemctl cat adguard-vpn-desktop-dns-guard.service
+systemctl status adguard-vpn-desktop-dns-guard.service
+journalctl -u adguard-vpn-desktop-dns-guard.service -b --no-pager
+```
+
+Если восстановление остаётся в `restore-pending`, не удаляйте lock/state-файлы вручную и не очищайте чужие таблицы nftables. Проверьте фактическое состояние NetworkManager и только принадлежащую проекту таблицу `inet adguard_vpn_desktop_dns`.
+
 ## После выбора DNS сайты перестали открываться
 
 Если применение не проходит проверку, helper возвращает активные подключения к
