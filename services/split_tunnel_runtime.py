@@ -207,7 +207,7 @@ class SplitTunnelRuntime:
                 return True
         return False
 
-    def launch(self, application) -> int:
+    def launch(self, application, on_started=None) -> int:
         stop_request = threading.Event()
         stopped_event = threading.Event()
         stop_error = []
@@ -316,6 +316,7 @@ class SplitTunnelRuntime:
                 routing_stopped_event=stopped_event,
                 routing_stop_error=stop_error,
                 stop_routing_rules=stop_routing_rules,
+                on_started=on_started,
             )
         except LaunchGateError as exc:
             raise SplitTunnelRuntimeError(str(exc)) from exc
