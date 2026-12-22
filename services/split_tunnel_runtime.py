@@ -243,8 +243,7 @@ class SplitTunnelRuntime:
             if not dns["ready"]:
                 raise SplitTunnelRuntimeError(
                     "DNS-защита не подтверждена; приложение не будет запущено:\n- "
-                    + "
-- ".join(dns["reasons"])
+                    + "\n- ".join(dns["reasons"])
                 )
 
             watch = self.watcher.start(snapshot.tunnel_interface)
@@ -271,8 +270,7 @@ class SplitTunnelRuntime:
                 )
                 if not plan.ready or plan.route_table is None or plan.rule_priority is None:
                     raise SplitTunnelRuntimeError(
-                        "План маршрутизации не прошёл проверку:\n- " + "
-- ".join(plan.reasons)
+                        "План маршрутизации не прошёл проверку:\n- " + "\n- ".join(plan.reasons)
                     )
                 scope = parts[-1]
                 level = len(parts)
