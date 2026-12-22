@@ -7,6 +7,7 @@ be routed concurrently without one application's cleanup touching another.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import ipaddress
 import json
@@ -18,6 +19,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from typing import Callable
+from contextlib import contextmanager
 
 from services.split_tunnel_privileged import (
     HelperError, _cgroup_has_processes, _validate, _validate_cgroup_path,
@@ -99,6 +101,29 @@ class MultiApplicationSplitTunnelHelper:
             raise HelperError("Состояние приложения не прошло проверку владельца, scope или фазы.")
         return data
 
+    @contextmanager
+    def _exclusive(self):
+        """Serialize apply/remove so concurrent app launches cannot race for ip-rule priorities."""
+        self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        info = self.state_dir.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode)
+                or info.st_uid != self.owner_uid() or info.st_mode & 0o077):
+            raise HelperError("Каталог состояния приложений небезопасен для блокировки.")
+        lock_path = self.state_dir / ".lock"
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_CLOEXEC", 0), 0o600)
+        try:
+            lock_info = os.fstat(fd)
+            if (not stat.S_ISREG(lock_info.st_mode) or lock_info.st_uid != self.owner_uid()
+                    or lock_info.st_mode & 0o077):
+                raise HelperError("Файл блокировки split tunneling небезопасен.")
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
     def _write_state(self, scope: str, data: dict) -> None:
         self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         info = self.state_dir.lstat()
@@ -125,6 +150,18 @@ class MultiApplicationSplitTunnelHelper:
     def apply(self, *, scope: str, level: int, table: int, cgroup_path: str,
               tunnel_interface: str, dns_servers: list[str] | tuple[str, ...],
               mark: int, priority: int) -> dict:
+        if self.euid() != 0:
+            raise HelperError("Для изменения nftables и ip rule нужны права root.")
+        with self._exclusive():
+            return self._apply_locked(
+                scope=scope, level=level, table=table, cgroup_path=cgroup_path,
+                tunnel_interface=tunnel_interface, dns_servers=dns_servers,
+                mark=mark, priority=priority,
+            )
+
+    def _apply_locked(self, *, scope: str, level: int, table: int, cgroup_path: str,
+                      tunnel_interface: str, dns_servers: list[str] | tuple[str, ...],
+                      mark: int, priority: int) -> dict:
         if self.euid() != 0:
             raise HelperError("Для изменения nftables и ip rule нужны права root.")
         _validate(scope, level, table, mark, priority)
@@ -280,6 +317,12 @@ class MultiApplicationSplitTunnelHelper:
         )
 
     def remove(self, *, scope: str, allow_running: bool = False) -> dict:
+        if self.euid() != 0:
+            raise HelperError("Для изменения nftables и ip rule нужны права root.")
+        with self._exclusive():
+            return self._remove_locked(scope=scope, allow_running=allow_running)
+
+    def _remove_locked(self, *, scope: str, allow_running: bool = False) -> dict:
         if self.euid() != 0:
             raise HelperError("Для изменения nftables и ip rule нужны права root.")
         state = self._read_state(scope)
