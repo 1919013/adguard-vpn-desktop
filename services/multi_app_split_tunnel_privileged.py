@@ -195,9 +195,12 @@ class MultiApplicationSplitTunnelHelper:
             raise HelperError("ip rule вернул некорректный JSON.") from exc
         if not isinstance(rules, list) or any(not isinstance(item, dict) for item in rules):
             raise HelperError("Неожиданный формат ip rule.")
+        used_priorities = set()
         for rule in rules:
-            if str(rule.get("priority", "")) == str(priority):
-                raise HelperError("Выбранный приоритет ip rule уже занят.")
+            try:
+                used_priorities.add(int(rule.get("priority")))
+            except (TypeError, ValueError):
+                pass
             raw = rule.get("fwmark")
             if raw is not None:
                 try:
@@ -208,6 +211,10 @@ class MultiApplicationSplitTunnelHelper:
                     raise HelperError("Не удалось безопасно разобрать существующий fwmark.") from exc
                 if (mark & mask) == (value & mask):
                     raise HelperError("Метка этого приложения конфликтует с существующим ip rule.")
+        while priority in used_priorities and priority < 32000:
+            priority += 1
+        if priority in used_priorities or priority >= 32000:
+            raise HelperError("Не удалось выбрать свободный приоритет ip rule для приложения.")
 
         state = {
             "owner": "adguard-vpn-desktop", "scope": scope, "level": level,
