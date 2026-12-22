@@ -1,4 +1,4 @@
-"""Orchestrate fail-closed application launch, VPN monitoring and DNS checks."""
+"""Orchestrate concurrent fail-closed app launches, VPN monitoring and DNS checks."""
 from __future__ import annotations
 
 import hashlib
