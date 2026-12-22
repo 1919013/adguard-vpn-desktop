@@ -41,7 +41,7 @@ def _apply_verify_release(cgroup: str, apply_rules: Callable,
 
 
 class SplitTunnelLaunchGate:
-    """Run one application in a gated systemd scope.
+    """Run an application in its own gated systemd scope.
 
     apply_rules(cgroup) must install rules through the narrow privileged
     helper. verify_rules(cgroup) must inspect live nftables and ip rules and
