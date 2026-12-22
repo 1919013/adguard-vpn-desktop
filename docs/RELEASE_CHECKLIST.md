@@ -1177,3 +1177,23 @@ Acceptance criterion: a transient inability to query the CLI must never be
 mistaken for VPN disconnection and must never discard an active DNS transaction.
 Only a positively identified disconnect or TUN replacement may trigger restore.
 CI success does not replace the required live Debian acceptance above.
+
+### 0.2.21 CI and package record
+
+- [x] Python unit tests: 194 tests passed on Python 3.11 and 3.13 for the
+  initial corrected 0.2.21 head; two additional focused watchdog tests were
+  then added (ANSI-formatted connected status and changed TUN) and require the
+  latest CI rerun before final acceptance.
+- [x] Python compile checks passed for the initial corrected 0.2.21 head;
+  latest-head rerun is required after the additional tests.
+- [x] Debian package build passed for initial corrected 0.2.21 head. Artifact
+  ID: `17557801800`; ZIP SHA-256:
+  `ae9ef6a84a6ae69b81405a31a6d09ffe6463bce2695fb5684c718db1b270607a`.
+  Extracted package SHA-256:
+  `37f7206e50c3c4b560d47b1bed4398633c76e343fc68e723d079fdd76bcd1e57`.
+- [x] Extracted package metadata reports package `adguard-vpn-desktop`,
+  version `0.2.21`, architecture `all`; packaged DNS helper compiles, and
+  systemd unit includes `AF_NETLINK` while retaining the other sandbox rules.
+- [ ] Rebuild and re-inspect the final package after the last source/test commit;
+  do not distribute the earlier artifact as the final head build.
+- [ ] Complete the live Debian 13.7/Cinnamon acceptance tests listed above.
