@@ -1302,6 +1302,9 @@ until the real Debian acceptance test passes.
   and root-owned state record per protected application.
 - [x] Serialize privileged apply/remove operations with a root-owned flock and
   allocate a free ip-rule priority if two launches planned from the same snapshot.
+- [x] Bind every protected-app state file and nftables table to the initiating
+  `PKEXEC_UID`; verify the cgroup's user slice/service matches that UID so a
+  different desktop account cannot remove or replace another user's policy.
 - [x] Verify each app's own nftables output/guard chains and exact ip rule before
   releasing its process from the launch gate.
 - [x] Remove only the selected app's policy when the user stops routing; keep its
