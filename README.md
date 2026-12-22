@@ -4,7 +4,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 **Before every release:** follow the [release completeness and regression checklist](docs/RELEASE_CHECKLIST.md). A green CI build does not prove that the application works safely on a real Debian system.
 
-## Implemented in development branch 0.2.19
+## Implemented in development branch 0.2.21
 
 - AdGuard VPN CLI connection, disconnection, status and location selection, including safe server switching with disconnect confirmation, one shared lifecycle lock and verification of the actual selected location.
 - Last-known-good location cache: saved locations appear immediately; refresh is asynchronous and failed/empty responses never erase the previous list.
@@ -28,7 +28,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 ## Limitations and release status
 
-- Version 0.2.19 is a **preview build pending real Debian 13/Cinnamon acceptance**, not a production-ready release. CI passed 188 Python unit tests on Python 3.11 and 3.13, Python compile checks, and Debian package build. The generated .deb metadata and required contents were inspected; real DHCP/RA, DNS routing, server switching and desktop authorization tests remain open.
+- Version 0.2.21 is a **preview build pending real Debian 13/Cinnamon acceptance**, not a production-ready release. CI passed 188 Python unit tests on Python 3.11 and 3.13, Python compile checks, and Debian package build. The generated .deb metadata and required contents were inspected; real DHCP/RA, DNS routing, server switching and desktop authorization tests remain open.
 - Only one protected application at a time is supported. D-Bus activation and already-running instances are refused.
 - Program update/backup/restore support the standard /opt/adguardvpn_cli installation only. User settings and credentials are not included in installation backups.
 - DNS apply requires a confirmed active VPN TUN and CLI `Change system DNS: off`; if the CLI setting is on or cannot be read, the GUI refuses to compete for system-DNS ownership. Resolver routes and DNS responses are checked before applying; failure triggers rollback.
@@ -126,3 +126,18 @@ Networking and DNS research sources are collected in [docs/REFERENCE_SOURCES.md]
 This branch still requires CI plus manual Debian 13/Cinnamon acceptance. In particular,
 test the actual router DNS `192.168.17.3`, DHCP/RA renewal, VPN resource access,
 server switching, and both password dialogs before calling the fixes accepted.
+
+
+## DNS watchdog correction in 0.2.21
+
+The watchdog now uses a tri-state VPN probe: connected, explicitly disconnected,
+or unknown. Only a confirmed disconnect or a changed TUN triggers restoration.
+CLI timeouts, non-zero exits and unrecognized output retain the runtime state and
+DNS guard for retry. A normal flock collision with a GUI DNS operation is treated
+as contention, not as a damaged lock file. See [DNS design](docs/dns.md),
+[troubleshooting](docs/troubleshooting.md), and the
+[release checklist](docs/RELEASE_CHECKLIST.md).
+
+This is still a preview pending live Debian 13/Cinnamon verification, including
+repeat apply/status cycles, transient CLI failures, disconnect/TUN-change recovery,
+concurrent operations, router DNS and search-domain restoration.
