@@ -96,10 +96,14 @@ class MultiApplicationSplitTunnelTests(unittest.TestCase):
                 scope=scope_a, cgroup_path=path_a, mark=0xAD123456,
                 priority=1061, **common,
             )
+            # Simulate both GUI workers having planned from the same stale
+            # ip-rule snapshot: the privileged lock/helper must allocate a
+            # different free priority for the second app.
             result_b = helper.apply(
                 scope=scope_b, cgroup_path=path_b, mark=0xAD654321,
-                priority=1062, **common,
+                priority=1061, **common,
             )
+            self.assertEqual(result_b["priority"], 1062)
             self.assertNotEqual(result_a["nft_table"], result_b["nft_table"])
             self.assertNotEqual(table_for_scope(scope_a), table_for_scope(scope_b))
             self.assertTrue(state_path_for_scope(scope_a, state).exists())
