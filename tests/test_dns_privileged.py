@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from services.dns_privileged import DNSHelperError, TemporaryDNSHelper
+from services.dns_privileged import DNSHelperError, DNSLockBusy, TemporaryDNSHelper
 
 
 class FakeNetwork:
@@ -14,6 +14,8 @@ class FakeNetwork:
         self.commands = []
         self.fail_once = False
         self.vpn_connected = True
+        self.vpn_status_code = 0
+        self.vpn_status_output = None
         self.dhcp_dns = {
             "enp1s0": (["192.168.1.1"], []),
             "wlp2s0": (["192.168.2.1"], ["2001:db8::53"]),
@@ -50,8 +52,10 @@ class FakeNetwork:
                 return SimpleNamespace(returncode=2, stdout="Temporary failure in name resolution")
             return SimpleNamespace(returncode=0, stdout="93.184.216.34 STREAM example.com")
         if argv[:2] == ["adguardvpn-cli", "status"]:
-            out = "Connected to TALLINN in TUN mode, running on tun0" if self.vpn_connected else "Disconnected"
-            return SimpleNamespace(returncode=0, stdout=out)
+            out = self.vpn_status_output
+            if out is None:
+                out = "Connected to TALLINN in TUN mode, running on tun0" if self.vpn_connected else "Disconnected"
+            return SimpleNamespace(returncode=self.vpn_status_code, stdout=out)
         if argv[:2] == ["nmcli", "--colors"] and argv[-2:] == ["device", "status"]:
             return SimpleNamespace(returncode=0, stdout="enp1s0:ethernet:connected\nwlp2s0:wifi:connected\ntun0:tun:connected")
         if argv[:2] == ["nmcli", "--get-values"]:
@@ -245,6 +249,41 @@ class TemporaryDNSHelperTests(unittest.TestCase):
         self.fake.vpn_connected = False
         self.assertTrue(self.helper.watchdog_once())
         self.assertFalse(os.path.exists(self.state_file))
+
+    def test_watchdog_does_not_restore_on_cli_status_error(self):
+        self._apply()
+        self.fake.vpn_status_code = 1
+        self.fake.vpn_status_output = "temporary CLI failure"
+        self.assertFalse(self.helper.watchdog_once())
+        self.assertTrue(os.path.exists(self.state_file))
+        self.assertTrue(self.fake.nft_exists)
+        self.assertFalse(any(c[:3] == ["nmcli", "device", "reapply"]
+                             for c in self.fake.commands))
+
+    def test_watchdog_does_not_restore_on_unrecognized_cli_status(self):
+        self._apply()
+        self.fake.vpn_status_output = "AdGuard VPN status is temporarily unavailable"
+        self.assertFalse(self.helper.watchdog_once())
+        self.assertTrue(os.path.exists(self.state_file))
+        self.assertTrue(self.fake.nft_exists)
+
+    def test_watchdog_skips_tick_when_gui_owns_dns_lock(self):
+        self._apply()
+        lock_fd = self.helper._locked()
+        try:
+            self.assertFalse(self.helper.watchdog_once())
+        finally:
+            os.close(lock_fd)
+        self.assertTrue(os.path.exists(self.state_file))
+        self.assertTrue(self.fake.nft_exists)
+
+    def test_lock_contention_has_a_distinct_exception(self):
+        lock_fd = self.helper._locked()
+        try:
+            with self.assertRaises(DNSLockBusy):
+                self.helper._locked()
+        finally:
+            os.close(lock_fd)
 
 
     def test_restore_releases_dns_guard_when_nm_state_is_restored_but_resolver_probe_fails(self):
