@@ -518,7 +518,15 @@ class TemporaryDNSHelper:
             vpn_state, vpn_interface = self._vpn_status(state.get("vpn_uid"))
             if vpn_state == "unknown":
                 # A timeout, CLI error, missing executable or unrecognized
-                # output is not proof that the tunnel has gone away.
+                # output is not proof that the tunnel has gone away. Preserve
+                # recovery state and make sure the classic-DNS guard remains.
+                if state.get("firewall_installed"):
+                    code, _ = _run(
+                        ["nft", "list", "table", "inet", NFT_TABLE],
+                        runner=self.runner,
+                    )
+                    if code != 0:
+                        self._install_dns_egress_guard(state.get("tunnel"), state)
                 return False
             if vpn_state == "disconnected" or vpn_interface != state.get("tunnel"):
                 self._restore_locked()
