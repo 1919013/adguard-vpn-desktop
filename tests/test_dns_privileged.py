@@ -267,6 +267,16 @@ class TemporaryDNSHelperTests(unittest.TestCase):
         self.assertTrue(os.path.exists(self.state_file))
         self.assertTrue(self.fake.nft_exists)
 
+    def test_watchdog_reinstalls_missing_guard_when_cli_status_is_unknown(self):
+        self._apply()
+        self.fake.nft_exists = False
+        self.fake.nft_rules.clear()
+        self.fake.vpn_status_code = 1
+        self.assertFalse(self.helper.watchdog_once())
+        self.assertTrue(os.path.exists(self.state_file))
+        self.assertTrue(self.fake.nft_exists)
+        self.assertTrue(self.fake.nft_rules)
+
     def test_watchdog_skips_tick_when_gui_owns_dns_lock(self):
         self._apply()
         lock_fd = self.helper._locked()
