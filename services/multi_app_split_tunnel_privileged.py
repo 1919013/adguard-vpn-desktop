@@ -59,11 +59,13 @@ class MultiApplicationSplitTunnelHelper:
 
     def __init__(self, state_dir: Path = STATE_DIR, runner: Callable = subprocess.run,
                  euid: Callable[[], int] = os.geteuid,
+                 owner_uid: Callable[[], int] = os.geteuid,
                  which: Callable[[str], str | None] = shutil.which,
                  cgroup_root: Path = Path("/sys/fs/cgroup")):
         self.state_dir = Path(state_dir)
         self.runner = runner
         self.euid = euid
+        self.owner_uid = owner_uid
         self.which = which
         self.cgroup_root = Path(cgroup_root)
 
@@ -85,7 +87,7 @@ class MultiApplicationSplitTunnelHelper:
             raise HelperError(f"Не удалось проверить состояние приложения: {exc}") from exc
         if not stat.S_ISREG(metadata.st_mode) or stat.S_ISLNK(metadata.st_mode):
             raise HelperError("Файл состояния приложения должен быть обычным файлом.")
-        if metadata.st_uid != 0 or metadata.st_mode & 0o077:
+        if metadata.st_uid != self.owner_uid() or metadata.st_mode & 0o077:
             raise HelperError("Файл состояния приложения должен принадлежать root и иметь права 0600.")
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -101,7 +103,7 @@ class MultiApplicationSplitTunnelHelper:
         info = self.state_dir.lstat()
         if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
             raise HelperError("Каталог состояния приложений должен быть обычным каталогом.")
-        if info.st_uid != 0 or info.st_mode & 0o077:
+        if info.st_uid != self.owner_uid() or info.st_mode & 0o077:
             raise HelperError("Каталог состояния приложений должен принадлежать root и иметь права 0700.")
         fd, temporary = tempfile.mkstemp(prefix=".app-", dir=self.state_dir)
         try:
