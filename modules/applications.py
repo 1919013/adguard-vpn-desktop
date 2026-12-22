@@ -1,7 +1,4 @@
-"""GTK application catalog for the split-tunneling workflow.
-
-The selected list is persisted locally, but is not yet applied to VPN routing.
-"""
+"""GTK application catalog with concurrent per-application VPN routing."""
 from __future__ import annotations
 
 import threading
