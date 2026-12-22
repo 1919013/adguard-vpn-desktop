@@ -1,5 +1,6 @@
 """Regression tests for independent, concurrent per-application VPN policies."""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -82,7 +83,7 @@ class MultiApplicationSplitTunnelTests(unittest.TestCase):
             runner = FakeRunner()
             helper = MultiApplicationSplitTunnelHelper(
                 state_dir=state, runner=runner, euid=lambda: 0,
-                owner_uid=lambda: __import__("os").getuid(),
+                owner_uid=os.getuid, caller_uid=lambda: 1000,
                 which=lambda name: "/usr/sbin/nft", cgroup_root=cgroups,
             )
             scope_a, scope_b = "app-a.scope", "app-b.scope"
@@ -105,9 +106,9 @@ class MultiApplicationSplitTunnelTests(unittest.TestCase):
             )
             self.assertEqual(result_b["priority"], 1062)
             self.assertNotEqual(result_a["nft_table"], result_b["nft_table"])
-            self.assertNotEqual(table_for_scope(scope_a), table_for_scope(scope_b))
-            self.assertTrue(state_path_for_scope(scope_a, state).exists())
-            self.assertTrue(state_path_for_scope(scope_b, state).exists())
+            self.assertNotEqual(table_for_scope(scope_a, 1000), table_for_scope(scope_b, 1000))
+            self.assertTrue(state_path_for_scope(scope_a, state, 1000).exists())
+            self.assertTrue(state_path_for_scope(scope_b, state, 1000).exists())
             self.assertEqual(len(runner.rules), 2)
             self.assertTrue(helper.verify_active(
                 scope=scope_a, level=5, table=880, cgroup_path=path_a,
@@ -129,6 +130,39 @@ class MultiApplicationSplitTunnelTests(unittest.TestCase):
             self.assertFalse(state_path_for_scope(scope_b, state).exists())
             self.assertEqual(runner.tables, {})
             self.assertEqual(runner.rules, [])
+
+    def test_state_and_removal_are_bound_to_requesting_user(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cgroups = root / "cgroup"
+            cgroups.mkdir()
+            scope = "app-private.scope"
+            cgroup_path = self._cgroup(cgroups, scope)
+            runner = FakeRunner()
+            common = {
+                "state_dir": root / "state", "runner": runner, "euid": lambda: 0,
+                "owner_uid": os.getuid, "which": lambda name: "/usr/sbin/nft",
+                "cgroup_root": cgroups,
+            }
+            user_a = MultiApplicationSplitTunnelHelper(caller_uid=lambda: 1000, **common)
+            user_a.apply(
+                scope=scope, level=5, table=880, cgroup_path=cgroup_path,
+                tunnel_interface="tun0", dns_servers=["46.243.231.30"],
+                mark=0xAD123456, priority=1061,
+            )
+            self.assertTrue(state_path_for_scope(scope, root / "state", 1000).exists())
+            self.assertNotEqual(table_for_scope(scope, 1000), table_for_scope(scope, 2000))
+
+            user_b = MultiApplicationSplitTunnelHelper(caller_uid=lambda: 2000, **common)
+            self.assertFalse(user_b.remove(scope=scope, allow_running=True)["removed"])
+            self.assertTrue(state_path_for_scope(scope, root / "state", 1000).exists())
+            with self.assertRaisesRegex(HelperError, "текущего пользователя"):
+                user_b.apply(
+                    scope="another.scope", level=5, table=880,
+                    cgroup_path=cgroup_path, tunnel_interface="tun0",
+                    dns_servers=["46.243.231.30"], mark=0xAD654321,
+                    priority=1062,
+                )
 
     def test_running_app_can_only_be_removed_with_explicit_allow_running(self):
         with tempfile.TemporaryDirectory() as tmp:
