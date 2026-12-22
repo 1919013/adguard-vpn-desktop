@@ -1120,3 +1120,60 @@ Required correction and acceptance:
 - [x] Added a unit regression test that verifies `AF_NETLINK`, the existing address families, and the required hardening directives.
 - [ ] Run the packaged service on Debian 13/Cinnamon and verify nftables list/delete operations succeed under the actual systemd sandbox.
 - [ ] Complete the pending restore test and verify NetworkManager state, removal of only the project's nftables table, cleared recovery state, and subsequent DNS operations.
+
+## DNS watchdog — inconclusive VPN status and concurrent operations (0.2.21, 2026-12-22)
+
+During manual testing of 0.2.20 on Debian 13.7/Cinnamon, the GUI reported that
+temporary DNS had been applied, but shortly afterward the helper reported
+`{"active": false}`, the runtime state file was absent, and the nftables ruleset
+was empty. The user's ordinary CLI status and the watchdog's `runuser` status
+both returned `Connected to STOCKHOLM in TUN mode, running on tun0`. The lock
+file was root-owned, regular and mode 0600. The journal also showed a lock
+contention warning. This establishes that the prior environment-mismatch
+hypothesis was not confirmed; the exact live trigger still requires reproduction.
+
+Required behavior:
+
+- [x] Distinguish VPN status as **connected**, **explicitly disconnected**, or
+  **unknown**. A CLI timeout, non-zero exit, missing executable, unrecognized
+  output, or malformed status must be treated as unknown, never as proof of
+  disconnection.
+- [x] Restore temporary DNS only when CLI status explicitly confirms disconnect,
+  or confirms that the connected VPN now uses a different TUN from the one
+  recorded by the active DNS transaction.
+- [x] When status is unknown, retain the runtime state and existing DNS guard,
+  retry on the next watchdog cycle, and re-establish the guard if it has
+  disappeared while the transaction is still active.
+- [x] Distinguish a busy flock from an unsafe lock file. A normal lock collision
+  with GUI apply/restore must cause the watchdog to skip that cycle quietly;
+  it must not be reported as a corrupt/unsafe lock or trigger restoration.
+- [x] Keep unsafe lock-file ownership/type/permission failures visible and fail
+  safely; do not weaken the root-owned 0600 lock or 0700 state-directory policy.
+- [x] Add unit tests for non-zero CLI status, unknown/malformed CLI output,
+  explicit disconnect, concurrent lock ownership, and preservation of the
+  active DNS state/guard during an inconclusive status check.
+- [x] Keep the apply response truthful: return active only after the helper has
+  completed the DNS transaction, persisted phase `active`, and retained the
+  app-owned guard. The GUI must not infer success from a command launch alone.
+- [x] Update DNS design notes, troubleshooting, browser Help, README and Debian
+  changelog to describe tri-state status and lock contention.
+- [ ] On Debian 13.7/Cinnamon, reproduce repeated apply/status/watchdog cycles
+  while connected to VPN and verify the runtime state file, NetworkManager DNS,
+  and app-owned nftables table remain active.
+- [ ] Test an actual CLI status timeout/non-zero exit while temporary DNS is
+  active; verify no premature restore, no loss of DNS guard, and automatic
+  recovery on the next successful status check.
+- [ ] Test an explicit VPN disconnect and a TUN-interface change; verify only
+  then the watchdog restores the current NetworkManager/DHCP DNS state, removes
+  only the project's nftables table, and clears runtime state.
+- [ ] Test GUI apply/restore concurrent with watchdog cycles; confirm lock
+  contention is quiet and a subsequent DNS operation succeeds.
+- [ ] Verify a missing/foreign/unsafe lock file is reported distinctly and is
+  never treated as ordinary contention.
+- [ ] After every restore, verify the router DNS `192.168.17.3`, search domain
+  `law`, access to VPN resources, and normal name resolution.
+
+Acceptance criterion: a transient inability to query the CLI must never be
+mistaken for VPN disconnection and must never discard an active DNS transaction.
+Only a positively identified disconnect or TUN replacement may trigger restore.
+CI success does not replace the required live Debian acceptance above.
