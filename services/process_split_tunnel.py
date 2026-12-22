@@ -67,7 +67,10 @@ def _safe_unit_name(app_id: str) -> str:
     value = _UNIT_SAFE.sub("-", app_id.strip()).strip("-.")
     if not value:
         raise SplitTunnelError("Не удалось сформировать безопасное имя systemd scope.")
-    return ("adguard-vpn-" + value.lower())[:55] + ".scope"
+    # Keep unit names collision-resistant even when long desktop IDs share a
+    # common prefix and would otherwise be truncated to the same scope name.
+    suffix = hashlib.sha256(app_id.encode("utf-8")).hexdigest()[:10]
+    return "adguard-vpn-" + value.lower()[:42] + "-" + suffix + ".scope"
 
 
 def build_scoped_launch_command(
