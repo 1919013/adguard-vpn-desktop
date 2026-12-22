@@ -91,17 +91,25 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
     def test_stop_routing_waits_for_confirmation_without_process_action(self):
         from services.split_tunnel_runtime import SplitTunnelRuntime
         runtime = SplitTunnelRuntime.__new__(SplitTunnelRuntime)
-        runtime._stop_routing_request = threading.Event()
-        runtime._routing_stopped_event = threading.Event()
-        runtime._routing_stop_error = []
+        request = threading.Event()
+        completed = threading.Event()
+        error = []
+        runtime._sessions = {
+            "org.example.App.desktop": {
+                "stop_request": request,
+                "stopped_event": completed,
+                "stop_error": error,
+            }
+        }
+        runtime._sessions_lock = threading.Lock()
 
         def helper():
-            self.assertTrue(runtime._stop_routing_request.wait(1))
-            runtime._routing_stopped_event.set()
+            self.assertTrue(request.wait(1))
+            completed.set()
 
         worker = threading.Thread(target=helper)
         worker.start()
-        self.assertTrue(runtime.stop_routing(timeout=1))
+        self.assertTrue(runtime.stop_routing("org.example.App.desktop", timeout=1))
         worker.join(timeout=1)
         self.assertFalse(worker.is_alive())
 
