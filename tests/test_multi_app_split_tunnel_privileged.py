@@ -122,12 +122,12 @@ class MultiApplicationSplitTunnelTests(unittest.TestCase):
             ))
 
             helper.remove(scope=scope_a)
-            self.assertFalse(state_path_for_scope(scope_a, state).exists())
-            self.assertTrue(state_path_for_scope(scope_b, state).exists())
-            self.assertIn(table_for_scope(scope_b), runner.tables)
+            self.assertFalse(state_path_for_scope(scope_a, state, 1000).exists())
+            self.assertTrue(state_path_for_scope(scope_b, state, 1000).exists())
+            self.assertIn(table_for_scope(scope_b, 1000), runner.tables)
             self.assertEqual(len(runner.rules), 1)
             helper.remove(scope=scope_b)
-            self.assertFalse(state_path_for_scope(scope_b, state).exists())
+            self.assertFalse(state_path_for_scope(scope_b, state, 1000).exists())
             self.assertEqual(runner.tables, {})
             self.assertEqual(runner.rules, [])
 
@@ -176,7 +176,7 @@ class MultiApplicationSplitTunnelTests(unittest.TestCase):
             runner = FakeRunner()
             helper = MultiApplicationSplitTunnelHelper(
                 state_dir=root / "state", runner=runner, euid=lambda: 0,
-                owner_uid=lambda: __import__("os").getuid(),
+                owner_uid=os.getuid, caller_uid=lambda: 1000,
                 which=lambda name: "/usr/sbin/nft", cgroup_root=cgroups,
             )
             helper.apply(
