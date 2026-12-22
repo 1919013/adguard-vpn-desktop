@@ -1233,3 +1233,62 @@ Acceptance criterion: current Help describes only functionality actually
 available in the installed UI. The future domain-exclusion feature remains
 explicitly unimplemented until its UI, CLI integration, tests and manual
 acceptance are complete.
+
+
+## Applications tab — multiple protected applications through AdGuard VPN (user requirement, 2026-12-22)
+
+The user clarified that the intended behavior is **not** to limit protected
+launch to one application. Multiple selected applications must be able to use
+AdGuard VPN simultaneously.
+
+Keep the two routing scenarios distinct:
+
+- **System-wide VPN:** when the official AdGuard VPN CLI is connected in its
+  normal system-wide mode, all applications currently use the VPN. This is
+  the user's present working behavior and must remain intact.
+- **Per-application protection:** the Applications tab must allow several
+  selected applications to be routed through AdGuard VPN at the same time,
+  without one protected application replacing or displacing another.
+
+Required implementation and acceptance:
+
+- [ ] Remove the current single-protected-application limitation; support
+  multiple concurrently protected applications.
+- [ ] Allow the user to add and remove applications independently. Changing
+  one application's protected state must not stop, replace, or alter the
+  routing of other protected applications.
+- [ ] Keep the protected-applications list persistent per user across
+  application restarts, Debian reboot, and package upgrades.
+- [ ] Show each application's actual protection/routing state and report
+  failures individually; do not claim protection merely because a launch
+  command was started.
+- [ ] Define and document how already-running applications, D-Bus-activated
+  applications, child processes, and multiple instances are handled. Do not
+  silently imply they are protected if the implementation cannot route them.
+- [ ] Verify the official AdGuard VPN CLI's supported split-tunneling
+  capabilities and constraints for the installed/supported versions. Do not
+  invent a process-isolation or routing mechanism, and do not weaken existing
+  TUN/SCRIPT/DNS safety checks.
+- [ ] Preserve the current system-wide VPN behavior. Adding, removing, or
+  configuring per-application protection must not silently switch CLI mode,
+  disconnect the VPN, or change DNS settings.
+- [ ] If system-wide VPN mode and per-application protection cannot operate
+  together under the CLI's actual constraints, explain the conflict clearly
+  and require deliberate user action; never silently change the user's mode.
+- [ ] Replace the Help statement “Поддерживается одно защищённое приложение”
+  with wording that matches the implemented multi-application behavior. Until
+  implementation and testing are complete, mark the capability as planned
+  rather than claiming it is available.
+- [ ] Add automated tests for multiple protected applications, independent
+  add/remove operations, persistence, duplicate entries, launch failures,
+  CLI errors/timeouts, and preservation of other applications' state.
+- [ ] On Debian 13/Cinnamon, manually verify at least two different
+  applications can use the VPN simultaneously, that removing one does not
+  affect the other, and that system-wide VPN mode continues to route all
+  applications as it does today.
+
+Acceptance criterion: multiple selected applications can simultaneously use
+AdGuard VPN through the Applications tab, with independent persistent state;
+the existing system-wide VPN mode remains unchanged and continues to route
+all applications when enabled. No release may claim multi-application support
+until the real Debian acceptance test passes.
