@@ -1,3 +1,13 @@
+adguard-vpn-desktop (0.2.21) unstable; urgency=medium
+
+  * Treat VPN status as connected, explicitly disconnected, or unknown; transient CLI errors and unrecognized output no longer trigger DNS restoration.
+  * Preserve active DNS recovery state and re-establish the app-owned DNS guard when VPN status cannot be determined.
+  * Distinguish normal DNS flock contention from unsafe lock files; the watchdog skips a busy cycle quietly.
+  * Add regression tests for CLI failures, unknown status, explicit disconnect and concurrent GUI/watchdog lock ownership.
+  * Update the DNS design, troubleshooting, Help, README and release checklist; retain Debian 13 live acceptance as a release gate.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Tue, 22 Dec 2026 17:45:00 +0300
+
 adguard-vpn-desktop (0.2.20) unstable; urgency=medium
 
   * Allow AF_NETLINK in the DNS watchdog systemd sandbox so nftables can inspect and remove the app-owned DNS guard through Netlink.
