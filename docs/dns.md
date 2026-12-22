@@ -28,7 +28,7 @@ The privileged helper currently:
 - verifies the active device DNS and system name resolution;
 - keeps a root-owned rollback state and watchdog;
 - restores each still-matching active connection with `nmcli device reapply`, asking NetworkManager to reapply the current active profile and its current DHCP/RA-derived state instead of replaying old DNS IP addresses;
-- verifies that the system resolver works again before removing the DNS egress guard; if reapply or resolver verification fails, the state and guard remain for watchdog retry.
+- after successful reapply and connection-UUID verification, removes the temporary VPN-only DNS egress guard and clears the recovery state; it then checks system name resolution separately and reports a warning if the restored resolver is still unavailable. A failed reapply or failed guard removal retains state for watchdog retry.
 
 NetworkManager documents `nmcli device modify` as a temporary change to the active device configuration, not saved in the persistent profile. It documents `nmcli device reapply` as an attempt to apply the active connection's current configuration to the device. This is the selected restoration mechanism: it avoids restoring stale DNS addresses captured before a DHCP lease renewal. The helper matches the original active connection UUID again after reapply and does not apply the old state to a replacement connection.
 
@@ -41,7 +41,7 @@ A router/DHCP DNS address such as `192.168.x.x` is a private resolver on the loc
 - Keep the persistent NetworkManager connection profile unchanged unless the user explicitly approves a separate persistent configuration feature.
 - Record the active connection identity (UUID) and restore through NetworkManager's current active profile; do not replay stale DNS addresses captured before DHCP/RA renewal.
 - During the temporary override, ignore automatic DNS only for the active session/family where the selected DNS override is actually applied. Preserve address, gateway, routes, DHCP operation, IPv6 SLAAC/DHCPv6 and connection identity.
-- On restore, run `nmcli device reapply` for the same active connection UUID, then verify the system resolver before removing the DNS egress guard. On failure, retain recovery state and retry through the watchdog.
+- On restore, run `nmcli device reapply` for the same active connection UUID. Once the original NetworkManager configuration is restored and the project's guard is removed, clear the recovery state; run the resolver health probe separately. A resolver warning must not leave the VPN-only guard blocking a private router/DHCP DNS server. If reapply or guard removal fails, retain recovery state and retry through the watchdog.
 - Handle DHCP lease renewal, router DNS changes, Wi-Fi roam, Ethernet/Wi-Fi activation/deactivation, device disappearance, profile replacement, VPN disconnect, CLI crash, watchdog restart and reboot.
 - If the original connection is disconnected or replaced, do not apply stale settings to a different connection that happens to reuse the same interface name. Reconcile by connection UUID and current device identity.
 - Keep the DNS egress guard active until DNS restoration is verified. If restoration fails, report it and keep recovery state for the watchdog; do not silently remove protection.
@@ -105,3 +105,18 @@ be used together in this build. The project must not silently toggle the CLI
 setting when switching features. A future design may coordinate the ownership
 transition explicitly, but that requires a separately tested and user-confirmed
 lifecycle.
+
+
+## Watchdog status handling and transaction locking (0.2.21)
+
+The DNS watchdog must distinguish three outcomes from `adguardvpn-cli status`:
+
+- **Connected:** a recognized connected status with a TUN interface. Keep the active DNS transaction while the recorded TUN still matches.
+- **Disconnected:** an explicit CLI disconnected status. Restore the current NetworkManager configuration for the recorded connection UUIDs, remove only the project's DNS guard, and clear the recovery state after successful restoration.
+- **Unknown:** a timeout, non-zero CLI exit, missing executable, invalid user/session context, or output that cannot be parsed. Unknown is not equivalent to disconnected. Keep the recovery state, retain or re-establish the DNS guard, and retry on the next watchdog cycle.
+
+A connected VPN reporting a different TUN interface is also a reason to restore the transaction bound to the previous tunnel. This prevents the old DNS configuration from being treated as protected by a different VPN session.
+
+The state lock uses a root-owned regular file with mode 0600 and non-blocking `flock`. A busy lock means another GUI/helper transaction is in progress; the watchdog quietly skips that cycle. It is not a corrupt lock. Invalid type, ownership, or inability to obtain a safe lock remains an explicit error. The lock file's existence alone does not mean that a process holds the lock; kernel flock ownership is authoritative.
+
+The helper returns DNS apply success only after NetworkManager DNS verification, resolver probe, persistence of phase `active`, and installation of the app-owned nftables guard. The GUI displays the helper's confirmed result, not merely successful process launch. These unit-level guarantees still require live Debian 13 validation under the actual systemd service sandbox and NetworkManager environment.
