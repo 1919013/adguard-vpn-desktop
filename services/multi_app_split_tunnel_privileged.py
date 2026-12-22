@@ -94,7 +94,8 @@ class MultiApplicationSplitTunnelHelper:
         except (OSError, json.JSONDecodeError) as exc:
             raise HelperError(f"Файл состояния приложения повреждён: {exc}") from exc
         if (not isinstance(data, dict) or data.get("owner") != "adguard-vpn-desktop"
-                or data.get("scope") != scope or data.get("phase") not in {"active", "intent"}):
+                or data.get("scope") != scope or data.get("nft_table") != table_for_scope(scope)
+                or data.get("phase") not in {"active", "intent"}):
             raise HelperError("Состояние приложения не прошло проверку владельца, scope или фазы.")
         return data
 
