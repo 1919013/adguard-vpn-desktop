@@ -59,7 +59,8 @@ class SplitTunnelLaunchGate:
         self.cgroup_reader = cgroup_reader
         self.scope_stopper = scope_stopper or self._stop_scope
         self.poll_interval = poll_interval
-        self._lock = threading.Lock()
+        self._active_lock = threading.Lock()
+        self._active_units = set()
 
     @staticmethod
     def _stop_scope(unit: str) -> None:
@@ -92,6 +93,7 @@ class SplitTunnelLaunchGate:
             remove_rules: Callable[[], None],
             cancel_event=None, stop_routing_event=None,
             routing_stopped_event=None, routing_stop_error=None,
+            stop_routing_rules: Callable[[], None] | None = None,
             handshake_timeout: float = 15.0) -> int:
         if isinstance(command, (str, bytes)) or not command:
             raise LaunchGateError("Команда приложения пуста или задана строкой.")
@@ -99,9 +101,11 @@ class SplitTunnelLaunchGate:
             raise LaunchGateError("Команда приложения содержит пустой аргумент.")
         if cancel_event is None:
             raise LaunchGateError("Нельзя запускать приложение без наблюдателя отключения VPN.")
-        if not self._lock.acquire(blocking=False):
-            raise LaunchGateError("Другой процесс уже использует общий набор правил маршрутизации.")
         unit = _safe_unit_name(app_id)
+        with self._active_lock:
+            if unit in self._active_units:
+                raise LaunchGateError("Это приложение уже запускается через VPN.")
+            self._active_units.add(unit)
         listener = None
         connection = None
         process = None
@@ -192,7 +196,7 @@ class SplitTunnelLaunchGate:
                     raise LaunchGateError("VPN отключён: приложение остановлено и маршрутизация очищается.")
                 if stop_routing_event is not None and stop_routing_event.is_set() and applied:
                     try:
-                        remove_rules()
+                        (stop_routing_rules or remove_rules)()
                     except Exception as exc:
                         # Keep the process and the still-installed fail-closed
                         # policy alive. Report failure; never kill the app just
@@ -257,7 +261,8 @@ class SplitTunnelLaunchGate:
                         except OSError:
                             pass
                 finally:
-                    self._lock.release()
+                    with self._active_lock:
+                        self._active_units.discard(unit)
             if cleanup_error is not None:
                 raise LaunchGateError(
                     f"Не удалось очистить правила маршрутизации: {cleanup_error}"
