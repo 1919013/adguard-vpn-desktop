@@ -1,3 +1,11 @@
+adguard-vpn-desktop (0.2.20) unstable; urgency=medium
+
+  * Allow AF_NETLINK in the DNS watchdog systemd sandbox so nftables can inspect and remove the app-owned DNS guard through Netlink.
+  * Add a regression test for the watchdog unit's address-family allow-list and sandbox hardening.
+  * Document the AF_NETLINK recovery correction and retain Debian 13 live-system acceptance as a release gate.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Tue, 22 Dec 2026 12:50:00 +0300
+
 adguard-vpn-desktop (0.2.19) unstable; urgency=medium
 
   * Strip ANSI terminal control sequences before parsing active VPN locations, including the CLI's bold-formatted STOCKHOLM/TUN status.
