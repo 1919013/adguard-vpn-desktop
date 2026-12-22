@@ -30,18 +30,26 @@ NFT_PREFIX = "adguard_app_"
 SCOPE_RE = re.compile(r"^[A-Za-z0-9_.@:-]+\.scope$")
 
 
-def _identity(scope: str) -> str:
+def _identity(scope: str, uid: int) -> str:
     if not isinstance(scope, str) or not SCOPE_RE.fullmatch(scope):
         raise HelperError("Недопустимое имя systemd scope.")
-    return hashlib.sha256(scope.encode("utf-8")).hexdigest()[:12]
+    if not isinstance(uid, int) or uid < 0:
+        raise HelperError("Не удалось определить UID пользователя, запросившего действие.")
+    return hashlib.sha256(f"{uid}:{scope}".encode("utf-8")).hexdigest()[:12]
 
 
-def table_for_scope(scope: str) -> str:
-    return NFT_PREFIX + _identity(scope)
+def table_for_scope(scope: str, uid: int) -> str:
+    return NFT_PREFIX + _identity(scope, uid)
 
 
-def state_path_for_scope(scope: str, state_dir: Path = STATE_DIR) -> Path:
-    return Path(state_dir) / (_identity(scope) + ".json")
+def state_path_for_scope(scope: str, state_dir: Path = STATE_DIR, uid: int = -1) -> Path:
+    return Path(state_dir) / (_identity(scope, uid) + ".json")
+
+
+def _validate_caller_cgroup(cgroup_path: str, uid: int) -> None:
+    parts = tuple(part for part in cgroup_path.split("/") if part)
+    if f"user-{uid}.slice" not in parts or f"user@{uid}.service" not in parts:
+        raise HelperError("Защищённое приложение должно находиться в cgroup текущего пользователя.")
 
 
 def _run(argv: list[str], *, input_text: str | None = None,
@@ -62,12 +70,14 @@ class MultiApplicationSplitTunnelHelper:
     def __init__(self, state_dir: Path = STATE_DIR, runner: Callable = subprocess.run,
                  euid: Callable[[], int] = os.geteuid,
                  owner_uid: Callable[[], int] = os.geteuid,
+                 caller_uid: Callable[[], int] = lambda: int(os.environ.get("PKEXEC_UID", "-1")),
                  which: Callable[[str], str | None] = shutil.which,
                  cgroup_root: Path = Path("/sys/fs/cgroup")):
         self.state_dir = Path(state_dir)
         self.runner = runner
         self.euid = euid
         self.owner_uid = owner_uid
+        self.caller_uid = caller_uid
         self.which = which
         self.cgroup_root = Path(cgroup_root)
 
@@ -76,8 +86,18 @@ class MultiApplicationSplitTunnelHelper:
         if code:
             raise HelperError(output or f"Команда завершилась с кодом {code}: {argv[0]}")
 
-    def _state_path(self, scope: str) -> Path:
-        return state_path_for_scope(scope, self.state_dir)
+    def _requesting_uid(self) -> int:
+        try:
+            uid = int(self.caller_uid())
+        except (TypeError, ValueError) as exc:
+            raise HelperError("Не удалось определить UID пользователя, запросившего действие.") from exc
+        if uid < 0:
+            raise HelperError("pkexec не передал UID исходного пользователя (PKEXEC_UID).")
+        return uid
+
+    def _state_path(self, scope: str, uid: int | None = None) -> Path:
+        user_id = self._requesting_uid() if uid is None else uid
+        return state_path_for_scope(scope, self.state_dir, user_id)
 
     def _read_state(self, scope: str) -> dict | None:
         path = self._state_path(scope)
@@ -95,8 +115,10 @@ class MultiApplicationSplitTunnelHelper:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise HelperError(f"Файл состояния приложения повреждён: {exc}") from exc
+        uid = self._requesting_uid()
         if (not isinstance(data, dict) or data.get("owner") != "adguard-vpn-desktop"
-                or data.get("scope") != scope or data.get("nft_table") != table_for_scope(scope)
+                or data.get("scope") != scope or data.get("uid") != uid
+                or data.get("nft_table") != table_for_scope(scope, uid)
                 or data.get("phase") not in {"active", "intent"}):
             raise HelperError("Состояние приложения не прошло проверку владельца, scope или фазы.")
         return data
@@ -139,8 +161,9 @@ class MultiApplicationSplitTunnelHelper:
                 stream.write("\n")
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, self._state_path(scope))
-            os.chmod(self._state_path(scope), 0o600)
+            target = self._state_path(scope, int(data["uid"]))
+            os.replace(temporary, target)
+            os.chmod(target, 0o600)
         finally:
             try:
                 os.unlink(temporary)
@@ -166,6 +189,8 @@ class MultiApplicationSplitTunnelHelper:
             raise HelperError("Для изменения nftables и ip rule нужны права root.")
         _validate(scope, level, table, mark, priority)
         _validate_cgroup_path(cgroup_path, scope, level)
+        uid = self._requesting_uid()
+        _validate_caller_cgroup(cgroup_path, uid)
         if not isinstance(tunnel_interface, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,15}", tunnel_interface):
             raise HelperError("Недопустимое имя TUN-интерфейса.")
         try:
@@ -179,7 +204,7 @@ class MultiApplicationSplitTunnelHelper:
         if not self.which("nft"):
             raise HelperError("Команда nft не установлена или недоступна.")
 
-        nft_table = table_for_scope(scope)
+        nft_table = table_for_scope(scope, uid)
         code, output = _run(["nft", "list", "tables"], runner=self.runner)
         if code:
             raise HelperError("Не удалось проверить таблицы nftables: " + (output or "ошибка nft"))
@@ -217,7 +242,7 @@ class MultiApplicationSplitTunnelHelper:
             raise HelperError("Не удалось выбрать свободный приоритет ip rule для приложения.")
 
         state = {
-            "owner": "adguard-vpn-desktop", "scope": scope, "level": level,
+            "owner": "adguard-vpn-desktop", "scope": scope, "uid": uid, "level": level,
             "table": table, "mark": mark, "priority": priority,
             "cgroup_path": cgroup_path, "nft_table": nft_table,
             "tunnel_interface": tunnel_interface, "dns_servers": dns_servers,
@@ -225,7 +250,7 @@ class MultiApplicationSplitTunnelHelper:
         }
         self._write_state(scope, state)
         nft_batch = "\n".join([
-            f'add table inet {nft_table} {{ comment "Owned by ADGuard VPN Desktop: {_identity(scope)}"; }}',
+            f'add table inet {nft_table} {{ comment "Owned by ADGuard VPN Desktop: {_identity(scope, uid)}"; }}',
             f"add chain inet {nft_table} app_output {{ type route hook output priority mangle; policy accept; }}",
             f"add rule inet {nft_table} app_output socket cgroupv2 level {level} {scope} meta mark set {hex(mark)}",
             f"add chain inet {nft_table} app_guard {{ type filter hook output priority filter; policy accept; }}",
@@ -256,7 +281,7 @@ class MultiApplicationSplitTunnelHelper:
             else:
                 cleanup_errors.append(rules_now)
             code, table_text = _run(["nft", "list", "table", "inet", nft_table], runner=self.runner)
-            if code == 0 and f'comment "Owned by ADGuard VPN Desktop: {_identity(scope)}"' in table_text:
+            if code == 0 and f'comment "Owned by ADGuard VPN Desktop: {_identity(scope, uid)}"' in table_text:
                 try:
                     self._exec(["nft", "delete", "table", "inet", nft_table])
                 except Exception as cleanup_exc:
@@ -288,7 +313,7 @@ class MultiApplicationSplitTunnelHelper:
             "scope": scope, "level": level, "table": table, "mark": mark,
             "priority": priority, "cgroup_path": cgroup_path,
             "tunnel_interface": tunnel_interface, "dns_servers": dns_servers,
-            "nft_table": table_for_scope(scope),
+            "nft_table": table_for_scope(scope, self._requesting_uid()),
         }
         if state is None or state.get("phase") != "active" or any(state.get(key) != value for key, value in expected.items()):
             return False
@@ -374,7 +399,7 @@ class MultiApplicationSplitTunnelHelper:
         nft_table = state["nft_table"]
         code, table_text = _run(["nft", "list", "table", "inet", nft_table], runner=self.runner)
         if code == 0:
-            owner = f'comment "Owned by ADGuard VPN Desktop: {_identity(scope)}"'
+            owner = f'comment "Owned by ADGuard VPN Desktop: {_identity(scope, state["uid"])}"'
             if owner not in table_text:
                 raise HelperError("Таблица nftables не имеет ожидаемого маркера владения; удаление отменено.")
             self._exec(["nft", "delete", "table", "inet", nft_table])
