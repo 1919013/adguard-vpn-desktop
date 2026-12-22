@@ -25,7 +25,7 @@ from services.split_tunnel_privileged import (
 
 STATE_DIR = Path("/var/lib/adguard-vpn-desktop/split-tunnel-apps")
 NFT_PREFIX = "adguard_app_"
-SCOPE_RE = re.compile(r"^[A-Za-z0-9_.@:-]+\\.scope$")
+SCOPE_RE = re.compile(r"^[A-Za-z0-9_.@:-]+\.scope$")
 
 
 def _identity(scope: str) -> str:
@@ -108,7 +108,7 @@ class MultiApplicationSplitTunnelHelper:
             os.fchmod(fd, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 json.dump(data, stream, ensure_ascii=False, sort_keys=True)
-                stream.write("\\n")
+                stream.write("\n")
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, self._state_path(scope))
@@ -177,7 +177,7 @@ class MultiApplicationSplitTunnelHelper:
             "phase": "intent",
         }
         self._write_state(scope, state)
-        nft_batch = "\\n".join([
+        nft_batch = "\n".join([
             f'add table inet {nft_table} {{ comment "Owned by ADGuard VPN Desktop: {_identity(scope)}"; }}',
             f"add chain inet {nft_table} app_output {{ type route hook output priority mangle; policy accept; }}",
             f"add rule inet {nft_table} app_output socket cgroupv2 level {level} {scope} meta mark set {hex(mark)}",
