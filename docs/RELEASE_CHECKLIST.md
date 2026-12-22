@@ -418,7 +418,7 @@ rebuild packages), review this entire checklist against the exact source commit.
 - [ ] Program update, backup and restore have not been integration-tested with polkit on Debian 13.
 - [ ] DNS apply/restore has not been tested with DHCP DNS, Ethernet and Wi-Fi separately and simultaneously, IPv4/IPv6, VPN loss, CLI crash, watchdog restart and reboot.
 - [ ] Packet capture has not confirmed the DNS egress guard on the target machine. DoH/DoT/DoQ are outside its scope.
-- [ ] Split tunneling currently supports one protected application at a time; simultaneous protection of multiple apps (including the requested two-app use case) is not implemented.
+- [ ] Multi-application split-tunneling backend has been implemented in the development branch; CI and live Debian 13 acceptance for two simultaneous applications remain pending. The currently installed package is unchanged until the user installs a new build.
 - [ ] Split tunneling has not been tested with Flatpak on the target system.
 - [ ] Window behavior has not been tested in GTK on the full 1366×768, 1024×600, 800×600 and 640×480 matrix or with HiDPI scaling.
 - [ ] Install, upgrade, rollback and purge have not been exercised on Debian 13.
@@ -1252,40 +1252,39 @@ Keep the two routing scenarios distinct:
 
 Required implementation and acceptance:
 
-- [ ] Remove the current single-protected-application limitation; support
-  multiple concurrently protected applications.
-- [ ] Allow the user to add and remove applications independently. Changing
-  one application's protected state must not stop, replace, or alter the
-  routing of other protected applications.
-- [ ] Keep the protected-applications list persistent per user across
-  application restarts, Debian reboot, and package upgrades.
-- [ ] Show each application's actual protection/routing state and report
-  failures individually; do not claim protection merely because a launch
-  command was started.
-- [ ] Define and document how already-running applications, D-Bus-activated
-  applications, child processes, and multiple instances are handled. Do not
-  silently imply they are protected if the implementation cannot route them.
-- [ ] Verify the official AdGuard VPN CLI's supported split-tunneling
-  capabilities and constraints for the installed/supported versions. Do not
-  invent a process-isolation or routing mechanism, and do not weaken existing
-  TUN/SCRIPT/DNS safety checks.
-- [ ] Preserve the current system-wide VPN behavior. Adding, removing, or
-  configuring per-application protection must not silently switch CLI mode,
-  disconnect the VPN, or change DNS settings.
-- [ ] If system-wide VPN mode and per-application protection cannot operate
-  together under the CLI's actual constraints, explain the conflict clearly
-  and require deliberate user action; never silently change the user's mode.
-- [ ] Replace the Help statement “Поддерживается одно защищённое приложение”
-  with wording that matches the implemented multi-application behavior. Until
-  implementation and testing are complete, mark the capability as planned
-  rather than claiming it is available.
-- [ ] Add automated tests for multiple protected applications, independent
-  add/remove operations, persistence, duplicate entries, launch failures,
-  CLI errors/timeouts, and preservation of other applications' state.
+- [x] Replace the single global launch/session slot with independent active
+  sessions for different application IDs; prevent only a duplicate concurrent
+  launch of the same application.
+- [x] Give each application an independent systemd scope, nftables table,
+  packet mark, policy-routing rule and root-owned state file. Removal of one
+  application's policy is scoped and does not delete another application's
+  routing objects.
+- [x] Preserve the per-user selected-application list across restarts, reboot
+  and package upgrades using the existing atomic XDG configuration storage.
+- [x] Provide independent launch/stop controls and per-application status in
+  the Applications tab. A user-requested stop removes only that app's routing
+  policy while leaving the app process running directly.
+- [x] Document unsupported lifecycle cases: already-running apps, D-Bus
+  activation and a second concurrent instance of the same application.
+- [x] Verify the official Linux CLI's documented routing modes: AUTO is
+  system-wide, SCRIPT provides user-defined routes; native CLI Exclusions
+  documented for Linux are domain lists, not the process-level app routing
+  implemented here. Keep process routing in the wrapper's cgroup/nftables/
+  policy-routing layer and preserve TUN/SCRIPT/DNS preflight checks.
+- [x] Preserve current system-wide AUTO behavior: the wrapper does not switch
+  CLI mode, disconnect VPN, alter the route script or change DNS settings.
+- [x] Explain the AUTO/SCRIPT conflict in the GUI and Help. A user who wants
+  selected-app routing must deliberately configure SCRIPT and its route
+  script in the official CLI; the wrapper does not do this automatically.
+- [x] Replace the obsolete Help statement “Поддерживается одно защищённое
+  приложение” with the multi-application behavior and remaining limitations.
+- [x] Add helper-level regression tests for two independent app tables, policy
+  rules and state files, independent removal, verification and explicit
+  allow-running behavior. CI execution and broader runtime tests remain open.
 - [ ] On Debian 13/Cinnamon, manually verify at least two different
   applications can use the VPN simultaneously, that removing one does not
-  affect the other, and that system-wide VPN mode continues to route all
-  applications as it does today.
+  affect the other, and that system-wide AUTO behavior remains unchanged until
+  the user deliberately changes CLI configuration.
 
 Acceptance criterion: multiple selected applications can simultaneously use
 AdGuard VPN through the Applications tab, with independent persistent state;
