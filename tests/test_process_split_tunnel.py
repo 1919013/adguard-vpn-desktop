@@ -26,8 +26,8 @@ class SplitTunnelPrimitiveTests(unittest.TestCase):
     def test_long_desktop_ids_get_distinct_scope_names(self):
         first = "org.example." + ("shared-prefix-" * 8) + "One"
         second = "org.example." + ("shared-prefix-" * 8) + "Two"
-        first_unit = build_scoped_launch_command(["/bin/true"], first)[6]
-        second_unit = build_scoped_launch_command(["/bin/true"], second)[6]
+        first_unit = build_scoped_launch_command(["/bin/true"], first)[5]
+        second_unit = build_scoped_launch_command(["/bin/true"], second)[5]
         self.assertNotEqual(first_unit, second_unit)
         self.assertLessEqual(len(first_unit), 80)
         self.assertLessEqual(len(second_unit), 80)
