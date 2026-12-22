@@ -1,8 +1,15 @@
 # Split tunneling and domain exclusions
 
-Per-application routing is experimental until routing, DNS and IPv6 behavior have
-been verified on the target Debian system. Do not present it as operational before
-those checks pass.
+The Applications tab supports launching several different selected applications
+through VPN simultaneously. Each app receives an independent systemd cgroup,
+nftables table, packet mark, policy-routing rule and root-owned state file.
+Stopping one app's routing does not remove another app's policy. A second instance
+of the same app, already-running apps and D-Bus-activated apps are refused.
+
+Per-application routing remains a preview until routing, DNS and IPv6 behavior
+have been verified on the target Debian system. See
+[the process split-tunneling design](process-split-tunneling.md) for the security
+model, AUTO/SCRIPT compatibility and required manual acceptance.
 
 ## Domain exclusions
 
