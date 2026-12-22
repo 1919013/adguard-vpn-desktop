@@ -7,6 +7,7 @@ needed by a future privileged helper. It never edits routes or nftables.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
