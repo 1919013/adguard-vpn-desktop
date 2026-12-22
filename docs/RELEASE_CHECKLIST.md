@@ -1101,8 +1101,8 @@ Host diagnostics established:
 
 Required correction and acceptance:
 
-- [ ] Add `AF_NETLINK` to the DNS watchdog unit's `RestrictAddressFamilies` allow-list; preserve the other sandbox restrictions.
-- [ ] Add a regression test that checks the unit grants `AF_NETLINK` while retaining the required existing address families and hardening directives.
+- [x] Add `AF_NETLINK` to the DNS watchdog unit's `RestrictAddressFamilies` allow-list; preserve the other sandbox restrictions.
+- [x] Add a regression test that checks the unit grants `AF_NETLINK` while retaining the required existing address families and hardening directives.
 - [ ] Add an integration/packaging test that runs the watchdog's nftables list/delete path under the actual systemd unit sandbox, not merely from an unrestricted shell.
 - [ ] Verify on Debian 13 that the watchdog can inspect and remove the app-owned `inet adguard_vpn_desktop_dns` table through Netlink.
 - [ ] Verify that a pending restore completes: NetworkManager state is restored, the app-owned guard is removed, recovery state is cleared, and DNS status no longer reports `restore-pending`.
@@ -1112,3 +1112,11 @@ Required correction and acceptance:
 - [ ] Do not treat the zero-byte lock file's presence as proof of a stale lock; inspect flock ownership/holders and state-file lifecycle before any cleanup.
 - [ ] Keep live Debian acceptance open until the user confirms DNS resolution, VPN resource access, and restoration of the original NetworkManager/DHCP DNS state.
 
+
+
+### DNS watchdog AF_NETLINK correction — implementation update (0.2.20)
+
+- [x] The systemd watchdog unit now explicitly permits `AF_NETLINK`, required by nftables' Netlink socket while the service is sandboxed.
+- [x] Added a unit regression test that verifies `AF_NETLINK`, the existing address families, and the required hardening directives.
+- [ ] Run the packaged service on Debian 13/Cinnamon and verify nftables list/delete operations succeed under the actual systemd sandbox.
+- [ ] Complete the pending restore test and verify NetworkManager state, removal of only the project's nftables table, cleared recovery state, and subsequent DNS operations.
