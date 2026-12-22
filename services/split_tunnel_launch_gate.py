@@ -94,6 +94,7 @@ class SplitTunnelLaunchGate:
             cancel_event=None, stop_routing_event=None,
             routing_stopped_event=None, routing_stop_error=None,
             stop_routing_rules: Callable[[], None] | None = None,
+            on_started: Callable[[], None] | None = None,
             handshake_timeout: float = 15.0) -> int:
         if isinstance(command, (str, bytes)) or not command:
             raise LaunchGateError("Команда приложения пуста или задана строкой.")
@@ -177,6 +178,8 @@ class SplitTunnelLaunchGate:
             # a privileged helper may fail after a partial kernel change.
             applied = True
             _apply_verify_release(cgroup, apply_rules, verify_rules, release, abort)
+            if on_started is not None:
+                on_started()
             stream.close()
             connection.close()
             connection = None
