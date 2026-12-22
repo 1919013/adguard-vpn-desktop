@@ -17,12 +17,3 @@ adguard-vpn-desktop (0.2.19) unstable; urgency=medium
   * Add DNS ownership, restore recovery and askpass dialog regression tests; update Help, troubleshooting and DNS design documentation.
 
  -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Mon, 21 Dec 2026 15:40:00 +0300
-
-"""Central application defaults.
-
-User-specific runtime state must live in the user's XDG config/state directories.
-"""
-
-APP_ID = "adguard-vpn-desktop"
-APP_NAME = "ADGuard VPN Desktop"
-APP_VERSION = "0.2.19"
