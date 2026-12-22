@@ -140,6 +140,8 @@ class TemporaryDNSHelperTests(unittest.TestCase):
         with open(self.state_file, encoding="utf-8") as stream:
             state = json.load(stream)
         self.assertEqual(state["owner"], "adguard-vpn-desktop-dns")
+        self.assertEqual(state["phase"], "active")
+        self.assertTrue(self.fake.nft_exists)
         self.assertEqual(os.stat(self.state_file).st_mode & 0o777, 0o600)
         self.assertTrue(any(c[:3] == ["nmcli", "device", "modify"] for c in self.fake.commands))
         apply_commands = [c for c in self.fake.commands if c[:3] == ["nmcli", "device", "modify"]]
@@ -249,6 +251,20 @@ class TemporaryDNSHelperTests(unittest.TestCase):
         self.fake.vpn_connected = False
         self.assertTrue(self.helper.watchdog_once())
         self.assertFalse(os.path.exists(self.state_file))
+
+    def test_watchdog_keeps_state_for_ansi_formatted_connected_status(self):
+        self._apply()
+        self.fake.vpn_status_output = "\\x1b[1mConnected to STOCKHOLM in TUN mode, running on tun0\\x1b[0m"
+        self.assertFalse(self.helper.watchdog_once())
+        self.assertTrue(os.path.exists(self.state_file))
+        self.assertTrue(self.fake.nft_exists)
+
+    def test_watchdog_restores_when_connected_tun_changes(self):
+        self._apply()
+        self.fake.vpn_status_output = "Connected to STOCKHOLM in TUN mode, running on tun1"
+        self.assertTrue(self.helper.watchdog_once())
+        self.assertFalse(os.path.exists(self.state_file))
+        self.assertFalse(self.fake.nft_exists)
 
     def test_watchdog_does_not_restore_on_cli_status_error(self):
         self._apply()
