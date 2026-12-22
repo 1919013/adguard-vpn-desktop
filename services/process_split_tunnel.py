@@ -1,9 +1,9 @@
-"""Process-aware split-tunneling primitives for Linux.
+"""Process-aware split-tunneling primitives for concurrent Linux app routing.
 
-This module is intentionally non-mutating. It discovers cgroup-v2 support,
-builds launch commands that place an application (and its descendants) in a
-dedicated systemd user scope, and describes the policy-routing operations
-needed by a future privileged helper. It never edits routes or nftables.
+This module discovers cgroup-v2 support, builds collision-resistant systemd
+scope names, and provides validated cgroup, nftables and policy-routing
+primitives. Privileged route changes are performed by the separate narrow
+multi-application helper.
 """
 from __future__ import annotations
 
