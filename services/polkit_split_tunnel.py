@@ -47,7 +47,7 @@ class PolkitSplitTunnelClient:
         return data
 
     def apply(self, *, scope: str, level: int, table: int, cgroup_path: str,
-              tunnel: str, dns_servers: tuple[str, ...], priority: int = 1061) -> dict:
+              tunnel: str, dns_servers: tuple[str, ...], mark: int, priority: int) -> dict:
         if not SCOPE_RE.fullmatch(scope):
             raise PolkitSplitTunnelError("Недопустимое имя systemd scope.")
         if not 1 <= int(level) <= 32 or not 1 <= int(table) <= 2**31 - 1:
@@ -55,19 +55,26 @@ class PolkitSplitTunnelClient:
         if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,15}", tunnel) or not dns_servers:
             raise PolkitSplitTunnelError("Не заданы проверенные TUN и DNS-серверы.")
         args = ["--scope", scope, "--level", str(level), "--table", str(table),
-                "--cgroup", cgroup_path, "--tunnel", tunnel, "--priority", str(priority)]
+                "--cgroup", cgroup_path, "--tunnel", tunnel, "--mark", hex(mark),
+                "--priority", str(priority)]
         for server in dns_servers:
             args.extend(["--dns-server", server])
         return self._call("apply", *args)
 
     def verify(self, *, scope: str, level: int, table: int, cgroup_path: str,
-               tunnel: str, dns_servers: tuple[str, ...], priority: int = 1061) -> bool:
+               tunnel: str, dns_servers: tuple[str, ...], mark: int, priority: int) -> bool:
         args = ["--scope", scope, "--level", str(level), "--table", str(table),
-                "--cgroup", cgroup_path, "--tunnel", tunnel, "--priority", str(priority)]
+                "--cgroup", cgroup_path, "--tunnel", tunnel, "--mark", hex(mark),
+                "--priority", str(priority)]
         for server in dns_servers:
             args.extend(["--dns-server", server])
         result = self._call("verify", *args)
         return result.get("ready") is True
 
-    def remove(self) -> dict:
-        return self._call("remove")
+    def remove(self, *, scope: str, allow_running: bool = False) -> dict:
+        if not SCOPE_RE.fullmatch(scope):
+            raise PolkitSplitTunnelError("Недопустимое имя systemd scope.")
+        args = ["--scope", scope]
+        if allow_running:
+            args.append("--allow-running")
+        return self._call("remove", *args)
