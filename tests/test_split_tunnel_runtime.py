@@ -59,7 +59,7 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
     def test_reports_each_missing_prerequisite_separately(self):
         cases = [
             ("VPN mode: SOCKS\nVPN tunnel routing mode: SCRIPT\nChange system DNS: on", "режим TUN"),
-            ("VPN mode: TUN\nVPN tunnel routing mode: AUTO\nChange system DNS: on", "маршрутизации SCRIPT"),
+            ("VPN mode: TUN\nVPN tunnel routing mode: AUTO\nChange system DNS: on", "выборочной маршрутизации приложений требуется SCRIPT"),
             ("VPN mode: TUN\nVPN tunnel routing mode: SCRIPT\nChange system DNS: off", "Change system DNS выключен"),
             ("VPN mode: TUN\nVPN tunnel routing mode: SCRIPT", "не удалось определить значение Change system DNS"),
         ]
