@@ -1292,3 +1292,44 @@ AdGuard VPN through the Applications tab, with independent persistent state;
 the existing system-wide VPN mode remains unchanged and continues to route
 all applications when enabled. No release may claim multi-application support
 until the real Debian acceptance test passes.
+
+
+## 0.2.22 — concurrent protected applications (implementation record, 2026-12-22)
+
+- [x] Add an independent active-session registry for different desktop application IDs.
+- [x] Make systemd user scope names collision-resistant for long desktop IDs.
+- [x] Add one deterministic per-app nftables table, packet mark, policy-routing rule
+  and root-owned state record per protected application.
+- [x] Serialize privileged apply/remove operations with a root-owned flock and
+  allocate a free ip-rule priority if two launches planned from the same snapshot.
+- [x] Verify each app's own nftables output/guard chains and exact ip rule before
+  releasing its process from the launch gate.
+- [x] Remove only the selected app's policy when the user stops routing; keep its
+  process alive and direct. Normal process exit performs the ordinary cleanup.
+- [x] Show per-app preparation, active VPN routing and direct-running states in
+  the Applications tab.
+- [x] Explain AUTO (system-wide all-app routing) versus SCRIPT (selected-app
+  routing) and never switch the CLI mode, route script, VPN or DNS automatically.
+- [x] Update in-app Help, browser Help, README, split-tunneling design notes,
+  changelog and this checklist.
+- [x] CI Python tests: 199 tests passed on Python 3.11 and 3.13
+  (workflow run 51091500168; source head `ee26153e757a41b498de88800bf00604adca5166`).
+- [x] Python compile checks and unit tests passed (workflow run 51091500122).
+- [ ] Debian package build and artifact inspection (workflow run 51091500113).
+- [ ] Install the resulting package on Debian 13.7/Cinnamon and verify two
+  different native apps simultaneously use the VPN.
+- [ ] Stop routing for one app and confirm the other remains protected; verify
+  the stopped app continues directly and each app's state/rules are cleaned
+  independently when it exits.
+- [ ] Verify DNS, IPv4/IPv6, QUIC/UDP, VPN endpoint reachability, app crash,
+  disconnect/reconnect, TUN replacement, GUI exit, logout and reboot.
+- [ ] Verify Flatpak behavior for applications that can be launched as a fresh
+  scoped process; D-Bus activation, already-running apps and a second concurrent
+  instance of the same app remain explicitly unsupported.
+- [ ] Confirm the user's current system-wide AUTO behavior remains unchanged
+  unless the user deliberately configures SCRIPT and its route script.
+
+Release gate: CI success and a successful Debian package build are not proof of
+real traffic routing. Do not mark 0.2.22 accepted or create a release tag until
+the Debian 13/Cinnamon multi-app manual tests above pass. Do not merge PR #21
+without the project owner's explicit approval.
