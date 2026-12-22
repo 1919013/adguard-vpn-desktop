@@ -1313,9 +1313,10 @@ until the real Debian acceptance test passes.
 - [x] Update in-app Help, browser Help, README, split-tunneling design notes,
   changelog and this checklist.
 - [x] CI Python tests: 199 tests passed on Python 3.11 and 3.13
-  (workflow run 51091500168; source head `ee26153e757a41b498de88800bf00604adca5166`).
-- [x] Python compile checks and unit tests passed (workflow run 51091500122).
-- [ ] Debian package build and artifact inspection (workflow run 51091500113).
+  (workflow run 51091947255; source head `511606c46b39e965f540fc8b55bdab8b88d1ea7c`).
+- [x] Python compile checks and unit tests passed (workflow run 51091947515).
+- [x] Debian package build and artifact inspection (workflow run 51091947477; artifact ID `17561191437`). ZIP SHA-256: `4833fd626235c8969595e0da2b43c80c3a41caaf7bd02b70d4c38f1338e88c74`; extracted `.deb` SHA-256: `ed72ee9cef124676db2a01930b524b9dacf57287d7c47e570f8f9e2b249e376c`.
+- [x] Package metadata verified: `adguard-vpn-desktop` version `0.2.22`, architecture `all`; the multi-app privileged helper and updated Help/troubleshooting files are included; packaged Python modules compile successfully.
 - [ ] Install the resulting package on Debian 13.7/Cinnamon and verify two
   different native apps simultaneously use the VPN.
 - [ ] Stop routing for one app and confirm the other remains protected; verify
