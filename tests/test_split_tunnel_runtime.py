@@ -94,12 +94,19 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
         request = threading.Event()
         completed = threading.Event()
         error = []
+        other_request = threading.Event()
+        other_completed = threading.Event()
         runtime._sessions = {
             "org.example.App.desktop": {
                 "stop_request": request,
                 "stopped_event": completed,
                 "stop_error": error,
-            }
+            },
+            "org.example.Other.desktop": {
+                "stop_request": other_request,
+                "stopped_event": other_completed,
+                "stop_error": [],
+            },
         }
         runtime._sessions_lock = threading.Lock()
 
@@ -112,6 +119,8 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
         self.assertTrue(runtime.stop_routing("org.example.App.desktop", timeout=1))
         worker.join(timeout=1)
         self.assertFalse(worker.is_alive())
+        self.assertFalse(other_request.is_set())
+        self.assertFalse(other_completed.is_set())
 
 
 if __name__ == "__main__":
