@@ -196,7 +196,7 @@ def build_applications_tab():
 
     def refresh_launch_controls():
         for desktop_id, pair in launch_controls.items():
-            launch_button, stop_button = pair
+            launch_button, stop_button, status_label = pair
             active = active_apps.get(desktop_id)
             launch_button.set_sensitive(
                 desktop_id in selected and active is None
@@ -204,6 +204,14 @@ def build_applications_tab():
             stop_button.set_sensitive(
                 bool(active and active.get("routing") and desktop_id not in stopping_apps)
             )
+            if active is None:
+                status_label.set_text("Не запущено")
+            elif active.get("state") == "starting":
+                status_label.set_text("Проверка и запуск…")
+            elif active.get("routing"):
+                status_label.set_text("VPN-маршрутизация активна")
+            else:
+                status_label.set_text("Работает напрямую")
 
     def launch_application(app):
         if app.desktop_id not in selected:
@@ -212,14 +220,17 @@ def build_applications_tab():
         if app.desktop_id in active_apps:
             summary.set_text("Это приложение уже запущено. Другие выбранные приложения можно запускать независимо.")
             return
-        active_apps[app.desktop_id] = {"name": app.name, "routing": True}
+        active_apps[app.desktop_id] = {"name": app.name, "routing": False, "state": "starting"}
         stopping_apps.discard(app.desktop_id)
         refresh_launch_controls()
         summary.set_text(f"Подготовка безопасного запуска {app.name}…")
 
         def worker():
             try:
-                code = runtime.launch(app)
+                code = runtime.launch(
+                    app,
+                    on_started=lambda: GLib.idle_add(mark_app_routed, app.desktop_id),
+                )
                 message = f"{app.name}: завершено (код {code}). Правила маршрутизации очищены."
             except Exception as exc:
                 message = f"{app.name}: запуск отменён. {exc}"
@@ -228,6 +239,14 @@ def build_applications_tab():
         threading.Thread(
             target=worker, name="adguard-split-tunnel-" + app.desktop_id[:24], daemon=True
         ).start()
+
+    def mark_app_routed(desktop_id):
+        active = active_apps.get(desktop_id)
+        if active is not None:
+            active["routing"] = True
+            active["state"] = "routing"
+            refresh_launch_controls()
+        return False
 
     def finish_launch(desktop_id, message):
         active_apps.pop(desktop_id, None)
@@ -272,6 +291,7 @@ def build_applications_tab():
         stopping_apps.discard(desktop_id)
         if not failed and desktop_id in active_apps:
             active_apps[desktop_id]["routing"] = False
+            active_apps[desktop_id]["state"] = "direct"
         summary.set_text(message)
         refresh_launch_controls()
         return False
@@ -318,10 +338,17 @@ def build_applications_tab():
                 "clicked", lambda _button, item=app: stop_application_routing(item)
             )
             active = active_apps.get(app.desktop_id)
+            status_label = Gtk.Label(label="Не запущено" if active is None else (
+                "Проверка и запуск…" if active.get("state") == "starting" else (
+                    "VPN-маршрутизация активна" if active.get("routing") else "Работает напрямую"
+                )
+            ))
+            status_label.set_xalign(0)
+            line.pack_start(status_label, False, False, 0)
             stop_button.set_sensitive(
                 bool(active and active.get("routing") and app.desktop_id not in stopping_apps)
             )
-            launch_controls[app.desktop_id] = (launch_button, stop_button)
+            launch_controls[app.desktop_id] = (launch_button, stop_button, status_label)
             line.pack_start(launch_button, False, False, 0)
             line.pack_start(stop_button, False, False, 0)
             rows.pack_start(line, False, False, 0)
