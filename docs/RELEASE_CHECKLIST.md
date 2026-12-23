@@ -1361,15 +1361,15 @@ Acceptance criterion: the current `AUTO` + `Change system DNS: off` state is rep
 The user explicitly authorized implementation on 2026-12-23. The Applications tab now contains visible controls to switch between `AUTO` and `SCRIPT`; the implementation is covered by unit tests. Debian 13 live acceptance remains open.
 
 - [x] Place explicit AUTO/SCRIPT controls in the Applications tab, where the routing workflow is visible. Prefer making the choice visible in the Applications tab because it directly affects the available launch behavior; a clearly linked Settings control is also acceptable if the current mode and consequences remain obvious.
-- [x] Display the live CLI routing mode and explain AUTO system-wide routing versus SCRIPT user-defined route-script routing.
+- [x] Display the live CLI routing mode, AUTO/SCRIPT semantics, and wrapper temporary-DNS state separately from CLI Change system DNS.
 - [x] Provide separate explicit AUTO/SCRIPT buttons; launch clicks never change CLI mode.
 - [x] Require confirmation and explain the routing consequences before changing the mode.
-- [x] Before SCRIPT, verify TUN, Change system DNS ON and an existing, non-empty, executable regular route script; never create or edit it automatically.
+- [x] Before SCRIPT, verify TUN, Change system DNS ON, no active/unknown wrapper temporary-DNS transaction, and an existing non-empty executable regular route script with supported /bin/sh syntax; never create or edit it automatically.
 - [x] Refuse mode changes while VPN is connected or while protected app sessions are active; require manual reconnect after the confirmed setting change.
 - [x] Provide a confirmed return-to-AUTO control with the system-wide routing warning.
 - [x] Read back config show after every mode change; errors and timeouts are reported without false success.
 - [x] Route script is read-only inspected; the GUI never creates or edits it.
-- [x] Add unit tests for mode detection, AUTO/SCRIPT transitions, missing/non-executable route script, DNS/TUN prerequisites, connected VPN refusal and read-back.
+- [x] Add unit tests for mode detection, AUTO/SCRIPT transitions, missing/non-executable/invalid route script, DNS/TUN prerequisites, active/unknown temporary-DNS refusal, connected VPN refusal and read-back.
 - [ ] Manually verify on Debian 13/Cinnamon that AUTO continues to route all applications system-wide, SCRIPT enables the intended selected-app routing, and switching back restores the expected AUTO behavior without leaving stale nftables/policy-routing state.
 
 Acceptance criterion: users can deliberately select AUTO or SCRIPT through a clearly explained and confirmed control, understand the system-wide routing consequences, and cannot accidentally change routing mode by merely attempting to launch an application. Implementation is present in development version 0.2.23; do not mark the feature fully accepted until the Debian 13 manual tests above pass.
