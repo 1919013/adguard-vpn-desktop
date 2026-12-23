@@ -1411,6 +1411,10 @@ CLI command.
   in the desktop user's session.
 - [x] Confirm CLI program update, backup creation and restore require elevated
   privileges because they modify /opt/adguardvpn_cli and root-owned archives.
+- [x] Correct the privileged update/restore preflight: the helper now reads
+  `adguardvpn-cli status` as the requesting desktop user via `runuser` and the
+  user's HOME/XDG/DBus session, rather than asking the root CLI context. Missing
+  PKEXEC_UID or an unavailable user context fails closed as unknown.
 - [x] Remove administrator authentication from backup-list refresh: the GUI
   now reads only validated root-owned public JSON metadata (0644) and checks
   the root-only archive (0600) without opening it. The restore helper remains
