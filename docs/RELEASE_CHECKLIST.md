@@ -1525,3 +1525,40 @@ and inspect.
 Acceptance criterion: the user can comfortably read the complete diagnostic
 output in the lower area using the mouse wheel or scrollbar, as well as the
 keyboard, at 1366×768; long output is not hidden or clipped.
+
+### Program tab — created backups missing from the backup list (manual test, 2026-12-23)
+
+The user reports that creating a backup completes, but the backup list remains
+completely empty. Treat this as a functional defect: a successful archive
+creation must result in a discoverable entry in the Program tab. Do not assume
+the archive itself is missing; diagnose archive creation, metadata registration,
+read-only listing and UI refresh as separate stages.
+
+- [ ] Reproduce on Debian 13/Cinnamon: create a backup, note the success result,
+  then refresh/reopen the backup list and record whether it remains empty.
+- [ ] Inspect the privileged backup helper's actual output and confirm whether
+  it creates the archive and its corresponding metadata record.
+- [ ] Verify the metadata directory and files: expected path, ownership,
+  permissions, filenames, JSON schema/content and timestamps. Do not weaken
+  archive or directory protections to make the GUI list work.
+- [ ] Verify that the GUI's unprivileged read-only listing can enumerate and
+  read the intended public metadata files under the current permissions.
+- [ ] Check for mismatches between the helper's metadata format and the GUI
+  parser, including missing/optional fields, malformed JSON, stale cache and
+  filename/identifier assumptions.
+- [ ] Ensure a successful create operation refreshes the visible list after
+  the helper returns; surface listing/parse errors instead of silently showing
+  an empty list.
+- [ ] Confirm that existing valid backups remain visible and are not hidden by
+  one malformed or unreadable metadata record.
+- [ ] Add automated tests covering create -> metadata write -> unprivileged
+  list -> GUI display, plus permission errors, malformed records, empty
+  directory and refresh after creation.
+- [ ] Manually verify on Debian 13 that newly created and pre-existing backups
+  appear with correct version/date/status, and that selecting a valid backup
+  still performs the expected restore flow.
+
+Acceptance criterion: after a successful backup creation, its entry appears in
+the Program tab's backup list without requiring manual filesystem intervention
+or an unnecessary administrator prompt. Listing failures must be diagnosed,
+not silently represented as “no backups”.
