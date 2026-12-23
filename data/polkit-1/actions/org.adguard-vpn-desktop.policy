@@ -25,6 +25,16 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/adguard-vpn-desktop-program-helper</annotate>
   </action>
+  <action id="org.adguard-vpn-desktop.dns-status">
+    <description>Read temporary DNS status for AdGuard VPN Desktop</description>
+    <message>Allow reading the temporary DNS status</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/adguard-vpn-desktop-dns-status</annotate>
+  </action>
   <action id="org.adguard-vpn-desktop.dns">
     <description>Temporarily manage DNS for AdGuard VPN Desktop</description>
     <message>Authentication is required to temporarily change active NetworkManager DNS settings</message>
