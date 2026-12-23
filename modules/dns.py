@@ -78,6 +78,45 @@ class DNSController:
     def status(self) -> dict:
         return self.client.status()
 
+    def system_dns_state(self) -> bool:
+        return self._cli_manages_system_dns()
+
+    def set_system_dns(self, enabled: bool) -> dict:
+        """Transfer DNS ownership only after restoring any wrapper-owned override."""
+        if not isinstance(enabled, bool):
+            raise ValueError("Ожидалось логическое значение Change system DNS.")
+        current = self._cli_manages_system_dns()
+        if current == enabled:
+            return {"change_system_dns": current, "already_set": True}
+
+        state = self.client.status()
+        if not isinstance(state, dict) or not isinstance(state.get("active"), bool):
+            raise RuntimeError("Не удалось достоверно определить состояние временного DNS; настройка CLI не изменена.")
+        restored = False
+        if state["active"]:
+            result = self.client.restore()
+            if not isinstance(result, dict) or not result.get("restored", result.get("already_clear", False)):
+                raise RuntimeError("Не подтверждено восстановление исходного DNS; настройка CLI не изменена.")
+            after = self.client.status()
+            if not isinstance(after, dict) or after.get("active") is not False:
+                raise RuntimeError("Временный DNS всё ещё активен или его состояние неизвестно; настройка CLI не изменена.")
+            restored = True
+
+        value = "on" if enabled else "off"
+        code, output = self.cli_runner(["config", "set-change-system-dns", value], timeout=20)
+        if code:
+            raise RuntimeError(
+                f"AdGuard VPN CLI не смог установить Change system DNS: {value}. "
+                + (output or f"код {code}")
+            )
+        actual = self._cli_manages_system_dns()
+        if actual is not enabled:
+            raise RuntimeError(
+                f"CLI не подтвердил Change system DNS: {value}; фактическое состояние "
+                f"{'on' if actual else 'off'}. Проверьте config show."
+            )
+        return {"change_system_dns": actual, "restored_temporary_dns": restored}
+
     def diagnose(self) -> str:
         """Collect read-only system/CLI DNS diagnostics without changing networking."""
         lines = ["ДИАГНОСТИКА СИСТЕМНОГО DNS (только чтение)", ""]
@@ -197,6 +236,22 @@ def build_dns_tab(client=None):
     )
     root.pack_start(note, False, False, 0)
 
+    owner_frame = Gtk.Frame(label="Кто управляет системным DNS")
+    owner_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+    owner_box.set_border_width(8)
+    owner_frame.add(owner_box)
+    owner_status = Gtk.Label(label="Проверка настройки Change system DNS CLI…", xalign=0)
+    owner_status.set_line_wrap(True)
+    owner_box.pack_start(owner_status, False, False, 0)
+    owner_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    owner_refresh = Gtk.Button(label="Обновить состояние CLI DNS")
+    owner_off = Gtk.Button(label="Отключить управление CLI (OFF)")
+    owner_on = Gtk.Button(label="Включить управление CLI (ON)")
+    for control in (owner_refresh, owner_off, owner_on):
+        owner_row.pack_start(control, False, False, 0)
+    owner_box.pack_start(owner_row, False, False, 0)
+    root.pack_start(owner_frame, False, False, 0)
+
     grid = Gtk.Grid(column_spacing=10, row_spacing=8)
     root.pack_start(grid, False, False, 0)
 
@@ -253,7 +308,7 @@ def build_dns_tab(client=None):
 
     row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
     root.pack_start(row, False, False, 0)
-    buttons = []
+    buttons = [owner_refresh, owner_off, owner_on]
 
     def set_output(text: str):
         output.get_buffer().set_text(text)
@@ -299,6 +354,7 @@ def build_dns_tab(client=None):
             for button in buttons:
                 button.set_sensitive(True)
             set_output(("ОШИБКА\n\n" + str(error)) if error else message)
+            refresh_owner_state()
             return False
 
         threading.Thread(target=worker, daemon=True).start()
@@ -357,6 +413,50 @@ def build_dns_tab(client=None):
         if response == Gtk.ResponseType.OK:
             callback()
 
+    def refresh_owner_state(*_args):
+        owner_status.set_text("Читаю config show AdGuard VPN CLI…")
+        def worker():
+            try:
+                enabled = controller.system_dns_state()
+                text = (
+                    "Change system DNS: ON — системным DNS управляет официальный AdGuard VPN CLI. "
+                    "Временный DNS этой вкладки применять нельзя."
+                    if enabled else
+                    "Change system DNS: OFF — CLI не меняет системный DNS; доступна временная DNS-функция оболочки."
+                )
+                GLib.idle_add(owner_status.set_text, text)
+            except Exception as exc:
+                GLib.idle_add(owner_status.set_text, "Состояние CLI DNS неизвестно: " + str(exc))
+        threading.Thread(target=worker, name="adguard-cli-dns-state", daemon=True).start()
+
+    def change_cli_dns(enabled):
+        target = "ON" if enabled else "OFF"
+        detail = (
+            f"Переключить Change system DNS на {target}? "
+            "Перед передачей управления будет проверено состояние временного DNS. "
+            "Если временный DNS оболочки активен, сначала будут восстановлены исходные "
+            "параметры NetworkManager и снята только защита оболочки. Если восстановление "
+            "не подтвердится, настройка CLI останется без изменений. "
+            "ON передаёт управление системным DNS официальному CLI; OFF разрешает "
+            "использовать временную DNS-функцию этой вкладки."
+        )
+        confirm(
+            root.get_toplevel(), f"Изменить Change system DNS на {target}?",
+            detail,
+            lambda: run_async(
+                f"Переключение Change system DNS: {target}",
+                lambda: controller.set_system_dns(enabled),
+                lambda data: (
+                    f"Подтверждено CLI: Change system DNS: {'ON' if data['change_system_dns'] else 'OFF'}. "
+                    + ("Временные DNS-настройки предварительно восстановлены." if data.get("restored_temporary_dns") else "")
+                ),
+            ),
+        )
+
+    owner_refresh.connect("clicked", refresh_owner_state)
+    owner_off.connect("clicked", lambda *_: change_cli_dns(False))
+    owner_on.connect("clicked", lambda *_: change_cli_dns(True))
+
     def apply_selected():
         selected = provider.get_active_id()
         selected_mode = mode.get_active_id() or ""
@@ -394,4 +494,5 @@ def build_dns_tab(client=None):
                           format_restore),
     ))
     buttons[-1].set_tooltip_text("Отменить временный DNS и вернуть сохранённые исходные параметры NetworkManager.")
+    refresh_owner_state()
     return root
