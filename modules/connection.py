@@ -8,7 +8,7 @@ from core.vpn import VPNService
 from core.servers import find_locations
 from services.location_cache import LocationCache
 from services.app_settings import load_settings
-from services.favorites import FavoriteServers, favorite_key
+from services.favorites import FavoriteServers, favorite_key, favorite_display_label
 
 
 class ConnectionController:
@@ -84,6 +84,7 @@ def build_connection_tab():
     favorites_line.pack_start(favorite_connect_button, False, False, 0)
 
     locations: list[dict] = []
+    locations_are_live = False
     vpn_action_buttons = []
 
     def set_vpn_actions_enabled(enabled: bool):
@@ -111,16 +112,20 @@ def build_connection_tab():
     def display_favorites():
         favorites_combo.remove_all()
         for item in favorites:
-            favorites_combo.append(item["key"], item["label"])
+            label = favorite_display_label(
+                item, locations, has_live_list=locations_are_live
+            )
+            favorites_combo.append(item["key"], label)
         if favorites:
             favorites_combo.set_active(0)
         else:
             favorites_combo.append_text("Избранных серверов пока нет")
             favorites_combo.set_active(0)
 
-    def display_locations(items):
-        nonlocal locations
+    def display_locations(items, *, live=False):
+        nonlocal locations, locations_are_live
         locations = list(items)
+        locations_are_live = live
         location_combo.remove_all()
         location_combo.append_text("Автоматически / последний сервер")
         for item in locations:
@@ -160,7 +165,7 @@ def build_connection_tab():
         if code == 0 and found:
             if settings["keep_location_cache"]:
                 location_cache.save(found)
-            display_locations(found)
+            display_locations(found, live=True)
             return
 
         if not locations and settings["keep_location_cache"]:
