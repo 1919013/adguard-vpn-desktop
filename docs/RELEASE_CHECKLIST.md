@@ -120,7 +120,7 @@ acceptance requirements as a release gate; runtime verification remains pending.
 - [x] When refreshing the server list, reconcile saved Favorites safely. If a
   favorite is temporarily absent from the refreshed list, retain its saved
   identity and indicate that it is currently unavailable rather than deleting it.
-- [ ] Store stable server identifiers, not display names alone, so renamed
+- [x] Store stable server identifiers, not display names alone, so renamed
   locations do not create duplicate or lost favorites.
 - [x] Handle duplicate favorite actions, invalid/corrupt saved data, and
   configuration read/write errors without crashing the Connection tab.
