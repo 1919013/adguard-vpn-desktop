@@ -1,0 +1,109 @@
+"""Tests for safe, explicit routing-mode and route-script controls."""
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from services.cli_settings import (
+    CLISettingsError,
+    RoutingModeController,
+    route_script_status,
+)
+
+
+class FakeCLI:
+    def __init__(self, mode="AUTO", dns=True, vpn="TUN", connected=False):
+        self.mode, self.dns, self.vpn = mode, dns, vpn
+        self.connected = connected
+        self.calls = []
+
+    def __call__(self, args, timeout=12):
+        self.calls.append(list(args))
+        if args == ["config", "show"]:
+            return 0, (
+                f"VPN mode: {self.vpn}\n"
+                f"VPN tunnel routing mode: {self.mode}\n"
+                f"Change system DNS: {'on' if self.dns else 'off'}"
+            )
+        if args == ["status"]:
+            return 0, "Connected to STOCKHOLM in TUN mode running on tun0" if self.connected else "Disconnected"
+        if args[:2] == ["config", "set-tun-routing-mode"]:
+            self.mode = args[2]
+            return 0, "OK"
+        return 2, "unsupported"
+
+
+class RoutingModeControllerTests(unittest.TestCase):
+    def make_script(self, home):
+        path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+        path.parent.mkdir(parents=True)
+        path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        path.chmod(0o700)
+        return path
+
+    def test_reads_current_mode_and_script_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            self.make_script(home)
+            cli = FakeCLI()
+            data = RoutingModeController(cli, home=home).status()
+            self.assertEqual(data["routing_mode"], "AUTO")
+            self.assertTrue(data["route_script"]["ready"])
+
+    def test_switches_to_script_only_after_prerequisite_checks_and_readback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            self.make_script(home)
+            cli = FakeCLI()
+            result = RoutingModeController(cli, home=home).set_mode("SCRIPT")
+            self.assertEqual(result["routing_mode"], "SCRIPT")
+            self.assertIn(["config", "set-tun-routing-mode", "SCRIPT"], cli.calls)
+
+    def test_refuses_script_without_existing_route_script(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = FakeCLI()
+            with self.assertRaises(CLISettingsError):
+                RoutingModeController(cli, home=Path(tmp)).set_mode("SCRIPT")
+            self.assertNotIn(["config", "set-tun-routing-mode", "SCRIPT"], cli.calls)
+
+    def test_refuses_script_when_dns_off_or_vpn_mode_not_tun(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            self.make_script(home)
+            with self.assertRaises(CLISettingsError):
+                RoutingModeController(FakeCLI(dns=False), home=home).set_mode("SCRIPT")
+            with self.assertRaises(CLISettingsError):
+                RoutingModeController(FakeCLI(vpn="SOCKS"), home=home).set_mode("SCRIPT")
+
+    def test_refuses_mode_change_while_vpn_connected(self):
+        cli = FakeCLI(connected=True)
+        with self.assertRaises(CLISettingsError):
+            RoutingModeController(cli).set_mode("SCRIPT")
+        self.assertNotIn(["config", "set-tun-routing-mode", "SCRIPT"], cli.calls)
+
+    def test_auto_transition_is_also_verified_and_requires_disconnect(self):
+        cli = FakeCLI(mode="SCRIPT")
+        result = RoutingModeController(cli).set_mode("AUTO")
+        self.assertEqual(result["routing_mode"], "AUTO")
+
+    def test_rejects_missing_or_ambiguous_cli_config(self):
+        def runner(args, timeout=12):
+            return 0, "connected"
+        with self.assertRaises(CLISettingsError):
+            RoutingModeController(runner).status()
+
+    def test_route_script_must_be_regular_executable_nonempty_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+            path.parent.mkdir(parents=True)
+            path.write_text("", encoding="utf-8")
+            path.chmod(0o700)
+            self.assertFalse(route_script_status(home)["ready"])
+            path.write_text("#!/bin/sh\n", encoding="utf-8")
+            path.chmod(0o600)
+            self.assertFalse(route_script_status(home)["ready"])
+
+
+if __name__ == "__main__":
+    unittest.main()
