@@ -325,6 +325,9 @@ def build_applications_tab():
                 status_label.set_text("Работает напрямую")
 
     def launch_application(app):
+        if mode_change_pending:
+            summary.set_text("Дождитесь завершения переключения режима маршрутизации.")
+            return
         if app.desktop_id not in selected:
             summary.set_text("Сначала отметь приложение флажком.")
             return
@@ -438,7 +441,7 @@ def build_applications_tab():
             line.pack_start(check, True, True, 0)
             launch_button = Gtk.Button(label="Запустить через VPN")
             launch_button.connect("clicked", lambda _button, item=app: launch_application(item))
-            launch_button.set_sensitive(app.desktop_id in selected and app.desktop_id not in active_apps and not app.dbus_activatable)
+            launch_button.set_sensitive(app.desktop_id in selected and app.desktop_id not in active_apps and not app.dbus_activatable and not mode_change_pending)
             if app.dbus_activatable:
                 launch_button.set_tooltip_text("D-Bus activation пока не поддерживается")
             stop_button = Gtk.Button(label="Прекратить работу приложения через VPN")
@@ -457,7 +460,7 @@ def build_applications_tab():
             status_label.set_xalign(0)
             line.pack_start(status_label, False, False, 0)
             stop_button.set_sensitive(
-                bool(active and active.get("routing") and app.desktop_id not in stopping_apps)
+                bool(active and active.get("routing") and app.desktop_id not in stopping_apps and not mode_change_pending)
             )
             launch_controls[app.desktop_id] = (launch_button, stop_button, status_label)
             line.pack_start(launch_button, False, False, 0)
