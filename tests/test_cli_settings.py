@@ -71,7 +71,7 @@ class RoutingModeControllerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             cli = FakeCLI()
             with self.assertRaises(CLISettingsError):
-                RoutingModeController(cli, home=Path(tmp)).set_mode("SCRIPT")
+                RoutingModeController(cli, home=Path(tmp), dns_client=FakeDNSStatus()).set_mode("SCRIPT")
             self.assertNotIn(["config", "set-tun-routing-mode", "SCRIPT"], cli.calls)
 
     def test_refuses_script_when_dns_off_or_vpn_mode_not_tun(self):
