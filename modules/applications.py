@@ -164,7 +164,7 @@ def build_applications_tab():
     domain_remove.connect("clicked", lambda *_: change_domain_exclusion(remove_domain_rule))
     domain_refresh.connect("clicked", refresh_domain_exclusions)
     domain_expander.connect("notify::expanded", lambda expander, *_: refresh_domain_exclusions() if expander.get_expanded() else None)
-    domain_expander.set_expanded(False)
+    domain_expander.set_expanded(True)
 
     search = Gtk.SearchEntry()
     search.set_placeholder_text("Поиск по началу названия: например, tel")
