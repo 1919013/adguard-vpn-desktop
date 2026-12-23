@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from services.polkit_dns import PolkitDNSClient
+import services.polkit_dns as polkit_dns
 
 
 class PolkitDNSClientTests(unittest.TestCase):
@@ -23,7 +24,8 @@ class PolkitDNSClientTests(unittest.TestCase):
                 returncode=0, stdout=json.dumps({"active": False})
             ))
             client = PolkitDNSClient(helper=helper, status_helper=status_helper, runner=runner)
-            self.assertEqual(client.status(), {"active": False})
+            with mock.patch.object(polkit_dns.shutil, "which", return_value="/usr/bin/pkexec"):
+                self.assertEqual(client.status(), {"active": False})
         runner.assert_called_once_with(
             ["/usr/bin/pkexec", str(status_helper)],
             text=True, stdout=mock.ANY, stderr=mock.ANY, timeout=45, check=False,
@@ -37,7 +39,8 @@ class PolkitDNSClientTests(unittest.TestCase):
                 returncode=0, stdout=json.dumps({"active": True})
             ))
             client = PolkitDNSClient(helper=helper, status_helper=status_helper, runner=runner)
-            client.restore()
+            with mock.patch.object(polkit_dns.shutil, "which", return_value="/usr/bin/pkexec"):
+                client.restore()
         self.assertEqual(runner.call_args.args[0][:3], [
             "/usr/bin/pkexec", str(helper), "restore"
         ])
@@ -47,7 +50,10 @@ class PolkitDNSClientTests(unittest.TestCase):
             helper=Path("/not-used"), status_helper=Path("/missing-dns-status"),
             runner=mock.Mock(),
         )
-        with self.assertRaisesRegex(RuntimeError, "helper не установлен"):
+        with (
+            mock.patch.object(polkit_dns.shutil, "which", return_value="/usr/bin/pkexec"),
+            self.assertRaisesRegex(RuntimeError, "helper не установлен"),
+        ):
             client.status()
 
 
