@@ -72,16 +72,18 @@ See [REFERENCE_SOURCES.md](REFERENCE_SOURCES.md) for the Debian, NetworkManager 
 The GUI must not compete with the official CLI for ownership of system DNS.
 Before applying a GUI-selected provider, the controller reads `adguardvpn-cli config show`
 and requires `Change system DNS: off`. If the setting is on, missing, or cannot
-be read, the GUI refuses to modify NetworkManager and explains how to disable the
-CLI owner explicitly:
+be read, the GUI refuses to modify NetworkManager.
 
-```bash
-adguardvpn-cli config set-change-system-dns off
-```
-
-This is intentional fail-safe behavior. The application does not change the
-user's CLI configuration automatically. The **restore** operation remains
-available regardless of the CLI setting.
+The DNS & Protection tab provides explicit, confirmed buttons for
+`adguardvpn-cli config set-change-system-dns off|on`. The current CLI value is
+displayed separately from the wrapper's temporary DNS status. Before a change,
+the controller inspects the wrapper state. If temporary DNS is active and the
+CLI setting is being transferred, it restores the original NetworkManager
+activation and removes only the wrapper-owned guard/state; it then verifies
+that temporary DNS is inactive, changes the CLI setting and reads it back.
+Unknown state, failed restoration, CLI errors or read-back mismatch block a
+success result. The **restore** operation remains available regardless of the
+CLI setting.
 
 During restoration, each still-matching NetworkManager activation is reapplied
 and its connection UUID is checked. Once all required reapply operations succeed,
@@ -98,13 +100,12 @@ remaining explicit that name resolution may still need diagnosis. It does not
 claim that DNS is healthy merely because NetworkManager reapply succeeded.
 
 
-**Compatibility note:** the current Applications/split-tunneling validation requires
-the CLI's `Change system DNS: on`, while the GUI DNS tab now requires it to be
-off to avoid two competing system-DNS owners. These two features therefore cannot
-be used together in this build. The project must not silently toggle the CLI
-setting when switching features. A future design may coordinate the ownership
-transition explicitly, but that requires a separately tested and user-confirmed
-lifecycle.
+**Compatibility note:** the Applications/split-tunneling validation requires
+the CLI's `Change system DNS: on`, while the GUI temporary DNS tab requires it
+to be off. These features cannot be active together. Version 0.2.23 provides
+separate, confirmed controls to transfer ownership; it does not switch the
+setting silently. Debian 13 testing must still verify the complete lifecycle
+with DHCP/router DNS, VPN reconnect/disconnect and watchdog recovery.
 
 
 ## Watchdog status handling and transaction locking (0.2.21)
