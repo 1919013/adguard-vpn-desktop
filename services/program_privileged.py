@@ -300,8 +300,37 @@ def _routes_using_tun() -> list[str]:
     })
 
 
+def _cli_status_as_requesting_user() -> tuple[int, str]:
+    """Read the VPN status in the desktop user's CLI context, not root's."""
+    uid_text = os.environ.get("PKEXEC_UID", "")
+    if not uid_text.isdigit():
+        return 1, "Polkit не передал UID пользователя; состояние VPN неизвестно."
+    uid = int(uid_text)
+    try:
+        account = pwd.getpwuid(uid)
+    except KeyError:
+        return 1, "Не удалось определить учётную запись пользователя, запросившего операцию."
+    executable = str(INSTALL_DIR / BINARY_NAME)
+    if uid == 0:
+        return _run([executable, "status"], timeout=15)
+    runuser = shutil.which("runuser")
+    if not runuser:
+        return 127, "Не найдена runuser; невозможно проверить VPN в пользовательском контексте."
+    runtime_dir = f"/run/user/{uid}"
+    command = [
+        runuser, "-u", account.pw_name, "--", "env",
+        f"HOME={account.pw_dir}",
+        f"XDG_DATA_HOME={account.pw_dir}/.local/share",
+        f"XDG_RUNTIME_DIR={runtime_dir}",
+        f"DBUS_SESSION_BUS_ADDRESS=unix:path={runtime_dir}/bus",
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        executable, "status",
+    ]
+    return _run(command, timeout=15)
+
+
 def _require_disconnected() -> None:
-    code, status = _run([str(INSTALL_DIR / BINARY_NAME), "status"], timeout=15)
+    code, status = _cli_status_as_requesting_user()
     clean = (status or "").strip()
     if code == 0 and clean:
         if re.search(r"(?im)^\s*connected\s+to\b", clean):
