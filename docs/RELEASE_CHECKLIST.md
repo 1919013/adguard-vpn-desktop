@@ -1373,3 +1373,21 @@ The user observed that the Applications tab correctly blocks per-application lau
 - [ ] Manually verify on Debian 13/Cinnamon that AUTO continues to route all applications system-wide, SCRIPT enables the intended selected-app routing, and switching back restores the expected AUTO behavior without leaving stale nftables/policy-routing state.
 
 Acceptance criterion: users can deliberately select AUTO or SCRIPT through a clearly explained and confirmed control, understand the system-wide routing consequences, and cannot accidentally change routing mode by merely attempting to launch an application. Do not implement this requirement until the project owner explicitly says to proceed.
+
+### DNS & Protection — explicit Change system DNS ON/OFF controls (user design requirement, 2026-12-23)
+
+The user reviewed the Help text explaining that system DNS must have a single owner: when the official AdGuard VPN CLI has `Change system DNS: on`, the wrapper's NetworkManager temporary-DNS feature must not change DNS at the same time. The Help currently tells users to run `adguardvpn-cli config set-change-system-dns off` manually and says the wrapper does not change this CLI setting automatically. The user requires GUI controls for both OFF and ON instead of requiring terminal commands.
+
+- [ ] Add clear controls in the DNS & Protection tab to set the official CLI `Change system DNS` option to **OFF** and **ON** using the supported CLI operation (`adguardvpn-cli config set-change-system-dns off|on`).
+- [ ] Display the currently detected effective CLI setting and distinguish it from the wrapper's own temporary DNS state; never infer one from the other.
+- [ ] Explain the ownership rule before applying a change: CLI DNS management ON and the wrapper's temporary NetworkManager DNS feature are mutually exclusive; the user must choose which component owns system DNS.
+- [ ] Require deliberate user confirmation before changing the official CLI setting. Do not silently toggle it when the user opens the DNS tab, selects a provider, applies temporary DNS, restores DNS, or launches an application.
+- [ ] When switching CLI DNS management OFF, verify the CLI accepted the setting and read it back before enabling the wrapper's temporary-DNS apply action.
+- [ ] When switching CLI DNS management ON, safely coordinate with any active wrapper temporary-DNS transaction: first restore the original NetworkManager/DHCP DNS state and remove only the wrapper-owned guard/state, then change the CLI setting and verify it. If restoration fails or status is uncertain, block the transition and explain how to recover; never leave two DNS managers active.
+- [ ] Do not make the ON/OFF controls bypass the existing recovery action. The button for restoring the original DNS must remain available independently of the current CLI setting, as stated in Help.
+- [ ] Handle VPN connected/disconnected state, CLI timeout/non-zero exit, authorization failure/cancellation, unsupported CLI versions and malformed output safely. Report the actual resulting state; never show success based only on starting the command.
+- [ ] Update in-app Help, browser Help, README/troubleshooting and release checklist so the instructions describe both GUI controls and the single-owner rule; retain the CLI commands as optional manual alternatives, not the only method.
+- [ ] Add automated tests for ON/OFF command construction, confirmation/cancellation, read-back verification, active temporary-DNS restore-before-ON sequencing, restore failure, CLI errors/timeouts, and ensuring DNS restore remains accessible in either setting.
+- [ ] Manually test on Debian 13/NetworkManager with DHCP/router-provided DNS: OFF permits the wrapper's temporary DNS workflow and restores the original resolver/search domain; ON returns DNS ownership to the official CLI and prevents simultaneous wrapper DNS apply. Test reconnect, DHCP renewal, VPN disconnect, watchdog recovery and reboot.
+
+Acceptance criterion: the user can deliberately switch the official CLI's `Change system DNS` setting ON or OFF from the DNS & Protection tab, see the verified effective state, and safely transfer DNS ownership without overlapping NetworkManager and CLI changes or losing the independent restore path. Do not implement this requirement until the project owner explicitly authorizes it.
