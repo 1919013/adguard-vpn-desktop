@@ -6,6 +6,7 @@ import threading
 from services.application_selection import load_selection, save_selection
 from services.domain_exclusions import add_domain_rule, inspect_general_exclusions, remove_domain_rule
 from services.split_tunnel_runtime import SplitTunnelRuntime
+from services.cli_settings import RoutingModeController
 from services.desktop_applications import (
     custom_application_from_path,
     discover_applications,
@@ -36,6 +37,22 @@ def build_applications_tab():
     )
     note.set_line_wrap(True)
     root.pack_start(note, False, False, 0)
+
+    routing_box = Gtk.Frame(label="Режим маршрутизации AdGuard VPN")
+    routing_content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+    routing_content.set_border_width(8)
+    routing_box.add(routing_content)
+    routing_status = Gtk.Label(label="Проверка текущего режима CLI…", xalign=0)
+    routing_status.set_line_wrap(True)
+    routing_content.pack_start(routing_status, False, False, 0)
+    routing_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    routing_refresh = Gtk.Button(label="Обновить режим")
+    routing_auto = Gtk.Button(label="Переключить на AUTO")
+    routing_script = Gtk.Button(label="Переключить на SCRIPT")
+    for button in (routing_refresh, routing_auto, routing_script):
+        routing_actions.pack_start(button, False, False, 0)
+    routing_content.pack_start(routing_actions, False, False, 0)
+    root.pack_start(routing_box, False, False, 0)
 
     domain_expander = Gtk.Expander(label="Домены в обход VPN")
     domain_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -190,19 +207,113 @@ def build_applications_tab():
     selected = set()
     custom_paths = set()
     runtime = SplitTunnelRuntime()
+    routing_controller = RoutingModeController()
     active_apps = {}
     stopping_apps = set()
     launch_controls = {}
+    mode_change_pending = False
+
+    def render_routing_status(data=None, error=None):
+        if error:
+            routing_status.set_text("Не удалось прочитать режим CLI: " + error)
+            routing_auto.set_sensitive(False)
+            routing_script.set_sensitive(False)
+            return False
+        mode_name = data["routing_mode"]
+        explanation = (
+            "AUTO: весь системный трафик маршрутизируется по правилам AdGuard VPN."
+            if mode_name == "AUTO" else
+            "SCRIPT: маршруты задаёт пользовательский route script; доступен защищённый запуск выбранных приложений."
+        )
+        dns_text = "включён" if data["change_system_dns"] else "выключен"
+        script = data["route_script"]
+        script_text = "Route script найден и исполняемый." if script["ready"] else "Route script не готов: " + script["reason"]
+        routing_status.set_text(
+            f"Текущий режим: {mode_name}. {explanation}\n"
+            f"VPN mode: {data['vpn_mode']}; Change system DNS: {dns_text}.\n{script_text}"
+        )
+        routing_auto.set_sensitive(mode_name != "AUTO" and not mode_change_pending)
+        routing_script.set_sensitive(mode_name != "SCRIPT" and not mode_change_pending)
+        return False
+
+    def refresh_routing_mode(*_):
+        routing_status.set_text("Читаю config show AdGuard VPN CLI…")
+        routing_auto.set_sensitive(False)
+        routing_script.set_sensitive(False)
+        def worker():
+            try:
+                data = routing_controller.status()
+                GLib.idle_add(render_routing_status, data, None)
+            except Exception as exc:
+                GLib.idle_add(render_routing_status, None, str(exc))
+        threading.Thread(target=worker, name="adguard-routing-mode-read", daemon=True).start()
+
+    def change_routing_mode(target):
+        nonlocal mode_change_pending
+        if active_apps:
+            routing_status.set_text("Сначала закройте все приложения, запущенные через эту вкладку, и дождитесь очистки их VPN-маршрутизации.")
+            return
+        detail = (
+            "AUTO направляет системный трафик через VPN. SCRIPT передаёт управление "
+            "маршрутами пользовательскому route script и меняет модель работы VPN. "
+            "Для SCRIPT необходимы TUN, Change system DNS: on и уже созданный "
+            "исполняемый ~/.local/share/adguardvpn-cli/setup_routes.sh. "
+            "Оболочка не создаёт и не редактирует этот файл.\n\n"
+            "Перед изменением VPN должен быть отключён. После смены режима подключитесь "
+            "к VPN вручную и проверьте маршруты. Продолжить?"
+        )
+        dialog = Gtk.MessageDialog(
+            transient_for=root.get_toplevel() if isinstance(root.get_toplevel(), Gtk.Window) else None,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.CANCEL,
+            text=f"Переключить режим маршрутизации на {target}?",
+        )
+        dialog.format_secondary_text(detail)
+        dialog.add_button("Переключить", Gtk.ResponseType.OK)
+        response = dialog.run()
+        dialog.destroy()
+        if response != Gtk.ResponseType.OK:
+            return
+        mode_change_pending = True
+        routing_auto.set_sensitive(False)
+        routing_script.set_sensitive(False)
+        for controls in launch_controls.values():
+            controls[0].set_sensitive(False)
+            controls[1].set_sensitive(False)
+        routing_status.set_text(f"Устанавливаю {target} и проверяю результат…")
+        def worker():
+            try:
+                data = routing_controller.set_mode(target)
+                GLib.idle_add(mode_change_finished, data, None)
+            except Exception as exc:
+                GLib.idle_add(mode_change_finished, None, str(exc))
+        threading.Thread(target=worker, name="adguard-routing-mode-write", daemon=True).start()
+
+    def mode_change_finished(data, error):
+        nonlocal mode_change_pending
+        mode_change_pending = False
+        render_routing_status(data, error)
+        refresh_launch_controls()
+        if error:
+            routing_status.set_text("Режим не подтверждён: " + error)
+        else:
+            routing_status.set_text(routing_status.get_text() + "\nРежим изменён и подтверждён CLI. Теперь вручную подключитесь к VPN.")
+        return False
+
+    routing_refresh.connect("clicked", refresh_routing_mode)
+    routing_auto.connect("clicked", lambda *_: change_routing_mode("AUTO"))
+    routing_script.connect("clicked", lambda *_: change_routing_mode("SCRIPT"))
 
     def refresh_launch_controls():
         for desktop_id, pair in launch_controls.items():
             launch_button, stop_button, status_label = pair
             active = active_apps.get(desktop_id)
             launch_button.set_sensitive(
-                desktop_id in selected and active is None
+                desktop_id in selected and active is None and not mode_change_pending
             )
             stop_button.set_sensitive(
-                bool(active and active.get("routing") and desktop_id not in stopping_apps)
+                bool(active and active.get("routing") and desktop_id not in stopping_apps and not mode_change_pending)
             )
             if active is None:
                 status_label.set_text("Не запущено")
@@ -416,4 +527,5 @@ def build_applications_tab():
     clear_button.connect("clicked", clear_selection)
     refresh.connect("clicked", load)
     load()
+    refresh_routing_mode()
     return root
