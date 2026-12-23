@@ -1421,3 +1421,45 @@ Acceptance criterion: read-only and user-session VPN operations do not request
 administrator credentials; only operations that modify protected system or
 installation state use Polkit/root privileges. No helper bypasses Polkit, and
 all cancellation/failure paths leave a recoverable, verified state.
+
+
+## 0.2.23 CI and Debian package audit — 2026-12-23
+
+- [x] GitHub Actions unit tests passed: **224 tests** on Python 3.11 and Python 3.13.
+- [x] Python compile/check workflow passed on the package source.
+- [x] Debian package build and artifact upload passed for commit
+  `1b2ecf48d346f367fa15c7a846c1ec093cd8c4de` (run `51319481705`).
+- [x] Package metadata verified: `adguard-vpn-desktop 0.2.23`, architecture `all`,
+  size 143,418 bytes.
+- [x] Package contains the new routing-mode controller, Applications AUTO/SCRIPT
+  controls, DNS CLI ON/OFF controls, persistent Favorites and visible domain-bypass
+  section, plus Help/troubleshooting and the read-only DNS status helper.
+- [x] Extracted package Python modules passed `compileall`.
+- [x] Cinnamon desktop entry uses `Terminal=false`.
+- [x] Artifact ZIP SHA-256:
+  `1520a66108cf046cfb89611b1df312532f38cc090255196921b3a5c961bae71d`.
+- [x] Debian package SHA-256:
+  `fc6545d03758560c858592a567941aacc4a5549f6a122ed5c99890da04f47c59`.
+- [ ] Install and test on the user's Debian 13/Cinnamon system. This has not been
+  done by CI or by the package inspection.
+
+### Mandatory manual acceptance still open
+
+- [ ] Verify AUTO keeps all ordinary applications routed through VPN.
+- [ ] Verify SCRIPT transition and return to AUTO, including route-script behavior
+  and absence of stale routes or nftables state.
+- [ ] Run at least two selected applications simultaneously; stop one and confirm
+  the other remains protected.
+- [ ] Verify CLI DNS OFF permits temporary DNS and restores DHCP/router DNS; verify
+  CLI DNS ON safely restores temporary DNS and returns ownership to official CLI.
+- [ ] Test DNS recovery after VPN disconnect, CLI failure, watchdog restart,
+  DHCP/RA renewal and reboot.
+- [ ] Test Favorites across application restart, Debian reboot, server-list failure
+  and package upgrade; test domain exclusions against real traffic in General mode.
+- [ ] Verify Polkit/askpass dialogs and ensure read-only DNS status and backup-list
+  inspection do not request unnecessary administrator authentication.
+- [ ] Verify install/upgrade/launcher migration on Debian 13/Cinnamon and the
+  1366×768 desktop work area.
+
+This is a development package, not a production release. PR #21 remains open,
+unmerged, and untagged; the package has not been installed on the user's PC.
