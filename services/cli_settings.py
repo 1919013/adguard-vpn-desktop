@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from core.commands import run_cli
+from services.polkit_dns import PolkitDNSClient
 
 
 class CLISettingsError(RuntimeError):
@@ -110,9 +111,10 @@ def route_script_status(home: Path | None = None) -> dict:
 
 
 class RoutingModeController:
-    def __init__(self, runner=run_cli, home: Path | None = None):
+    def __init__(self, runner=run_cli, home: Path | None = None, dns_client=None):
         self.runner = runner
         self.home = home
+        self.dns_client = dns_client or PolkitDNSClient()
 
     def status(self) -> dict:
         result = _read_config(self.runner)
@@ -135,6 +137,18 @@ class RoutingModeController:
                 raise CLISettingsError("Для SCRIPT требуется режим VPN TUN; сначала измените режим VPN отдельно.")
             if not current["change_system_dns"]:
                 raise CLISettingsError("Для защищённого запуска приложений требуется Change system DNS: on.")
+            try:
+                dns_state = self.dns_client.status()
+            except Exception as exc:
+                raise CLISettingsError(
+                    "Не удалось проверить временный DNS оболочки; переход на SCRIPT заблокирован: " + str(exc)
+                ) from exc
+            if not isinstance(dns_state, dict) or dns_state.get("active") is not False:
+                raise CLISettingsError(
+                    "Временный DNS оболочки активен или его состояние неизвестно. "
+                    "Сначала восстановите исходный DNS во вкладке «DNS и защита» "
+                    "и повторите переключение."
+                )
             script = route_script_status(self.home)
             if not script["ready"]:
                 raise CLISettingsError(
