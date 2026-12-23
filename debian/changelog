@@ -1,3 +1,12 @@
+adguard-vpn-desktop (0.2.23) unstable; urgency=medium
+
+  * Add explicit confirmed AUTO/SCRIPT routing-mode controls to the Applications tab, with live config read-back, TUN/DNS prerequisites, route-script validation and refusal to switch while VPN is connected.
+  * Add explicit confirmed Change system DNS ON/OFF controls to DNS & Protection; restore and verify wrapper-owned temporary DNS before transferring ownership, then read back the CLI setting.
+  * Add unit coverage for routing-mode transitions, route-script validation, DNS ownership changes, restore ordering, CLI failures and read-back verification.
+  * Update in-app Help, browser Help, troubleshooting, README files and release checklist. Debian 13/Cinnamon live acceptance remains mandatory.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Wed, 23 Dec 2026 14:10:00 +0300
+
 adguard-vpn-desktop (0.2.22) unstable; urgency=medium
 
   * Allow several different desktop applications to run through AdGuard VPN simultaneously using independent systemd scopes, nftables tables, packet marks, policy-routing rules and root-owned state files.
