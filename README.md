@@ -7,7 +7,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 ## Implemented in development branch 0.2.23
 
 - AdGuard VPN CLI connection, disconnection, status and location selection, including safe server switching with disconnect confirmation, one shared lifecycle lock and verification of the actual selected location.
-- Last-known-good location cache: saved locations appear immediately; refresh is asynchronous and failed/empty responses never erase the previous list.
+- Last-known-good location cache and persistent per-user Favorites: saved servers appear immediately, survive restart/reboot, and remain visible when the live server list is unavailable; favorites missing from the last successful list are labeled.
 - Program AdGuard tab: CLI detection, version, build ID and calculated SHA-256 of the executable, update checks, update with pre-update backup, installation backup/list/restore with rollback point, and VPN connect/disconnect via CLI.
 - Read-only discovery of network interfaces, IP addresses and NetworkManager device state.
 - Debian/Flatpak application catalog, search, custom executable paths, simultaneous protected launch of several different applications through independent VPN routing policies, per-app stop-routing, and explicit confirmed AUTO/SCRIPT routing-mode controls with route-script validation.
