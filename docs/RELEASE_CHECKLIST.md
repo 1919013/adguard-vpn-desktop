@@ -1500,3 +1500,28 @@ promised VPN routing.
 Acceptance criterion: Telegram is reported as VPN-protected only when its
 D-Bus-activated process tree is demonstrably inside the correct per-app cgroup
 and traffic tests confirm routing. Until then, the safe refusal remains in place.
+
+### Applications tab — message/output area too short and mouse scrolling unavailable (manual test, 2026-12-23)
+
+During manual testing on the user's Debian 13/Cinnamon desktop at 1366×768, the
+lower message/output area was reported as too small. Its contents could not be
+conveniently scrolled with the mouse wheel; the user could navigate only with
+the keyboard Up/Down arrows. Long diagnostics are therefore difficult to read
+and inspect.
+
+- [ ] Increase the usable/minimum height of the lower message/output area while
+  preserving the application's layout on a 1366×768 work area.
+- [ ] Make the message/output area genuinely scrollable with the mouse wheel
+  when the pointer is over it.
+- [ ] Provide a visible, usable vertical scrollbar when content exceeds the
+  viewport; do not require keyboard arrow keys as the only navigation method.
+- [ ] Ensure long messages wrap or otherwise remain fully accessible and are
+  not clipped horizontally or vertically.
+- [ ] Verify that scrolling works with the mouse wheel, scrollbar dragging,
+  keyboard navigation and text selection/copying where applicable.
+- [ ] Check resizing and smaller supported window sizes so the message area
+  remains usable without forcing the whole application beyond the screen.
+
+Acceptance criterion: the user can comfortably read the complete diagnostic
+output in the lower area using the mouse wheel or scrollbar, as well as the
+keyboard, at 1366×768; long output is not hidden or clipped.
