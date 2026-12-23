@@ -86,7 +86,10 @@ class DNSController:
         if not isinstance(enabled, bool):
             raise ValueError("Ожидалось логическое значение Change system DNS.")
         current = self._cli_manages_system_dns()
-        if current == enabled:
+        # ON must also reconcile a stale wrapper transaction even when the CLI
+        # already reports ON. OFF, by contrast, may legitimately coexist with
+        # an active temporary DNS transaction owned by this wrapper.
+        if current == enabled and not enabled:
             return {"change_system_dns": current, "already_set": True}
 
         state = self.client.status()
@@ -101,6 +104,8 @@ class DNSController:
             if not isinstance(after, dict) or after.get("active") is not False:
                 raise RuntimeError("Временный DNS всё ещё активен или его состояние неизвестно; настройка CLI не изменена.")
             restored = True
+        if current == enabled:
+            return {"change_system_dns": current, "already_set": True, "restored_temporary_dns": restored}
 
         value = "on" if enabled else "off"
         code, output = self.cli_runner(["config", "set-change-system-dns", value], timeout=20)
