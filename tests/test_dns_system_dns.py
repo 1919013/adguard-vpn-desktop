@@ -93,6 +93,15 @@ class SystemDNSOwnershipTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             DNSController(FakeDNSClient(), cli_runner=cli).set_system_dns(True)
 
+    def test_cli_already_on_still_restores_stale_wrapper_dns(self):
+        cli = FakeCLI(enabled=True)
+        client = FakeDNSClient(active=True)
+        result = DNSController(client, cli_runner=cli).set_system_dns(True)
+        self.assertTrue(result["already_set"])
+        self.assertTrue(result["restored_temporary_dns"])
+        self.assertEqual(client.restore_calls, 1)
+        self.assertNotIn(["config", "set-change-system-dns", "on"], cli.calls)
+
     def test_already_selected_state_is_idempotent(self):
         cli = FakeCLI(enabled=False)
         result = DNSController(FakeDNSClient(active=True), cli_runner=cli).set_system_dns(False)
