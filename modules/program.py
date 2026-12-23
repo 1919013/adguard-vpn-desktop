@@ -92,7 +92,7 @@ def build_program_tab():
 
     def refresh_backups(*_):
         backup_combo.remove_all()
-        backup_summary.set_text("Запрашиваю список резервных копий через системную авторизацию…")
+        backup_summary.set_text("Читаю список резервных копий без запроса прав администратора…")
 
         def done(result):
             backups, listing_error = result
@@ -110,7 +110,7 @@ def build_program_tab():
                 )
             elif backups:
                 backup_summary.set_text(
-                    f"Найдено резервных копий: {len(backups)}. Метаданные получены через polkit; архивы остаются закрытыми."
+                    f"Найдено резервных копий: {len(backups)}. Список доступен без запроса пароля; сами архивы остаются закрытыми."
                 )
             else:
                 backup_summary.set_text("Резервных копий пока нет. Они появятся здесь после создания первой копии.")
