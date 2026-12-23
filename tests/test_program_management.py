@@ -133,7 +133,7 @@ class ProgramManagerTests(unittest.TestCase):
             (directory / f"{backup_id}.json").write_text(json.dumps(metadata), encoding="utf-8")
             with (
                 mock.patch.object(program_manager, "BACKUP_METADATA_DIR", directory),
-                mock.patch.object(program_manager, "_safe_backup_path", return_value=True),
+                mock.patch.object(program_manager, "_safe_backup_path", side_effect=lambda path, **kwargs: path.exists()),
                 mock.patch.object(program_manager, "_run_privileged") as privileged,
             ):
                 items, error = program_manager.list_backups_with_status()
