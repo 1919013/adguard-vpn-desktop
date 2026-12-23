@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import stat
+import subprocess
 from pathlib import Path
 
 from core.commands import run_cli
@@ -66,12 +67,12 @@ def _require_disconnected(runner=run_cli) -> None:
             "Не удалось достоверно проверить состояние VPN; режим не изменён. "
             + (clean or f"код {code}")
         )
-    if re.search(r"(?im)^\s*Connected\b", clean):
+    if re.search(r"(?im)^\s*(?:VPN\s+is\s+)?Connected\b", clean):
         raise CLISettingsError(
             "Сначала штатно отключите AdGuard VPN. Изменение AUTO/SCRIPT при активном "
             "туннеле запрещено, чтобы не оставить частично применённые системные маршруты."
         )
-    if not re.search(r"(?im)^\s*Disconnected\b", clean):
+    if not re.search(r"(?im)^\s*(?:VPN\s+is\s+)?Disconnected\b", clean):
         raise CLISettingsError(
             "CLI не подтвердил отключённое состояние VPN; режим не изменён."
         )
@@ -91,6 +92,20 @@ def route_script_status(home: Path | None = None) -> dict:
         return {"path": str(path), "ready": False, "reason": "Route script пуст."}
     if not os.access(path, os.R_OK | os.X_OK):
         return {"path": str(path), "ready": False, "reason": "Route script должен быть доступен для чтения и исполнения текущему пользователю."}
+    try:
+        with path.open("r", encoding="utf-8") as stream:
+            first_line = stream.readline(256).strip()
+        if first_line not in {"#!/bin/sh", "#!/usr/bin/env sh"}:
+            return {"path": str(path), "ready": False, "reason": "Route script должен использовать поддерживаемую оболочку /bin/sh."}
+        check = subprocess.run(
+            ["/bin/sh", "-n", str(path)],
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            timeout=5, check=False,
+        )
+        if check.returncode:
+            return {"path": str(path), "ready": False, "reason": "Синтаксис route script не прошёл проверку /bin/sh -n: " + (check.stdout or "ошибка shell")}
+    except (OSError, UnicodeError, subprocess.SubprocessError) as exc:
+        return {"path": str(path), "ready": False, "reason": "Не удалось проверить route script: " + str(exc)}
     return {"path": str(path), "ready": True, "reason": ""}
 
 
