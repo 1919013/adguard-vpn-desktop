@@ -1391,3 +1391,49 @@ The user reviewed the Help text explaining that system DNS must have a single ow
 - [ ] Manually test on Debian 13/NetworkManager with DHCP/router-provided DNS: OFF permits the wrapper's temporary DNS workflow and restores the original resolver/search domain; ON returns DNS ownership to the official CLI and prevents simultaneous wrapper DNS apply. Test reconnect, DHCP renewal, VPN disconnect, watchdog recovery and reboot.
 
 Acceptance criterion: the user can deliberately switch the official CLI's `Change system DNS` setting ON or OFF from the DNS & Protection tab, see the verified effective state, and safely transfer DNS ownership without overlapping NetworkManager and CLI changes or losing the independent restore path. Do not implement this requirement until the project owner explicitly authorizes it.
+
+
+## Privilege and password audit — unnecessary administrator prompts (user authorization, 2026-12-23)
+
+The user asked to verify whether every command launched by the wrapper requires
+a sudo password. The source audit must distinguish ordinary user CLI calls,
+Polkit-mediated system changes, and root-owned background services. pkexec is
+the Polkit authorization mechanism; it is not a blanket requirement for every
+CLI command.
+
+- [x] Confirm ordinary CLI inspection, status, update checks, connection and
+  disconnection are invoked as the logged-in desktop user; do not run the
+  official CLI as root merely to avoid a prompt.
+- [x] Confirm temporary NetworkManager DNS changes and nftables DNS guard
+  operations use the dedicated root helper through Polkit.
+- [x] Confirm per-application nftables/ip-rule changes use the dedicated
+  root helper through Polkit; process launch and ordinary app management stay
+  in the desktop user's session.
+- [x] Confirm CLI program update, backup creation and restore require elevated
+  privileges because they modify /opt/adguardvpn_cli and root-owned archives.
+- [x] Remove administrator authentication from backup-list refresh: the GUI
+  now reads only validated root-owned public JSON metadata (0644) and checks
+  the root-only archive (0600) without opening it. The restore helper remains
+  responsible for checksum and archive-content verification.
+- [ ] Verify Polkit auth_admin_keep caching behavior on Debian 13/Cinnamon:
+  first privileged action should request administrator authentication as
+  required by system policy; subsequent actions may reuse the authorization
+  cache. Cancellation or expired authorization must fail safely and clearly.
+- [ ] On the target PC, record whether each operation actually opens a password
+  dialog: status/refresh, connect/disconnect, DNS apply/restore, protected app
+  launch/stop, backup list/creation/restore, CLI update and package install.
+- [ ] Confirm no ordinary CLI operation is accidentally launched with sudo
+  or as root, and that the askpass dialog appears only if the official CLI
+  itself explicitly invokes sudo in a supported workflow.
+- [ ] Verify watchdog restore runs as the root systemd service without an
+  interactive password prompt, including service stop and VPN-loss recovery.
+- [ ] Verify denied/cancelled Polkit requests do not leave partial DNS,
+  nftables, policy-routing, backup or installation state.
+- [ ] Review all pkexec, sudo, SUDO_ASKPASS, runuser and root-helper call sites
+  again before release; document the exact operation and privilege boundary
+  for each one.
+
+Acceptance criterion: read-only and user-session VPN operations do not request
+administrator credentials; only operations that modify protected system or
+installation state use Polkit/root privileges. No helper bypasses Polkit, and
+all cancellation/failure paths leave a recoverable, verified state.
