@@ -117,7 +117,7 @@ def build_program_tab():
             return False
 
         async_task(
-            "Запрашиваю список резервных копий через polkit…",
+            "Читаю список резервных копий без административной авторизации…",
             program_manager.list_backups_with_status, done,
         )
 
