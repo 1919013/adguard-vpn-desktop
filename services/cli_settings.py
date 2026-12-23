@@ -123,6 +123,14 @@ class RoutingModeController:
         else:
             script = route_script_status(self.home)
         result["route_script"] = script
+        try:
+            dns_state = self.dns_client.status()
+            result["temporary_dns_active"] = (
+                dns_state.get("active") if isinstance(dns_state, dict)
+                and isinstance(dns_state.get("active"), bool) else None
+            )
+        except Exception:
+            result["temporary_dns_active"] = None
         return result
 
     def set_mode(self, target: str) -> dict:
