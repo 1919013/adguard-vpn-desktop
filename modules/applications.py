@@ -198,9 +198,9 @@ def build_applications_tab():
     summary.set_line_wrap(True)
     summary.set_selectable(True)
     summary_scroll = Gtk.ScrolledWindow()
-    summary_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-    summary_scroll.set_min_content_height(48)
-    summary_scroll.set_max_content_height(100)
+    summary_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.ALWAYS)
+    summary_scroll.set_min_content_height(120)
+    summary_scroll.set_max_content_height(220)
     summary_scroll.add(summary)
     root.pack_start(summary_scroll, False, False, 0)
     applications = []
