@@ -56,7 +56,7 @@ class RoutingModeControllerTests(unittest.TestCase):
             cli = FakeCLI()
             data = RoutingModeController(cli, home=home, dns_client=FakeDNSStatus()).status()
             self.assertEqual(data["routing_mode"], "AUTO")
-            self.assertTrue(data["route_script"]["ready"])
+            self.assertTrue(data["route_script"]["ready"])\n            self.assertFalse(data["temporary_dns_active"])
 
     def test_switches_to_script_only_after_prerequisite_checks_and_readback(self):
         with tempfile.TemporaryDirectory() as tmp:
