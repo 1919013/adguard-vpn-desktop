@@ -73,12 +73,12 @@ At the top of **every** application tab, directly below its title/header, show a
 short, plain-language explanation of what that tab is for. This is a consistent
 orientation aid, not a replacement for the tab title, controls, tooltips, or full help.
 
-- [ ] Add a concise purpose sentence to every required tab, including Connection,
+- [x] Add a concise purpose sentence to every required tab, including Connection,
   Applications, Program, Network Interfaces, DNS & Protection, Info AdG GUI,
   Settings, Help, and Language.
-- [ ] Place the sentence immediately under the tab's main heading, before the
+- [x] Place the sentence immediately under the tab's main heading, before the
   tab's controls or content; do not put it only in a tooltip, status bar, or Help.
-- [ ] Describe the actual functions available in that tab, using clear language
+- [x] Describe the actual functions available in that tab, using clear language
   understandable to a non-technical user; avoid vague phrases such as “manage
   settings here”.
 - [ ] Keep each explanation brief (normally one sentence), visually secondary to
@@ -87,9 +87,9 @@ orientation aid, not a replacement for the tab title, controls, tooltips, or ful
 - [ ] Ensure the explanation remains visible and does not get pushed out of view
   by scrolling or responsive layout; it may scroll with the tab content if the
   whole tab is a single scrollable page, but must remain at the top.
-- [ ] Provide the explanations in the application's UI language and keep wording
+- [x] Provide the explanations in the application's UI language and keep wording
   aligned with the in-app Help, full HTML Help, and user documentation.
-- [ ] Update the Help and release documentation whenever a tab's purpose or
+- [x] Update the Help and release documentation whenever a tab's purpose or
   functionality changes.
 - [ ] Add UI tests that verify every required tab has a non-empty purpose
   description in the correct position; manually review wording and layout in GTK.
@@ -104,27 +104,27 @@ The existing server/location list currently works normally. The branch contains 
 persistent Favorites implementation in the Connection tab. Keep the following
 acceptance requirements as a release gate; runtime verification remains pending.
 
-- [ ] Allow the user to mark/unmark any server or location as a favorite directly
+- [x] Allow the user to mark/unmark any server or location as a favorite directly
   from the normal server list (for example, with a star/favorite control).
-- [ ] Provide a separate, clearly accessible **Избранное / Favorites** list in the
+- [x] Provide a separate, clearly accessible **Избранное / Favorites** list in the
   Connection tab.
-- [ ] Allow the user to connect to a server directly from the Favorites list.
-- [ ] Allow removal from Favorites without deleting or changing the server in the
+- [x] Allow the user to connect to a server directly from the Favorites list.
+- [x] Allow removal from Favorites without deleting or changing the server in the
   full server list.
-- [ ] Persist the Favorites list in the user's configuration so it survives
+- [x] Persist the Favorites list in the user's configuration so it survives
   application close, application restart, Debian reboot, and package upgrade.
-- [ ] Load saved Favorites at startup without waiting for a network refresh or
+- [x] Load saved Favorites at startup without waiting for a network refresh or
   successful server-list request.
-- [ ] If the VPN server list is temporarily unavailable, keep and display saved
+- [x] If the VPN server list is temporarily unavailable, keep and display saved
   Favorites; do not silently clear or overwrite them.
-- [ ] When refreshing the server list, reconcile saved Favorites safely. If a
+- [x] When refreshing the server list, reconcile saved Favorites safely. If a
   favorite is temporarily absent from the refreshed list, retain its saved
   identity and indicate that it is currently unavailable rather than deleting it.
 - [ ] Store stable server identifiers, not display names alone, so renamed
   locations do not create duplicate or lost favorites.
-- [ ] Handle duplicate favorite actions, invalid/corrupt saved data, and
+- [x] Handle duplicate favorite actions, invalid/corrupt saved data, and
   configuration read/write errors without crashing the Connection tab.
-- [ ] Verify favorite state is per-user and is not written to root-owned
+- [x] Verify favorite state is per-user and is not written to root-owned
   application or system directories.
 
 Acceptance tests:
@@ -161,30 +161,30 @@ warning or bypass the safety check.
 - [ ] Inspect how the installed AdGuard VPN CLI v1.8.3 reports its actual connection
   mode, routing mode, and “Change system DNS” setting; use supported CLI commands
   and documented output rather than guessed configuration-file values.
-- [ ] Identify the exact source of truth for each prerequisite: TUN mode, routing
+- [x] Identify the exact source of truth for each prerequisite: TUN mode, routing
   mode SCRIPT, and Change system DNS enabled.
-- [ ] Correct the configuration parser/detector so it recognizes valid real-world
+- [x] Correct the configuration parser/detector so it recognizes valid real-world
   CLI output and configuration formats, including whitespace, capitalization,
   localization, and version-specific output differences where applicable.
-- [ ] Distinguish the three possible failures in diagnostics: TUN is not active,
+- [x] Distinguish the three possible failures in diagnostics: TUN is not active,
   routing mode is not SCRIPT, and system DNS changes are disabled. Do not report
   only a generic “configuration not recognized” message when the cause is known.
-- [ ] If the configuration cannot be read or verified, fail safely and explain
+- [x] If the configuration cannot be read or verified, fail safely and explain
   which check could not be completed; do not silently assume that prerequisites
   are satisfied.
-- [ ] Explain to the user how to enable the required settings using supported
+- [x] Explain to the user how to enable the required settings using supported
   AdGuard VPN CLI commands or the existing GUI controls. Do not modify the user's
   CLI settings automatically without explicit confirmation.
-- [ ] Re-check the active configuration immediately before protected application
+- [x] Re-check the active configuration immediately before protected application
   launch so stale startup results do not authorize or block the operation.
-- [ ] Ensure the validation does not confuse the VPN's connected/disconnected
+- [x] Ensure the validation does not confuse the VPN's connected/disconnected
   state with its configured TUN/routing/DNS modes.
-- [ ] Add automated tests for valid SCRIPT+TUN+DNS-on configuration, each
+- [x] Add automated tests for valid SCRIPT+TUN+DNS-on configuration, each
   individual missing prerequisite, malformed/unavailable CLI output, CLI timeout,
   and supported output variations.
 - [ ] Run integration tests on Debian 13 with the actual installed CLI v1.8.3:
   verify the three required settings, then launch and stop a protected application.
-- [ ] Confirm that an invalid configuration blocks protected launch with a precise,
+- [x] Confirm that an invalid configuration blocks protected launch with a precise,
   actionable explanation, while a valid configuration no longer produces a
   false-positive block.
 
@@ -198,78 +198,61 @@ identifies that specific prerequisite and explains how to correct it.
 All six operations are required. Test each against a real Debian 13 installation
 of AdGuard VPN CLI; mocked unit tests are useful but do not replace integration tests.
 
-- [ ] **Проверка наличия:** reliably detect whether the official AdGuard VPN CLI is installed.
-- [ ] **Определение версии:** display the installed CLI version and distinguish missing,
+- [x] **Проверка наличия:** reliably detect whether the official AdGuard VPN CLI is installed.
+- [x] **Определение версии:** display the installed CLI version and distinguish missing,
   unsupported, and unreadable installations.
-- [ ] **Проверка обновлений:** check for a newer supported release without blocking the GTK
+- [x] **Проверка обновлений:** check for a newer supported release without blocking the GTK
   main loop; handle offline, timeout, and malformed responses safely.
-- [ ] **Создание резервной копии:** create a complete, integrity-checked backup of the
+- [x] **Создание резервной копии:** create a complete, integrity-checked backup of the
   program files needed for rollback; never include credentials or user VPN configuration
   unless explicitly designed and documented.
-- [ ] **Список резервных копий:** show available backups with version, timestamp, and
+- [x] **Список резервных копий:** show available backups with version, timestamp, and
   validation status.
-- [ ] **Восстановление предыдущей версии:** restore a selected valid backup safely, with
+- [x] **Восстановление предыдущей версии:** restore a selected valid backup safely, with
   confirmation, rollback-on-failure, and no deletion of user data.
-- [ ] **Запуск:** start the installed CLI using the supported service/process lifecycle.
-- [ ] **Остановка:** stop the CLI cleanly and report failures; do not kill unrelated processes.
+- [x] **Запуск:** start the installed CLI using the supported service/process lifecycle.
+- [x] **Остановка:** stop the CLI cleanly and report failures; do not kill unrelated processes.
 
 Security requirements for this tab:
 
-- [ ] Privileged file operations use a narrowly scoped, validated helper/polkit action.
-- [ ] No shell interpolation of user-controlled paths or arguments.
-- [ ] Backup and restore reject path traversal, symlinks escaping the backup root,
+- [x] Privileged file operations use a narrowly scoped, validated helper/polkit action.
+- [x] No shell interpolation of user-controlled paths or arguments.
+- [x] Backup and restore reject path traversal, symlinks escaping the backup root,
   corrupt archives, and unexpected file types.
-- [ ] Restore is atomic where possible; preserve the current installation as a rollback
+- [x] Restore is atomic where possible; preserve the current installation as a rollback
   point until the restored version has passed validation.
-- [ ] Running VPN state and user configuration are handled explicitly and documented.
+- [x] Running VPN state and user configuration are handled explicitly and documented.
 
 
-### Program tab — privileged access to the backup list (new user-reported issue)
+### Program tab — backup-list permissions and unnecessary Polkit prompts (2026-12-23)
 
-On Debian 13, the Program tab correctly displays the installed CLI version and
-integrity information, but the backup list cannot be opened:
+The earlier implementation tried to read the root-owned backup directory directly
+from the GUI and failed with Errno 13. A blanket Polkit prompt for listing was
+considered, but the implementation now uses a narrower read-only metadata design:
+validated root-owned JSON metadata is readable by the GUI; the backup archives
+remain root-owned and unreadable. The GUI checks archive metadata via stat only.
+Creation, update and restore continue to use privileged helpers.
 
-- CLI version: 1.8.3
-- CLI ID: `20261211T172042000229Z-v1.8.3`
-- CLI SHA-256: `e67c4b529230ae97df1ce21301175876a61f6145814227ff4724275c038cbb1e`
-- Error: `Errno 13: Permission denied`
-- Path: `/var/lib/adguard-vpn-desktop/program-backups`
-
-The backup directory is intentionally protected and cannot be read directly by
-the unprivileged GUI process. Correct this using the same kind of explicit
-privileged authorization flow already used by the DNS tab (polkit authorization
-dialog), rather than weakening directory permissions.
-
-- [ ] Determine exactly which backup-list operation currently reads the protected
-  directory as the desktop user and causes `Errno 13`.
-- [ ] Add or reuse a narrowly scoped privileged helper/polkit action for listing
-  backup metadata, following the established DNS authorization pattern.
-- [ ] When the user opens or refreshes the backup list, request authorization
-  through the system polkit dialog when required; do not ask for a password in
-  an improvised in-app text field and never store the password.
-- [ ] Return only the metadata required by the UI (for example version, date,
-  integrity/availability status); do not expose backup archive contents or
-  unrelated privileged filesystem data.
-- [ ] Keep backup archives and the protected backup directory root-owned with
-  restrictive permissions. Do not solve this by making the directory or archive
-  files world-readable/writable, or by changing ownership to the desktop user.
-- [ ] Ensure authorization cancellation, denial, helper failure, missing directory,
-  and an empty backup list are handled gracefully and reported distinctly; the
-  Program tab must not crash or become stuck.
-- [ ] Ensure backup creation and restore use the same carefully scoped privileged
-  authorization model, with validation of backup identifiers and paths inside
-  the helper; do not trust paths supplied by the GUI.
-- [ ] Add automated tests for authorized listing, denied/cancelled authorization,
-  inaccessible/missing backup directory, malformed helper response, and attempts
-  to request paths outside the designated backup directory.
-- [ ] Verify on Debian 13 that opening/refreshing the list triggers the expected
-  polkit authorization when needed and then displays available backups correctly.
+- [x] Identify the permission failure and stop direct unprivileged directory reads.
+- [x] Read only validated backup metadata files with restricted, non-secret fields.
+- [x] Keep backup archives and the protected backup directory root-owned with
+  restrictive permissions; do not expose archive contents to the GUI.
+- [x] Keep backup creation, update and restore behind narrowly scoped privileged
+  helpers and Polkit authorization.
+- [x] Validate backup identifiers and archive paths inside the helper; verify
+  archive integrity before restore and preserve a rollback point.
+- [x] Handle missing metadata, malformed helper responses, authorization denial
+  and restore errors without crashing the Program tab.
+- [x] Add automated tests for metadata listing and privileged restore/update paths.
+- [ ] Verify on Debian 13 that opening/refreshing the backup list does not prompt
+  for an unnecessary administrator password, while create/update/restore prompt
+  only when required.
 - [ ] Verify that the normal user still cannot directly read protected backup
-  archives after the fix.
+  archives and that the list displays correct version/date/checksum metadata.
 
-Acceptance criterion: the user can view the backup list through the same secure
-system authorization flow used by the DNS tab, without weakening filesystem
-permissions or exposing backup contents to the unprivileged GUI.
+Acceptance criterion: listing backups is read-only and does not request needless
+administrator authorization; privileged mutations remain protected and archive
+permissions are not weakened.
 
 ### Application menu launcher — Cinnamon integration and legacy user-launcher migration
 
