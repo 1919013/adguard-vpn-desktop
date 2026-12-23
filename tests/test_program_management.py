@@ -94,44 +94,68 @@ class ProgramManagerTests(unittest.TestCase):
         factory.assert_called_once_with("/opt/adguardvpn_cli/adguardvpn-cli")
         service.disconnect.assert_called_once_with()
 
-    def test_backup_listing_uses_privileged_helper(self):
-        payload = {"backups": [{
-            "id": "20261211T172042000229Z-v1.8.3",
-            "version": "1.8.3", "created_utc": "20261211T172042000229Z",
-            "available": True,
-        }]}
-        with mock.patch.object(program_manager, "_run_privileged", return_value=(0, json.dumps(payload))) as run:
-            items, error = program_manager.list_backups_with_status()
-        run.assert_called_once_with("list")
+    def test_backup_listing_reads_public_metadata_without_privileged_auth(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp) / "program-backups"
+            directory.mkdir()
+            backup_id = "20261211T172042000229Z-v1.8.3"
+            (directory / f"{backup_id}.tar.gz").write_bytes(b"private archive")
+            (directory / f"{backup_id}.tar.gz").chmod(0o600)
+            metadata = {
+                "id": backup_id, "version": "1.8.3",
+                "created_utc": "20261211T172042000229Z",
+                "sha256": "a" * 64, "archive": f"{backup_id}.tar.gz",
+            }
+            (directory / f"{backup_id}.json").write_text(json.dumps(metadata), encoding="utf-8")
+            (directory / f"{backup_id}.json").chmod(0o644)
+            with (
+                mock.patch.object(program_manager, "BACKUP_METADATA_DIR", directory),
+                mock.patch.object(program_manager, "_safe_backup_path", return_value=True),
+                mock.patch.object(program_manager, "_run_privileged") as privileged,
+            ):
+                items, error = program_manager.list_backups_with_status()
+        privileged.assert_not_called()
         self.assertIsNone(error)
+        self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["version"], "1.8.3")
         self.assertTrue(items[0]["available"])
 
-    def test_backup_listing_reports_authorization_denial(self):
-        with mock.patch.object(program_manager, "_run_privileged", return_value=(1, "Not authorized")):
-            items, error = program_manager.list_backups_with_status()
-        self.assertEqual(items, [])
-        self.assertIn("Not authorized", error)
-
-    def test_backup_listing_rejects_malformed_helper_response(self):
-        with mock.patch.object(program_manager, "_run_privileged", return_value=(0, "not-json")):
-            items, error = program_manager.list_backups_with_status()
-        self.assertEqual(items, [])
-        self.assertIn("некорректный", error)
-
-    def test_backup_listing_ignores_invalid_metadata(self):
-        valid = {
-            "id": "20261207T101112123456Z-v1.8.3",
-            "version": "1.8.3",
-            "created_utc": "20261207T101112123456Z",
-            "available": True,
-        }
-        payload = {"backups": [valid, {"id": "../../etc/passwd"}]}
-        with mock.patch.object(program_manager, "_run_privileged", return_value=(0, json.dumps(payload))):
-            items = program_manager.list_backups()
+    def test_backup_listing_reports_missing_archive_without_authentication(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp) / "program-backups"
+            directory.mkdir()
+            backup_id = "20261211T172042000229Z-v1.8.3"
+            metadata = {
+                "id": backup_id, "version": "1.8.3",
+                "created_utc": "20261211T172042000229Z",
+                "sha256": "a" * 64, "archive": f"{backup_id}.tar.gz",
+            }
+            (directory / f"{backup_id}.json").write_text(json.dumps(metadata), encoding="utf-8")
+            with (
+                mock.patch.object(program_manager, "BACKUP_METADATA_DIR", directory),
+                mock.patch.object(program_manager, "_safe_backup_path", return_value=True),
+                mock.patch.object(program_manager, "_run_privileged") as privileged,
+            ):
+                items, error = program_manager.list_backups_with_status()
+        privileged.assert_not_called()
+        self.assertIsNone(error)
         self.assertEqual(len(items), 1)
-        self.assertEqual(items[0]["id"], valid["id"])
-        self.assertTrue(items[0]["available"])
+        self.assertFalse(items[0]["available"])
+
+    def test_backup_listing_ignores_invalid_metadata_without_authentication(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp) / "program-backups"
+            directory.mkdir()
+            (directory / "invalid.json").write_text('{"id":"../../etc/passwd"}', encoding="utf-8")
+            with (
+                mock.patch.object(program_manager, "BACKUP_METADATA_DIR", directory),
+                mock.patch.object(program_manager, "_safe_backup_path", return_value=True),
+                mock.patch.object(program_manager, "_run_privileged") as privileged,
+            ):
+                items, error = program_manager.list_backups_with_status()
+        privileged.assert_not_called()
+        self.assertIsNone(error)
+        self.assertEqual(items, [])
 
 
 
