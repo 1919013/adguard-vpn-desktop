@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 from pathlib import Path
 
@@ -162,42 +163,75 @@ def install_update() -> tuple[int, str]:
     return _run_privileged("update")
 
 
-def list_backups_with_status() -> tuple[list[dict], str | None]:
-    """Request backup metadata through pkexec; never read the protected directory as the GUI user."""
-    code, output = _run_privileged("list")
-    if code != 0:
-        detail = output or "Авторизация отменена или helper завершился с ошибкой."
-        try:
-            payload = json.loads(output)
-            detail = payload.get("error", detail) if isinstance(payload, dict) else detail
-        except (ValueError, TypeError):
-            pass
-        return [], detail
+def _safe_backup_path(path: Path, *, directory: bool, private: bool = False) -> bool:
+    """Accept only root-owned, non-writable metadata paths; archives stay root-only."""
     try:
-        payload = json.loads(output)
-    except json.JSONDecodeError:
-        return [], "Привилегированный helper вернул некорректный список резервных копий."
-    if not isinstance(payload, dict) or not isinstance(payload.get("backups"), list):
-        return [], "Привилегированный helper вернул неожиданный формат списка резервных копий."
+        info = path.lstat()
+    except OSError:
+        return False
+    expected_type = stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode)
+    if stat.S_ISLNK(info.st_mode) or not expected_type or info.st_uid != 0:
+        return False
+    if info.st_mode & 0o022:
+        return False
+    if private and info.st_mode & 0o077:
+        return False
+    return True
+
+
+def list_backups_with_status() -> tuple[list[dict], str | None]:
+    """Read public backup metadata without administrator authentication.
+
+    The directory and JSON files must be root-owned and not writable by group
+    or others. Archive files are only stat'ed and must remain root-only; their
+    contents are opened and verified only by the privileged restore helper.
+    """
+    directory = BACKUP_METADATA_DIR
+    if not directory.exists():
+        return [], None
+    if not _safe_backup_path(directory.parent, directory=True):
+        return [], "Каталог состояния резервных копий имеет небезопасного владельца или права."
+    if not _safe_backup_path(directory, directory=True):
+        return [], "Каталог резервных копий имеет небезопасного владельца или права."
+
     results = []
-    for item in payload["backups"]:
+    try:
+        entries = sorted(directory.glob("*.json"), reverse=True)
+    except OSError as exc:
+        return [], "Не удалось прочитать список резервных копий: " + str(exc)
+    for metadata_path in entries:
+        if not _safe_backup_path(metadata_path, directory=False):
+            continue
+        try:
+            if metadata_path.stat().st_size > 65536:
+                continue
+            item = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            continue
         if not isinstance(item, dict):
             continue
         backup_id = item.get("id")
+        version = item.get("version")
+        created_utc = item.get("created_utc")
+        archive_name = item.get("archive")
         if (
             not isinstance(backup_id, str)
             or not re.fullmatch(r"[0-9]{8}T[0-9]{12}Z-v[0-9A-Za-z.+_-]+", backup_id)
-            or not isinstance(item.get("version"), str)
-            or not isinstance(item.get("created_utc"), str)
-            or not isinstance(item.get("available"), bool)
+            or metadata_path.name != f"{backup_id}.json"
+            or not isinstance(version, str)
+            or not isinstance(created_utc, str)
+            or archive_name != f"{backup_id}.tar.gz"
+            or not isinstance(item.get("sha256"), str)
+            or not re.fullmatch(r"[0-9a-f]{64}", item["sha256"])
         ):
             continue
+        archive = directory / archive_name
+        available = _safe_backup_path(archive, directory=False, private=True)
         results.append({
-            "id": backup_id, "version": item["version"],
-            "created_utc": item["created_utc"], "available": item["available"],
+            "id": backup_id, "version": version,
+            "created_utc": created_utc, "available": available,
         })
     return results, None
-
 
 def list_backups() -> list[dict]:
     """Backward-compatible metadata listing; archives remain root-only."""
