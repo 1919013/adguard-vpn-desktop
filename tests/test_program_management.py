@@ -364,7 +364,7 @@ class ProgramBackupValidationTests(unittest.TestCase):
 
     def test_logged_out_cli_is_rejected_when_tun_interface_exists(self):
         with (
-            mock.patch.object(program_privileged, "_run", return_value=(1, "You are not logged in")),
+            mock.patch.object(program_privileged, "_cli_status_as_requesting_user", return_value=(1, "You are not logged in")),
             mock.patch.object(program_privileged, "_active_cli_processes", return_value=[]),
             mock.patch.object(program_privileged, "_tun_interfaces", return_value=["tun0"]),
             mock.patch.object(program_privileged, "_routes_using_tun", return_value=[]),
@@ -374,7 +374,7 @@ class ProgramBackupValidationTests(unittest.TestCase):
 
     def test_logged_out_cli_is_rejected_when_cli_process_exists(self):
         with (
-            mock.patch.object(program_privileged, "_run", return_value=(1, "You are not logged in")),
+            mock.patch.object(program_privileged, "_cli_status_as_requesting_user", return_value=(1, "You are not logged in")),
             mock.patch.object(program_privileged, "_active_cli_processes", return_value=["1234"]),
             mock.patch.object(program_privileged, "_tun_interfaces", return_value=[]),
             mock.patch.object(program_privileged, "_routes_using_tun", return_value=[]),
@@ -384,7 +384,7 @@ class ProgramBackupValidationTests(unittest.TestCase):
 
     def test_logged_out_cli_is_rejected_when_tun_route_exists(self):
         with (
-            mock.patch.object(program_privileged, "_run", return_value=(1, "You are not logged in")),
+            mock.patch.object(program_privileged, "_cli_status_as_requesting_user", return_value=(1, "You are not logged in")),
             mock.patch.object(program_privileged, "_active_cli_processes", return_value=[]),
             mock.patch.object(program_privileged, "_tun_interfaces", return_value=[]),
             mock.patch.object(program_privileged, "_routes_using_tun", return_value=["tun0"]),
@@ -393,7 +393,7 @@ class ProgramBackupValidationTests(unittest.TestCase):
                 program_privileged._require_disconnected()
 
     def test_update_and_restore_fail_closed_if_status_is_unknown(self):
-        with mock.patch.object(program_privileged, "_run", return_value=(1, "status timeout")):
+        with mock.patch.object(program_privileged, "_cli_status_as_requesting_user", return_value=(1, "status timeout")):
             with self.assertRaises(program_privileged.ProgramHelperError):
                 program_privileged._require_disconnected()
 
