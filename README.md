@@ -4,14 +4,14 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 **Before every release:** follow the [release completeness and regression checklist](docs/RELEASE_CHECKLIST.md). A green CI build does not prove that the application works safely on a real Debian system.
 
-## Implemented in development branch 0.2.21
+## Implemented in development branch 0.2.23
 
 - AdGuard VPN CLI connection, disconnection, status and location selection, including safe server switching with disconnect confirmation, one shared lifecycle lock and verification of the actual selected location.
 - Last-known-good location cache: saved locations appear immediately; refresh is asynchronous and failed/empty responses never erase the previous list.
 - Program AdGuard tab: CLI detection, version, build ID and calculated SHA-256 of the executable, update checks, update with pre-update backup, installation backup/list/restore with rollback point, and VPN connect/disconnect via CLI.
 - Read-only discovery of network interfaces, IP addresses and NetworkManager device state.
-- Debian/Flatpak application catalog, search, custom executable paths, simultaneous protected launch of several different applications through independent VPN routing policies, and per-app stop-routing without terminating the application.
-- DNS & Protection tab: provider/mode selection, custom IPv4/IPv6 resolver addresses, temporary DNS application to active physical Ethernet/Wi-Fi NetworkManager devices, restoration, and read-only diagnostics of systemd-resolved, /etc/resolv.conf, NetworkManager and CLI DNS settings.
+- Debian/Flatpak application catalog, search, custom executable paths, simultaneous protected launch of several different applications through independent VPN routing policies, per-app stop-routing, and explicit confirmed AUTO/SCRIPT routing-mode controls with route-script validation.
+- DNS & Protection tab: provider/mode selection, temporary NetworkManager DNS, restoration and diagnostics; explicit confirmed CLI Change system DNS ON/OFF controls with restore-before-ON sequencing and read-back verification.
 - Plain-DNS provider catalog: AdGuard DNS (default/non-filtering/family), Google Public DNS, Cloudflare (standard/security/family), Quad9 (security/unsecured), and OpenDNS.
 - Fixed privileged helper and polkit authorization; original DNS settings are stored in a root-owned mode-0600 state file. Saved NetworkManager profiles are not modified.
 - Temporary nftables guard drops classic UDP/TCP DNS port 53 outside loopback and the active VPN TUN; a watchdog monitors VPN state and retries restoration.
@@ -28,7 +28,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 ## Limitations and release status
 
-- Version 0.2.22 is a **development preview pending Debian package build and real Debian 13/Cinnamon acceptance**, not a production-ready release. Its current branch passed 200 Python unit tests on Python 3.11 and 3.13, Python compile checks and Debian package build. The 0.2.22 package metadata and required helper/Help files were inspected, and packaged Python modules compile. Live DHCP/RA, DNS routing, server switching, multi-app traffic and desktop authorization tests remain open.
+- Version 0.2.23 is a **development preview pending CI and real Debian 13/Cinnamon acceptance**, not a production-ready release. It adds visible AUTO/SCRIPT and CLI DNS ON/OFF controls. Live routing transitions, multiple-app traffic, DHCP/RA restoration, server switching, polkit and desktop authorization tests remain open.
 - The Applications tab now supports several different protected applications at the same time. Each gets its own systemd scope, nftables table, packet mark, policy-routing rule and root-owned state file; stopping one app removes only its own routing policy. A second instance of the same app, D-Bus activation and already-running instances are still refused. Multi-app live traffic and cleanup require Debian 13/Cinnamon acceptance.
 - Program update/backup/restore support the standard /opt/adguardvpn_cli installation only. User settings and credentials are not included in installation backups.
 - DNS apply requires a confirmed active VPN TUN and CLI `Change system DNS: off`; if the CLI setting is on or cannot be read, the GUI refuses to compete for system-DNS ownership. Resolver routes and DNS responses are checked before applying; failure triggers rollback.
@@ -37,7 +37,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 - DNS recovery still needs real testing with DHCP-provided DNS, Ethernet and Wi-Fi separately and together, IPv4/IPv6, VPN loss, CLI crash, watchdog restart and reboot.
 - English translation is incomplete: only navigation and tab-purpose descriptions are currently translated.
 - Domain exclusions use the AdGuard VPN CLI General exclusion list; General mode must be active for bypass behavior. Wildcard acceptance for `.ru` and `.рф` must be confirmed on the installed CLI v1.9.3.
-- Per-application routing requires TUN, CLI routing mode SCRIPT and `Change system DNS: on`. AUTO is the system-wide mode and sends all applications through the VPN; switching to SCRIPT changes that behavior and must be an explicit user decision. The app never changes CLI settings automatically. The GUI DNS tab requires `Change system DNS: off`, so it cannot be used simultaneously with protected application launch.
+- Per-application routing requires TUN, CLI SCRIPT and `Change system DNS: on`. The Applications tab now offers confirmed AUTO/SCRIPT controls; switching requires VPN disconnected and an existing executable route script. The DNS tab offers confirmed CLI DNS ON/OFF controls and restores temporary NetworkManager DNS before transferring ownership to CLI. The two workflows remain mutually exclusive.
 - Split tunneling, GTK behavior on small displays, polkit, backup/restore and package install/upgrade/purge require real Debian 13 tests.
 
 ## Third-party project review
