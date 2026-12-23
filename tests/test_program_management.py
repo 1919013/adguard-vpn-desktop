@@ -157,6 +157,33 @@ class ProgramManagerTests(unittest.TestCase):
         self.assertIsNone(error)
         self.assertEqual(items, [])
 
+ 
+    def test_disconnect_guard_reads_status_as_requesting_desktop_user(self):
+        account = mock.Mock(pw_name="vk", pw_dir="/home/vk")
+        with (
+            mock.patch.dict(program_privileged.os.environ, {"PKEXEC_UID": "1000"}),
+            mock.patch.object(program_privileged.pwd, "getpwuid", return_value=account),
+            mock.patch.object(program_privileged.shutil, "which", return_value="/usr/sbin/runuser"),
+            mock.patch.object(program_privileged, "_run", return_value=(0, "Disconnected")) as run,
+        ):
+            program_privileged._require_disconnected()
+        run.assert_called_once_with([
+            "/usr/sbin/runuser", "-u", "vk", "--", "env",
+            "HOME=/home/vk", "XDG_DATA_HOME=/home/vk/.local/share",
+            "XDG_RUNTIME_DIR=/run/user/1000",
+            "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus",
+            "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            str(program_privileged.INSTALL_DIR / program_privileged.BINARY_NAME), "status",
+        ], timeout=15)
+
+    def test_disconnect_guard_fails_closed_without_polkit_user_uid(self):
+        with (
+            mock.patch.dict(program_privileged.os.environ, {}, clear=True),
+            mock.patch.object(program_privileged, "_run") as run,
+        ):
+            with self.assertRaises(program_privileged.ProgramHelperError):
+                program_privileged._require_disconnected()
+        run.assert_not_called()
 
 
 class ProgramBackupValidationTests(unittest.TestCase):
