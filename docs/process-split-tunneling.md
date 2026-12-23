@@ -59,18 +59,29 @@ user-defined routing. They are different routing models:
   system traffic is handled. The desktop wrapper adds marked policy rules for
   selected app scopes.
 
-The wrapper does not switch AUTO to SCRIPT, create or overwrite the user's CLI
-route script, toggle `Change system DNS`, disconnect the VPN, or change DNS
-settings automatically. If the user wants per-application-only routing while
-currently using AUTO, the change to SCRIPT must be made deliberately in the
-official CLI and the script must be configured and verified first. AUTO already
-routes all apps, so adding per-app marks on top of it would not provide
-selected-app-only behavior.
+The Applications tab now provides explicit, confirmed AUTO and SCRIPT controls.
+The wrapper never changes modes automatically as a side effect of launching an
+application. Before setting SCRIPT it requires the configured VPN mode to be TUN,
+`Change system DNS: on`, and an existing non-empty executable
+`~/.local/share/adguardvpn-cli/setup_routes.sh` with a supported /bin/sh shebang
+and valid shell syntax. It inspects the script without executing, creating or
+editing it. Mode changes are refused while the VPN is connected or a protected
+application session remains active; after a confirmed change the user reconnects
+manually. Returning to AUTO is also explicit and confirmed.
+
+AUTO already routes all apps, so adding per-app marks on top of it would not
+provide selected-app-only behavior. The user must deliberately choose SCRIPT
+and configure a route script appropriate for their desired system-wide baseline
+before using per-app controls.
 
 The GUI's temporary NetworkManager DNS feature requires
 `Change system DNS: off`; protected application launch requires it on. These
-features cannot be active together in this build. The UI explains the conflict
-and never silently changes the CLI setting.
+features cannot be active together. The DNS & Protection tab now provides
+explicit, confirmed CLI ON/OFF controls. Before transferring ownership, it
+checks the wrapper's temporary DNS state; if active, it restores the original
+NetworkManager activation and removes only the wrapper-owned guard/state, then
+verifies the CLI value with `config show`. Unknown state or restore failure
+blocks the transition. The independent restore action remains available.
 
 Official references:
 - [AdGuard VPN CLI traffic routing modes](https://adguard-vpn.com/kb/adguard-vpn-for-linux/features/traffic-routing-modes/)
