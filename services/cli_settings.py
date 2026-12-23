@@ -1,0 +1,143 @@
+"""Safe, explicit controls for official AdGuard VPN CLI routing and DNS ownership."""
+from __future__ import annotations
+
+import os
+import re
+import stat
+from pathlib import Path
+
+from core.commands import run_cli
+
+
+class CLISettingsError(RuntimeError):
+    pass
+
+
+def _key(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", value.casefold())
+
+
+def _read_config(runner=run_cli) -> dict:
+    code, output = runner(["config", "show"], timeout=12)
+    if code:
+        raise CLISettingsError(
+            "Не удалось прочитать конфигурацию AdGuard VPN CLI: "
+            + (output or f"код {code}")
+        )
+    values = {}
+    aliases = {
+        "mode": "vpn_mode",
+        "vpnmode": "vpn_mode",
+        "routingmode": "routing_mode",
+        "tunroutingmode": "routing_mode",
+        "tunnelroutingmode": "routing_mode",
+        "vpntunnelroutingmode": "routing_mode",
+        "changesystemdns": "change_system_dns",
+    }
+    for line in (output or "").splitlines():
+        match = re.match(r"^\s*([^:=]+?)\s*[:=]\s*(.*?)\s*$", line)
+        if not match:
+            continue
+        target = aliases.get(_key(match.group(1)))
+        if target:
+            values[target] = match.group(2).strip().strip('"').strip("'")
+    if "routing_mode" not in values:
+        raise CLISettingsError("CLI не сообщил текущий режим маршрутизации.")
+    if "vpn_mode" not in values:
+        raise CLISettingsError("CLI не сообщил режим VPN (TUN/SOCKS).")
+    dns = values.get("change_system_dns")
+    truth = {"on": True, "yes": True, "true": True, "enabled": True, "1": True,
+             "off": False, "no": False, "false": False, "disabled": False, "0": False}
+    dns_value = truth.get((dns or "").casefold())
+    if dns_value is None:
+        raise CLISettingsError("CLI не сообщил однозначное значение Change system DNS.")
+    return {
+        "vpn_mode": values["vpn_mode"].upper(),
+        "routing_mode": values["routing_mode"].upper(),
+        "change_system_dns": dns_value,
+    }
+
+
+def _require_disconnected(runner=run_cli) -> None:
+    code, output = runner(["status"], timeout=10)
+    clean = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", output or "")
+    if code != 0:
+        raise CLISettingsError(
+            "Не удалось достоверно проверить состояние VPN; режим не изменён. "
+            + (clean or f"код {code}")
+        )
+    if re.search(r"(?im)^\s*Connected\b", clean):
+        raise CLISettingsError(
+            "Сначала штатно отключите AdGuard VPN. Изменение AUTO/SCRIPT при активном "
+            "туннеле запрещено, чтобы не оставить частично применённые системные маршруты."
+        )
+    if not re.search(r"(?im)^\s*Disconnected\b", clean):
+        raise CLISettingsError(
+            "CLI не подтвердил отключённое состояние VPN; режим не изменён."
+        )
+
+
+def route_script_status(home: Path | None = None) -> dict:
+    """Inspect, but never create or edit, the official per-user route script."""
+    base = Path(home) if home is not None else Path.home()
+    path = base / ".local/share/adguardvpn-cli/setup_routes.sh"
+    try:
+        info = path.lstat()
+    except OSError as exc:
+        return {"path": str(path), "ready": False, "reason": "Файл route script не найден: " + str(exc)}
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        return {"path": str(path), "ready": False, "reason": "Route script должен быть обычным файлом, не символической ссылкой."}
+    if info.st_size == 0:
+        return {"path": str(path), "ready": False, "reason": "Route script пуст."}
+    if not os.access(path, os.R_OK | os.X_OK):
+        return {"path": str(path), "ready": False, "reason": "Route script должен быть доступен для чтения и исполнения текущему пользователю."}
+    return {"path": str(path), "ready": True, "reason": ""}
+
+
+class RoutingModeController:
+    def __init__(self, runner=run_cli, home: Path | None = None):
+        self.runner = runner
+        self.home = home
+
+    def status(self) -> dict:
+        result = _read_config(self.runner)
+        if self.home is None:
+            script = route_script_status()
+        else:
+            script = route_script_status(self.home)
+        result["route_script"] = script
+        return result
+
+    def set_mode(self, target: str) -> dict:
+        target = (target or "").upper()
+        if target not in {"AUTO", "SCRIPT"}:
+            raise CLISettingsError("Поддерживаются только режимы AUTO и SCRIPT.")
+        current = _read_config(self.runner)
+        if current["routing_mode"] == target:
+            return self.status()
+        if target == "SCRIPT":
+            if current["vpn_mode"] != "TUN":
+                raise CLISettingsError("Для SCRIPT требуется режим VPN TUN; сначала измените режим VPN отдельно.")
+            if not current["change_system_dns"]:
+                raise CLISettingsError("Для защищённого запуска приложений требуется Change system DNS: on.")
+            script = route_script_status(self.home)
+            if not script["ready"]:
+                raise CLISettingsError(
+                    script["reason"] + " Оболочка не создаёт и не изменяет route script автоматически. "
+                    "Создайте и настройте его отдельно штатной командой AdGuard VPN CLI."
+                )
+        _require_disconnected(self.runner)
+        code, output = self.runner(
+            ["config", "set-tun-routing-mode", target], timeout=20
+        )
+        if code:
+            raise CLISettingsError(
+                f"CLI не смог установить режим {target}: " + (output or f"код {code}")
+            )
+        verified = self.status()
+        if verified["routing_mode"] != target:
+            raise CLISettingsError(
+                f"Команда завершилась, но config show не подтвердил режим {target}; "
+                f"обнаружен {verified['routing_mode']}."
+            )
+        return verified
