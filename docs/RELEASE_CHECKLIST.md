@@ -1419,6 +1419,9 @@ CLI command.
   now reads only validated root-owned public JSON metadata (0644) and checks
   the root-only archive (0600) without opening it. The restore helper remains
   responsible for checksum and archive-content verification.
+- [x] Remove the unnecessary administrator prompt from read-only DNS status:
+  it now uses a fixed-argument helper and a dedicated Polkit action with
+  `allow_active=yes`. DNS apply/restore remain authenticated operations.
 - [ ] Verify Polkit auth_admin_keep caching behavior on Debian 13/Cinnamon:
   first privileged action should request administrator authentication as
   required by system policy; subsequent actions may reuse the authorization
@@ -1426,6 +1429,9 @@ CLI command.
 - [ ] On the target PC, record whether each operation actually opens a password
   dialog: status/refresh, connect/disconnect, DNS apply/restore, protected app
   launch/stop, backup list/creation/restore, CLI update and package install.
+- [ ] Specifically verify that pressing “Проверить состояние” in DNS &
+  Protection does not open an administrator dialog, while Apply/Restore still
+  use the intended Polkit authorization.
 - [ ] Confirm no ordinary CLI operation is accidentally launched with sudo
   or as root, and that the askpass dialog appears only if the official CLI
   itself explicitly invokes sudo in a supported workflow.
