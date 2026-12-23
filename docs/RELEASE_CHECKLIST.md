@@ -1199,42 +1199,33 @@ CI success does not replace the required live Debian acceptance above.
   CI and package inspection do not prove the real NetworkManager, VPN and
   resolver behavior on the target machine.
 
-## Help/documentation mismatch — “Домены в обход VPN” is not present in the UI (2026-12-22)
+## Help/documentation mismatch — “Домены в обход VPN” was collapsed in the UI (2026-12-22)
 
-During manual review of the in-app Help, the user found a description of a
-“Домены в обход VPN” section. The text claims that the section manages exact
-domain exclusions and domain-zone masks through the AdGuard VPN CLI General
-list, and explains that General mode must be active. **There is no corresponding
-section or controls in the current application UI.** The Help therefore
-advertises functionality that users cannot access.
+During manual review of the in-app Help on 2026-12-22, the user could not
+find the documented “Домены в обход VPN” section. Source inspection showed that
+the controls existed inside a collapsed GTK Expander, which made the feature
+easy to miss. In development version 0.2.23 the expander is opened by default.
+The feature uses the official CLI General exclusion list; real CLI/traffic
+acceptance remains a release gate.
 
-Required correction:
+- [x] Make the “Домены в обход VPN” controls visible by expanding the section
+  by default; keep the exact-domain/domain-zone selector, add/remove and list
+  refresh controls.
+- [x] Keep in-app Help, browser Help, README and troubleshooting aligned with
+  the actual UI and explain the General-mode prerequisite.
+- [x] Verify official CLI syntax for exact domains and wildcard domain zones;
+  normalize IDN zones to punycode and pass arguments without shell interpolation.
+- [x] Keep the active General/Selective mode visible; never silently change it.
+- [x] Add unit tests for exact domains, .ru, .рф, invalid URL/path/wildcard
+  input and the native General-list command construction.
+- [ ] Manually verify on Debian 13/CLI v1.9.3 that adding, listing and removing
+  exact domains and domain-zone masks work and persist.
+- [ ] Verify actual traffic bypass behavior for .ru and .рф in General mode,
+  and confirm Selective mode does not apply General-list bypass rules.
 
-- [ ] Remove or clearly mark as planned/deferred every Help statement that
-  presents “Домены в обход VPN” as an existing application section. Do not
-  describe CLI exclusion behavior as an implemented GUI feature.
-- [ ] Search all user-facing documentation (in-app Help, full HTML Help,
-  README files, troubleshooting and release notes) for references that imply
-  this section currently exists; make the status consistent.
-- [ ] Keep the feature itself separate from the documentation correction:
-  do not add UI controls or modify the user's AdGuard VPN CLI configuration
-  without explicit implementation approval.
-- [ ] If/when implementation is authorized, first verify the installed CLI's
-  supported syntax and semantics for exact domains, domain-zone masks, and
-  the General list; do not infer syntax from the Help text.
-- [ ] The future UI must clearly show that exclusions are effective only in
-  General mode. It must not silently switch the user's CLI mode; explain the
-  prerequisite and require deliberate user action if a mode change is offered.
-- [ ] Add automated tests and Debian 13 integration checks for adding,
-  listing, removing and persisting exclusions, including exact domains,
-  domain-zone masks, CLI errors, unsupported CLI versions, and non-General
-  mode. Verify the actual traffic behavior before claiming the feature works.
-
-Acceptance criterion: current Help describes only functionality actually
-available in the installed UI. The future domain-exclusion feature remains
-explicitly unimplemented until its UI, CLI integration, tests and manual
-acceptance are complete.
-
+Acceptance criterion: the section is visibly available in the Applications tab,
+Help describes the current controls accurately, and actual exclusion behavior
+is not declared accepted until live CLI and traffic tests pass.
 
 ## Applications tab — multiple protected applications through AdGuard VPN (user requirement, 2026-12-22)
 
