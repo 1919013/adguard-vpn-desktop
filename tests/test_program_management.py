@@ -272,6 +272,7 @@ class ProgramBackupValidationTests(unittest.TestCase):
                 mock.patch.object(program_privileged, "BACKUP_DIR", backups),
                 mock.patch.object(program_privileged, "_require_root"),
                 mock.patch.object(program_privileged, "_ensure_backup_dir", side_effect=ensure_dir),
+                mock.patch.object(program_privileged, "_cli_status_as_requesting_user", return_value=(0, "Disconnected")),
             ):
                 saved = program_privileged._backup_current()
                 write_cli("1.8.4")
@@ -304,7 +305,7 @@ class ProgramBackupValidationTests(unittest.TestCase):
                 saved = program_privileged._backup_current()
                 with (
                     mock.patch.object(program_privileged, "_check_installation", return_value="1.8.3"),
-                    mock.patch.object(program_privileged, "_run", return_value=(1, "status timeout")),
+                    mock.patch.object(program_privileged, "_cli_status_as_requesting_user", return_value=(1, "status timeout")),
                 ):
                     with self.assertRaises(program_privileged.ProgramHelperError):
                         program_privileged._restore(saved["id"])
@@ -354,7 +355,7 @@ class ProgramBackupValidationTests(unittest.TestCase):
 
     def test_logged_out_cli_is_accepted_only_when_runtime_is_absent(self):
         with (
-            mock.patch.object(program_privileged, "_run", return_value=(1, "You are not logged in")),
+            mock.patch.object(program_privileged, "_cli_status_as_requesting_user", return_value=(1, "You are not logged in")),
             mock.patch.object(program_privileged, "_active_cli_processes", return_value=[]),
             mock.patch.object(program_privileged, "_tun_interfaces", return_value=[]),
             mock.patch.object(program_privileged, "_routes_using_tun", return_value=[]),
@@ -397,12 +398,12 @@ class ProgramBackupValidationTests(unittest.TestCase):
                 program_privileged._require_disconnected()
 
     def test_update_and_restore_refuse_connected_vpn(self):
-        with mock.patch.object(program_privileged, "_run", return_value=(0, "Connected to TALLINN in TUN mode")):
+        with mock.patch.object(program_privileged, "_cli_status_as_requesting_user", return_value=(0, "Connected to TALLINN in TUN mode")):
             with self.assertRaises(program_privileged.ProgramHelperError):
                 program_privileged._require_disconnected()
 
     def test_disconnected_state_is_accepted(self):
-        with mock.patch.object(program_privileged, "_run", return_value=(0, "Disconnected")):
+        with mock.patch.object(program_privileged, "_cli_status_as_requesting_user", return_value=(0, "Disconnected")):
             program_privileged._require_disconnected()
 
 
