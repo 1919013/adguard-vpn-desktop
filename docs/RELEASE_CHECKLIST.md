@@ -1355,3 +1355,21 @@ Observed facts and interpretation:
 - [ ] Review the wording for clarity: distinguish the expected prerequisite block from a VPN failure, and make clear that enabling `SCRIPT` changes the system routing model and is a deliberate user decision.
 
 Acceptance criterion: the current `AUTO` + `Change system DNS: off` state is reported accurately and safely blocks only per-application protected launch; the existing system-wide VPN behavior remains untouched. A valid, deliberately configured `SCRIPT` + TUN + DNS-on setup must be tested separately before claiming protected launch works.
+
+### Applications / Settings — deliberate AUTO ↔ SCRIPT routing-mode controls (user design requirement, 2026-12-23)
+
+The user observed that the Applications tab correctly blocks per-application launch while the CLI is in `AUTO`, and concluded that the application needs visible controls somewhere to switch between `AUTO` and `SCRIPT`. This is a proposed UI requirement; implementation is not yet authorized.
+
+- [ ] Decide the appropriate UI location for routing-mode controls. Prefer making the choice visible in the Applications tab because it directly affects the available launch behavior; a clearly linked Settings control is also acceptable if the current mode and consequences remain obvious.
+- [ ] Show the currently detected CLI routing mode (`AUTO` or `SCRIPT`) and explain the distinction in plain language: `AUTO` routes system-wide traffic through VPN; `SCRIPT` delegates routing according to the configured route script and enables the wrapper's per-application routing workflow.
+- [ ] Provide an explicit, deliberate user action to switch modes; do not silently change modes when the user clicks an application's Launch button.
+- [ ] Before switching, show a confirmation explaining that the change alters the system routing model and may change which traffic uses the VPN. Identify the current and target modes and require confirmation.
+- [ ] Before allowing `SCRIPT`, verify that TUN is selected/active as required, a valid supported route script is configured, and `Change system DNS` is enabled. Explain each missing prerequisite separately; do not claim SCRIPT is ready when the route script is absent or invalid.
+- [ ] Define and test safe behavior when switching with an active VPN connection and/or protected applications: avoid partial transitions, preserve or clean up per-app policy state safely, and clearly report whether reconnect/restart is required.
+- [ ] Provide a deliberate way to return to `AUTO`, with a warning that system-wide routing will resume and per-application routing controls will no longer be available.
+- [ ] Read back the effective mode from the official CLI after every change; show success only after verification. Handle cancellation, authorization failure, CLI errors, timeout and unsupported CLI versions without displaying a false success state.
+- [ ] Never overwrite or invent a route script. If the route script must be created or edited, explain its purpose and obtain separate explicit user approval before changing it.
+- [ ] Add automated tests for mode detection, both transitions, confirmation/cancellation, missing or invalid route script, DNS/TUN prerequisites, active protected sessions, CLI failures and persistence/restart behavior.
+- [ ] Manually verify on Debian 13/Cinnamon that AUTO continues to route all applications system-wide, SCRIPT enables the intended selected-app routing, and switching back restores the expected AUTO behavior without leaving stale nftables/policy-routing state.
+
+Acceptance criterion: users can deliberately select AUTO or SCRIPT through a clearly explained and confirmed control, understand the system-wide routing consequences, and cannot accidentally change routing mode by merely attempting to launch an application. Do not implement this requirement until the project owner explicitly says to proceed.
