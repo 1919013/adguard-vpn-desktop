@@ -28,7 +28,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 ## Limitations and release status
 
-- Version 0.2.23 is a **development preview pending CI and real Debian 13/Cinnamon acceptance**, not a production-ready release. It adds visible AUTO/SCRIPT and CLI DNS ON/OFF controls. Live routing transitions, multiple-app traffic, DHCP/RA restoration, server switching, polkit and desktop authorization tests remain open.
+- Version 0.2.23 is a **development preview**: Python 3.11/3.13 tests, Python compile checks and Debian package build passed. It adds visible AUTO/SCRIPT and CLI DNS ON/OFF controls. Real Debian 13/Cinnamon acceptance remains open for routing transitions, multiple-app traffic, DHCP/RA restoration, server switching, Polkit and desktop authorization.
 - The Applications tab now supports several different protected applications at the same time. Each gets its own systemd scope, nftables table, packet mark, policy-routing rule and root-owned state file; stopping one app removes only its own routing policy. A second instance of the same app, D-Bus activation and already-running instances are still refused. Multi-app live traffic and cleanup require Debian 13/Cinnamon acceptance.
 - Program update/backup/restore support the standard /opt/adguardvpn_cli installation only. User settings and credentials are not included in installation backups.
 - DNS apply requires a confirmed active VPN TUN and CLI `Change system DNS: off`; if the CLI setting is on or cannot be read, the GUI refuses to compete for system-DNS ownership. Resolver routes and DNS responses are checked before applying; failure triggers rollback.
