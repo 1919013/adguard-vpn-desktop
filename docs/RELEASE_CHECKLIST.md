@@ -1463,3 +1463,40 @@ all cancellation/failure paths leave a recoverable, verified state.
 
 This is a development package, not a production release. PR #21 remains open,
 unmerged, and untagged; the package has not been installed on the user's PC.
+
+
+### Protected applications — Telegram D-Bus activation is refused (manual test, 2026-12-23)
+
+The user tested Telegram from the Applications tab in development version 0.2.23.
+The wrapper displayed: “Запуск отменён. Приложение использует D-Bus activation;
+запуск в отдельной cgroup пока запрещён.” This is a deliberate fail-closed
+guard: a D-Bus-activated process may be started by the desktop/session service
+outside the transient systemd scope that carries the per-application VPN
+routing policy. Simply removing the guard could launch Telegram without the
+promised VPN routing.
+
+- [x] Record the exact Telegram launch refusal observed on Debian 13/Cinnamon.
+- [x] Confirm that the current implementation refuses this unsupported launch
+  path rather than silently starting Telegram outside the protected cgroup.
+- [ ] Investigate the actual Telegram desktop entry, D-Bus service activation
+  metadata and systemd user-unit integration on the target Debian 13 system.
+- [ ] Design a safe D-Bus activation path that guarantees the activated process
+  and all relevant child processes enter the intended per-app cgroup before
+  network access is possible; do not rely only on the initial client process
+  being inside the scope.
+- [ ] Check whether a supported systemd user service/scope or application-
+  specific launch override can provide that guarantee without modifying
+  vendor-owned desktop/service files or breaking normal desktop activation.
+- [ ] Preserve fail-closed behavior for applications whose D-Bus activation
+  cannot be safely contained. Never remove the guard as a workaround.
+- [ ] Add automated tests for D-Bus-activated apps, already-running instances,
+  activation races, child-process/cgroup membership and cleanup after exit.
+- [ ] Manually verify Telegram on Debian 13/Cinnamon: successful protected
+  launch, cgroup membership before network use, traffic routed through VPN,
+  stop/exit cleanup, ordinary unprotected launch and concurrent app sessions.
+- [ ] Update Help and the Applications-tab diagnostic to explain which launch
+  methods are supported and why an unsupported D-Bus activation is refused.
+
+Acceptance criterion: Telegram is reported as VPN-protected only when its
+D-Bus-activated process tree is demonstrably inside the correct per-app cgroup
+and traffic tests confirm routing. Until then, the safe refusal remains in place.
