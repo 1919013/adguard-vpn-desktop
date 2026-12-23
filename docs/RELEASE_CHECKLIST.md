@@ -1337,3 +1337,21 @@ Release gate: CI success and a successful Debian package build are not proof of
 real traffic routing. Do not mark 0.2.22 accepted or create a release tag until
 the Debian 13/Cinnamon multi-app manual tests above pass. Do not merge PR #21
 without the project owner's explicit approval.
+
+### Applications tab — protected launch blocked by AUTO + DNS-off prerequisites (manual test, 2026-12-23)
+
+During a manual attempt to launch an application from the **Приложения** tab, the wrapper cancelled the launch and displayed a diagnostic identifying `AUTO` instead of `SCRIPT` and `Change system DNS` as disabled. The message explains that `AUTO` is system-wide (all applications use the VPN), while per-application routing requires `TUN`, `SCRIPT` and `Change system DNS: on`; changing to `SCRIPT` changes the routing model and must be a deliberate user action.
+
+Observed facts and interpretation:
+
+- [x] The GUI identifies the active routing mode as `AUTO` and explicitly reports that `SCRIPT` is required for per-application routing.
+- [x] The GUI reports `Change system DNS` as disabled and lists it as another missing prerequisite.
+- [x] The GUI explains that `AUTO` is the system-wide mode and all applications currently use the VPN; this is not evidence that the VPN connection itself is broken.
+- [x] The GUI does not silently change the official CLI routing mode, route script, or DNS setting; it cancels the protected launch instead.
+- [ ] Manually verify the reported `AUTO` and DNS-off values against the official CLI's live status/configuration output.
+- [ ] Confirm that ordinary applications continue to use the VPN in the existing system-wide `AUTO` configuration after the protected launch is cancelled.
+- [ ] Do not change the user's CLI mode or DNS setting merely to make this test pass. If the user later deliberately configures `SCRIPT`, a valid route script, TUN and `Change system DNS: on`, repeat the protected-launch test.
+- [ ] In that deliberately configured state, verify that the GUI recognizes all prerequisites and permits protected launch; verify that returning to `AUTO` blocks only per-application routing and leaves system-wide VPN behavior intact.
+- [ ] Review the wording for clarity: distinguish the expected prerequisite block from a VPN failure, and make clear that enabling `SCRIPT` changes the system routing model and is a deliberate user decision.
+
+Acceptance criterion: the current `AUTO` + `Change system DNS: off` state is reported accurately and safely blocks only per-application protected launch; the existing system-wide VPN behavior remains untouched. A valid, deliberately configured `SCRIPT` + TUN + DNS-on setup must be tested separately before claiming protected launch works.
