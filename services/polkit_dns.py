@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 HELPER = Path("/usr/libexec/adguard-vpn-desktop-dns-helper")
+STATUS_HELPER = Path("/usr/libexec/adguard-vpn-desktop-dns-status")
 IP_RE = re.compile(r"^[0-9A-Fa-f:.]+$")
 
 
@@ -17,16 +18,21 @@ class PolkitDNSError(RuntimeError):
 
 
 class PolkitDNSClient:
-    def __init__(self, *, helper: Path = HELPER, runner=subprocess.run):
-        self.helper, self.runner = Path(helper), runner
+    def __init__(self, *, helper: Path = HELPER, status_helper: Path = STATUS_HELPER, runner=subprocess.run):
+        self.helper, self.status_helper, self.runner = Path(helper), Path(status_helper), runner
 
-    def _call(self, operation: str, *args: str) -> dict:
-        if not self.helper.is_file() or not os.access(self.helper, os.X_OK):
+    def _call(self, operation: str, *args: str, helper: Path | None = None,
+              fixed_operation: bool = False) -> dict:
+        target = Path(helper) if helper is not None else self.helper
+        if not target.is_file() or not os.access(target, os.X_OK):
             raise PolkitDNSError("Привилегированный DNS helper не установлен.")
         pkexec = shutil.which("pkexec")
         if not pkexec:
             raise PolkitDNSError("Не найден pkexec (polkit).")
-        result = self.runner([pkexec, str(self.helper), operation, *args],
+        command = [pkexec, str(target)]
+        if not fixed_operation:
+            command.extend([operation, *args])
+        result = self.runner(command,
                              text=True, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, timeout=45, check=False)
         output = (result.stdout or "").strip()
@@ -60,4 +66,6 @@ class PolkitDNSClient:
         return self._call("restore")
 
     def status(self) -> dict:
-        return self._call("status")
+        # This fixed, read-only entry point has its own Polkit action with
+        # allow_active=yes; checking status must not trigger an admin prompt.
+        return self._call("status", helper=self.status_helper, fixed_operation=True)
