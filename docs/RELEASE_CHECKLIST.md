@@ -1465,9 +1465,9 @@ This is a development package, not a production release. PR #21 remains open,
 unmerged, and untagged; the package has not been installed on the user's PC.
 
 
-### Protected applications — Telegram D-Bus activation is refused (manual test, 2026-12-23)
+### Applications tab — D-Bus-activated applications are not yet supported safely (Telegram observed; broader compatibility to investigate, 2026-12-23)
 
-The user tested Telegram from the Applications tab in development version 0.2.23.
+The user tested Telegram from the Applications tab in development version 0.2.23. Do not treat this as a Telegram-only defect: other native, Flatpak or desktop applications may also use D-Bus activation, single-instance forwarding, desktop portals or another indirect launch mechanism.
 The wrapper displayed: “Запуск отменён. Приложение использует D-Bus activation;
 запуск в отдельной cgroup пока запрещён.” This is a deliberate fail-closed
 guard: a D-Bus-activated process may be started by the desktop/session service
