@@ -33,6 +33,14 @@ class FakeCLI:
         return 2, "unsupported"
 
 
+class FakeDNSStatus:
+    def __init__(self, state=None):
+        self.state = {"active": False} if state is None else state
+
+    def status(self):
+        return self.state
+
+
 class RoutingModeControllerTests(unittest.TestCase):
     def make_script(self, home):
         path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
@@ -46,7 +54,7 @@ class RoutingModeControllerTests(unittest.TestCase):
             home = Path(tmp)
             self.make_script(home)
             cli = FakeCLI()
-            data = RoutingModeController(cli, home=home).status()
+            data = RoutingModeController(cli, home=home, dns_client=FakeDNSStatus()).status()
             self.assertEqual(data["routing_mode"], "AUTO")
             self.assertTrue(data["route_script"]["ready"])
 
@@ -71,19 +79,33 @@ class RoutingModeControllerTests(unittest.TestCase):
             home = Path(tmp)
             self.make_script(home)
             with self.assertRaises(CLISettingsError):
-                RoutingModeController(FakeCLI(dns=False), home=home).set_mode("SCRIPT")
+                RoutingModeController(FakeCLI(dns=False), home=home, dns_client=FakeDNSStatus()).set_mode("SCRIPT")
             with self.assertRaises(CLISettingsError):
-                RoutingModeController(FakeCLI(vpn="SOCKS"), home=home).set_mode("SCRIPT")
+                RoutingModeController(FakeCLI(vpn="SOCKS"), home=home, dns_client=FakeDNSStatus()).set_mode("SCRIPT")
+
+    def test_refuses_script_when_wrapper_temporary_dns_is_active_or_unknown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            self.make_script(home)
+            for state in ({"active": True}, {}):
+                cli = FakeCLI()
+                controller = RoutingModeController(
+                    cli, home=home, dns_client=FakeDNSStatus(state)
+                )
+                with self.subTest(state=state):
+                    with self.assertRaises(CLISettingsError):
+                        controller.set_mode("SCRIPT")
+                    self.assertNotIn(["config", "set-tun-routing-mode", "SCRIPT"], cli.calls)
 
     def test_refuses_mode_change_while_vpn_connected(self):
         cli = FakeCLI(connected=True)
         with self.assertRaises(CLISettingsError):
-            RoutingModeController(cli).set_mode("SCRIPT")
+            RoutingModeController(cli, dns_client=FakeDNSStatus()).set_mode("SCRIPT")
         self.assertNotIn(["config", "set-tun-routing-mode", "SCRIPT"], cli.calls)
 
     def test_auto_transition_is_also_verified_and_requires_disconnect(self):
         cli = FakeCLI(mode="SCRIPT")
-        result = RoutingModeController(cli).set_mode("AUTO")
+        result = RoutingModeController(cli, dns_client=FakeDNSStatus()).set_mode("AUTO")
         self.assertEqual(result["routing_mode"], "AUTO")
 
     def test_rejects_missing_or_ambiguous_cli_config(self):
