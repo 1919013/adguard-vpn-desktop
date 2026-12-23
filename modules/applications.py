@@ -31,7 +31,7 @@ def build_applications_tab():
                "Каждое получает отдельную cgroup и независимые правила маршрутизации; "
                "несколько разных приложений могут работать через VPN одновременно. "
                "Для этого нужны TUN, SCRIPT и Change system DNS: on. В AUTO все программы уже идут через VPN; "
-               "переход на SCRIPT меняет системный режим и выполняется только вручную в CLI. "
+               "переключение AUTO/SCRIPT доступно ниже после подтверждения; VPN перед сменой должен быть отключён. "
                "Сначала полностью закрой уже работающий экземпляр выбранной программы."),
         xalign=0,
     )
@@ -227,7 +227,7 @@ def build_applications_tab():
         )
         dns_text = "включён" if data["change_system_dns"] else "выключен"
         script = data["route_script"]
-        script_text = "Route script найден и исполняемый." if script["ready"] else "Route script не готов: " + script["reason"]
+        script_text = "Route script найден, исполняемый и прошёл проверку синтаксиса." if script["ready"] else "Route script не готов: " + script["reason"]
         routing_status.set_text(
             f"Текущий режим: {mode_name}. {explanation}\n"
             f"VPN mode: {data['vpn_mode']}; Change system DNS: {dns_text}.\n{script_text}"
@@ -257,7 +257,7 @@ def build_applications_tab():
             "AUTO направляет системный трафик через VPN. SCRIPT передаёт управление "
             "маршрутами пользовательскому route script и меняет модель работы VPN. "
             "Для SCRIPT необходимы TUN, Change system DNS: on и уже созданный "
-            "исполняемый ~/.local/share/adguardvpn-cli/setup_routes.sh. "
+            "исполняемый и синтаксически корректный ~/.local/share/adguardvpn-cli/setup_routes.sh. "
             "Оболочка не создаёт и не редактирует этот файл.\n\n"
             "Перед изменением VPN должен быть отключён. После смены режима подключитесь "
             "к VPN вручную и проверьте маршруты. Продолжить?"
