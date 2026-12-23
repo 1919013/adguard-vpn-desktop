@@ -182,9 +182,8 @@ def _safe_backup_path(path: Path, *, directory: bool, private: bool = False) -> 
 def list_backups_with_status() -> tuple[list[dict], str | None]:
     """Read public backup metadata without administrator authentication.
 
-    The directory and JSON files must be root-owned and not writable by group
-    or others. Archive files are only stat'ed and must remain root-only; their
-    contents are opened and verified only by the privileged restore helper.
+    Report malformed/unreadable metadata rather than silently presenting an
+    empty list when backup records exist. Archives remain root-only.
     """
     directory = BACKUP_METADATA_DIR
     if not directory.exists():
@@ -195,20 +194,25 @@ def list_backups_with_status() -> tuple[list[dict], str | None]:
         return [], "Каталог резервных копий имеет небезопасного владельца или права."
 
     results = []
+    skipped = []
     try:
         entries = sorted(directory.glob("*.json"), reverse=True)
     except OSError as exc:
         return [], "Не удалось прочитать список резервных копий: " + str(exc)
     for metadata_path in entries:
         if not _safe_backup_path(metadata_path, directory=False):
+            skipped.append(metadata_path.name + " (небезопасный тип, владелец или права)")
             continue
         try:
             if metadata_path.stat().st_size > 65536:
+                skipped.append(metadata_path.name + " (слишком большой файл)")
                 continue
             item = json.loads(metadata_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError) as exc:
+            skipped.append(metadata_path.name + " (" + str(exc) + ")")
             continue
         if not isinstance(item, dict):
+            skipped.append(metadata_path.name + " (ожидался JSON-объект)")
             continue
         backup_id = item.get("id")
         version = item.get("version")
@@ -224,6 +228,7 @@ def list_backups_with_status() -> tuple[list[dict], str | None]:
             or not isinstance(item.get("sha256"), str)
             or not re.fullmatch(r"[0-9a-f]{64}", item["sha256"])
         ):
+            skipped.append(metadata_path.name + " (поля или идентификатор не соответствуют схеме)")
             continue
         archive = directory / archive_name
         available = _safe_backup_path(archive, directory=False, private=True)
@@ -231,6 +236,8 @@ def list_backups_with_status() -> tuple[list[dict], str | None]:
             "id": backup_id, "version": version,
             "created_utc": created_utc, "available": available,
         })
+    if not results and skipped:
+        return [], "Найдены файлы описания резервных копий, но ни один не прошёл проверку: " + "; ".join(skipped[:5])
     return results, None
 
 def list_backups() -> list[dict]:
