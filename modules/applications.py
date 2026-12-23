@@ -228,9 +228,15 @@ def build_applications_tab():
         dns_text = "включён" if data["change_system_dns"] else "выключен"
         script = data["route_script"]
         script_text = "Route script найден, исполняемый и прошёл проверку синтаксиса." if script["ready"] else "Route script не готов: " + script["reason"]
+        temporary_dns = data.get("temporary_dns_active")
+        dns_gui_text = (
+            "временный DNS оболочки активен" if temporary_dns is True else
+            "временный DNS оболочки не активен" if temporary_dns is False else
+            "состояние временного DNS оболочки неизвестно"
+        )
         routing_status.set_text(
             f"Текущий режим: {mode_name}. {explanation}\n"
-            f"VPN mode: {data['vpn_mode']}; Change system DNS: {dns_text}.\n{script_text}"
+            f"VPN mode: {data['vpn_mode']}; Change system DNS: {dns_text}; {dns_gui_text}.\n{script_text}"
         )
         routing_auto.set_sensitive(mode_name != "AUTO" and not mode_change_pending)
         routing_script.set_sensitive(mode_name != "SCRIPT" and not mode_change_pending)
