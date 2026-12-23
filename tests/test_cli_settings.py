@@ -92,6 +92,15 @@ class RoutingModeControllerTests(unittest.TestCase):
         with self.assertRaises(CLISettingsError):
             RoutingModeController(runner).status()
 
+    def test_route_script_shell_syntax_must_be_valid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+            path.parent.mkdir(parents=True)
+            path.write_text("#!/bin/sh\nif then\n", encoding="utf-8")
+            path.chmod(0o700)
+            self.assertFalse(route_script_status(home)["ready"])
+
     def test_route_script_must_be_regular_executable_nonempty_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
