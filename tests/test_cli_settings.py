@@ -243,6 +243,13 @@ class RoutingModeControllerTests(unittest.TestCase):
             RoutingModeController(cli, dns_client=FakeDNSStatus()).set_mode("SCRIPT")
         self.assertNotIn(["config", "set-tun-routing-mode", "SCRIPT"], cli.calls)
 
+    def test_prepare_auto_mode_disconnects_before_switching_back_to_system_wide_routing(self):
+        cli = FakeCLI(mode="SCRIPT", connected=True)
+        result = RoutingModeController(cli, dns_client=FakeDNSStatus()).prepare_auto_mode()
+        self.assertEqual(result["routing_mode"], "AUTO")
+        self.assertFalse(cli.connected)
+        self.assertTrue(result["preparation"]["disconnected_vpn"])
+        self.assertLess(cli.calls.index(["disconnect"]), cli.calls.index(["config", "set-tun-routing-mode", "AUTO"]))
     def test_auto_transition_is_also_verified_and_requires_disconnect(self):
         cli = FakeCLI(mode="SCRIPT")
         result = RoutingModeController(cli, dns_client=FakeDNSStatus()).set_mode("AUTO")
