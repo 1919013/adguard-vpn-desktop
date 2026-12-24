@@ -89,6 +89,32 @@ class RoutingModeControllerTests(unittest.TestCase):
             )
             self.assertTrue(Path(result["path"]).stat().st_mode & 0o100)
 
+    def test_create_route_script_falls_back_to_russian_documented_plural_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            calls = []
+
+            def runner(args, timeout=12):
+                calls.append(list(args))
+                if args == ["config", "create-route-script"]:
+                    return 2, "unknown command"
+                if args == ["config", "create-routes-script"]:
+                    path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+                    path.parent.mkdir(parents=True)
+                    path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                    path.chmod(0o700)
+                    return 0, "Route script created"
+                return 1, "unexpected command"
+
+            result = RoutingModeController(
+                runner, home=home, dns_client=FakeDNSStatus()
+            ).create_route_script()
+            self.assertTrue(result["ready"])
+            self.assertEqual(calls, [
+                ["config", "create-route-script"],
+                ["config", "create-routes-script"],
+            ])
+
     def test_create_route_script_never_overwrites_existing_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
