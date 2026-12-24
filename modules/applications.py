@@ -17,10 +17,23 @@ from services.desktop_applications import (
 def build_applications_tab():
     import gi
     gi.require_version("Gtk", "3.0")
-    from gi.repository import Gtk, GLib
+    from gi.repository import Gtk, GLib, Gdk
 
-    root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    root.set_border_width(14)
+    root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    root.set_border_width(8)
+    root.set_name("applications-tab")
+    compact_css = Gtk.CssProvider()
+    compact_css.load_from_data(b"""
+        #applications-tab { font-size: 9pt; }
+        #applications-tab button { padding: 2px 5px; min-height: 20px; }
+        #applications-tab checkbutton { padding: 0; }
+        #applications-tab label { padding-top: 0; padding-bottom: 0; }
+        #applications-tab entry { min-height: 24px; padding: 2px 5px; }
+    """)
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(), compact_css,
+        Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+    )
     title = Gtk.Label()
     title.set_markup("<b>Приложения</b>")
     title.set_xalign(0)
@@ -39,8 +52,8 @@ def build_applications_tab():
     root.pack_start(note, False, False, 0)
 
     routing_box = Gtk.Frame(label="Режим маршрутизации AdGuard VPN")
-    routing_content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
-    routing_content.set_border_width(8)
+    routing_content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+    routing_content.set_border_width(5)
     routing_box.add(routing_content)
     routing_status = Gtk.Label(label="Проверка текущего режима CLI…", xalign=0)
     routing_status.set_line_wrap(True)
@@ -55,8 +68,8 @@ def build_applications_tab():
     root.pack_start(routing_box, False, False, 0)
 
     domain_expander = Gtk.Expander(label="Домены в обход VPN")
-    domain_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-    domain_box.set_border_width(8)
+    domain_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+    domain_box.set_border_width(5)
     domain_expander.add(domain_box)
     root.pack_start(domain_expander, False, False, 0)
 
@@ -98,11 +111,11 @@ def build_applications_tab():
     domain_view.set_editable(False)
     domain_view.set_cursor_visible(False)
     domain_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
-    domain_view.set_size_request(-1, 72)
+    domain_view.set_size_request(-1, 48)
     domain_scroll = Gtk.ScrolledWindow()
     domain_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-    domain_scroll.set_min_content_height(72)
-    domain_scroll.set_max_content_height(150)
+    domain_scroll.set_min_content_height(48)
+    domain_scroll.set_max_content_height(88)
     domain_scroll.add(domain_view)
     domain_box.pack_start(domain_scroll, False, False, 0)
 
@@ -164,7 +177,7 @@ def build_applications_tab():
     domain_remove.connect("clicked", lambda *_: change_domain_exclusion(remove_domain_rule))
     domain_refresh.connect("clicked", refresh_domain_exclusions)
     domain_expander.connect("notify::expanded", lambda expander, *_: refresh_domain_exclusions() if expander.get_expanded() else None)
-    domain_expander.set_expanded(True)
+    domain_expander.set_expanded(False)
 
     search = Gtk.SearchEntry()
     search.set_placeholder_text("Поиск по началу названия: например, tel")
@@ -190,8 +203,8 @@ def build_applications_tab():
     scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
     scroller.set_vexpand(True)
     root.pack_start(scroller, True, True, 0)
-    rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
-    rows.set_border_width(5)
+    rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    rows.set_border_width(2)
     scroller.add(rows)
 
     summary = Gtk.Label(label="Загрузка каталога приложений…", xalign=0)
@@ -199,8 +212,8 @@ def build_applications_tab():
     summary.set_selectable(True)
     summary_scroll = Gtk.ScrolledWindow()
     summary_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.ALWAYS)
-    summary_scroll.set_min_content_height(120)
-    summary_scroll.set_max_content_height(220)
+    summary_scroll.set_min_content_height(48)
+    summary_scroll.set_max_content_height(88)
     summary_scroll.add(summary)
     root.pack_start(summary_scroll, False, False, 0)
     applications = []
@@ -440,7 +453,7 @@ def build_applications_tab():
             details = "Flatpak" if app.flatpak else "Системное приложение"
             if app.dbus_activatable:
                 details += " · D-Bus activation (пока не поддерживается)"
-            line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
             check = Gtk.CheckButton(label=f"{app.name} — {details}\\n{app.desktop_id}")
             check.set_active(app.desktop_id in selected)
             check.connect("toggled", on_toggle, app.desktop_id)
@@ -450,7 +463,7 @@ def build_applications_tab():
             launch_button.set_sensitive(app.desktop_id in selected and app.desktop_id not in active_apps and not app.dbus_activatable and not mode_change_pending)
             if app.dbus_activatable:
                 launch_button.set_tooltip_text("D-Bus activation пока не поддерживается")
-            stop_button = Gtk.Button(label="Прекратить работу приложения через VPN")
+            stop_button = Gtk.Button(label="Остановить маршрутизацию")
             stop_button.set_tooltip_text(
                 "Удалить правила VPN-маршрутизации, не завершая работу приложения"
             )
