@@ -4,7 +4,7 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 **Before every release:** follow the [release completeness and regression checklist](docs/RELEASE_CHECKLIST.md). A green CI build does not prove that the application works safely on a real Debian system.
 
-## Implemented in development branch 0.2.25
+## Implemented in development branch 0.2.26
 
 - AdGuard VPN CLI connection, disconnection, status and location selection, including safe server switching with disconnect confirmation, one shared lifecycle lock and verification of the actual selected location.
 - Last-known-good location cache and persistent per-user Favorites: saved servers appear immediately, survive restart/reboot, and remain visible when the live server list is unavailable; favorites missing from the last successful list are labeled.
@@ -28,9 +28,9 @@ Open-source GTK desktop wrapper for **AdGuard VPN CLI** on Linux. This is a comm
 
 ## Limitations and release status
 
-- Version 0.2.25 fixes backup listing by routing metadata reads through a dedicated read-only privileged helper. Only validated IDs, versions, timestamps and archive availability are returned; archive contents remain root-only. Manual create/list/restore testing is still required on Debian 13.
-- Version 0.2.25 adds a compact Applications tab layout: 9 pt typography, reduced control/row spacing, collapsed domain exclusions by default and a smaller diagnostics viewport. Verify actual row count, readability, mouse-wheel scrolling and smaller-window behavior on Debian 13/Cinnamon before acceptance.
-- Version 0.2.25 is a **development preview**: Python 3.11/3.13 tests, Python compile checks and Debian package build passed. It adds visible AUTO/SCRIPT and CLI DNS ON/OFF controls. Real Debian 13/Cinnamon acceptance remains open for routing transitions, multiple-app traffic, DHCP/RA restoration, server switching, Polkit and desktop authorization.
+- Version 0.2.26 fixes backup listing by routing metadata reads through a dedicated read-only privileged helper. Only validated IDs, versions, timestamps and archive availability are returned; archive contents remain root-only. Manual create/list/restore testing is still required on Debian 13.
+- Version 0.2.26 adds a compact Applications tab layout: 9 pt typography, reduced control/row spacing, collapsed domain exclusions by default and a smaller diagnostics viewport. Verify actual row count, readability, mouse-wheel scrolling and smaller-window behavior on Debian 13/Cinnamon before acceptance.
+- Version 0.2.26 is a **development preview**: Python 3.11/3.13 tests, Python compile checks and Debian package build passed. It adds visible AUTO/SCRIPT and CLI DNS ON/OFF controls. Real Debian 13/Cinnamon acceptance remains open for routing transitions, multiple-app traffic, DHCP/RA restoration, server switching, Polkit and desktop authorization.
 - The Applications tab now supports several different protected applications at the same time. Each gets its own systemd scope, nftables table, packet mark, policy-routing rule and root-owned state file; stopping one app removes only its own routing policy. A second instance of the same app, D-Bus activation and already-running instances are still refused. Multi-app live traffic and cleanup require Debian 13/Cinnamon acceptance.
 - Program update/backup/restore support the standard /opt/adguardvpn_cli installation only. User settings and credentials are not included in installation backups.
 - DNS apply requires a confirmed active VPN TUN and CLI `Change system DNS: off`; if the CLI setting is on or cannot be read, the GUI refuses to compete for system-DNS ownership. Resolver routes and DNS responses are checked before applying; failure triggers rollback.
