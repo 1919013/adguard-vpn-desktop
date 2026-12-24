@@ -1,3 +1,13 @@
+adguard-vpn-desktop (0.2.26) unstable; urgency=medium
+
+  * Add an Applications-tab action to create the missing route script using the official AdGuard VPN CLI command config create-route-script.
+  * Verify the generated script path, regular-file type, executable/readable permissions and /bin/sh syntax before enabling SCRIPT mode.
+  * Never overwrite an existing route script; creation is explicit and confirmed by the user.
+  * Keep AUTO as the existing default; creating a script does not change routing mode or connect/disconnect the VPN.
+  * Add regression tests for successful CLI generation, invalid/missing output and no-overwrite behavior.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Thu, 24 Dec 2026 19:10:00 +0300
+
 adguard-vpn-desktop (0.2.25) unstable; urgency=medium
 
   * Fix backup listing on root-protected /var/lib paths using a dedicated read-only privileged metadata helper.
