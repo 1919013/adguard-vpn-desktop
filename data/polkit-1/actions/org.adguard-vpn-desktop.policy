@@ -15,6 +15,16 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/adguard-vpn-desktop-helper</annotate>
   </action>
+  <action id="org.adguard-vpn-desktop.backup-list">
+    <description>Read validated AdGuard VPN backup metadata</description>
+    <message>Allow reading backup version and availability metadata</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/adguard-vpn-desktop-backup-list</annotate>
+  </action>
   <action id="org.adguard-vpn-desktop.program-management">
     <description>Manage AdGuard VPN CLI installation and backups</description>
     <message>Authentication is required to update, back up or restore AdGuard VPN CLI</message>
