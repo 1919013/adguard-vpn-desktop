@@ -153,7 +153,7 @@ class ProgramManagerTests(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertFalse(items[0]["available"])
 
-    def test_backup_listing_ignores_invalid_metadata_without_authentication(self):
+    def test_backup_listing_reports_only_invalid_metadata_without_authentication(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp) / "program-backups"
             directory.mkdir()
@@ -165,8 +165,9 @@ class ProgramManagerTests(unittest.TestCase):
             ):
                 items, error = program_manager.list_backups_with_status()
         privileged.assert_not_called()
-        self.assertIsNone(error)
         self.assertEqual(items, [])
+        self.assertIsNotNone(error)
+        self.assertIn("invalid.json", error)
 
  
     def test_disconnect_guard_reads_status_as_requesting_desktop_user(self):
