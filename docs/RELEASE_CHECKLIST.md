@@ -1714,6 +1714,7 @@ User feedback: the previous workflow was too complicated. Users should not have 
 - [x] Replace the separate manual “create route script” step with the main “Подготовить SCRIPT” action; it creates the official script only if missing and never overwrites an existing file.
 - [x] Show VPN connection state, VPN mode, CLI DNS state, wrapper temporary-DNS state and route-script validation beside the controls.
 - [x] Keep AUTO directly accessible on the same page; AUTO continues to mean whole-system VPN routing.
+- [x] Make AUTO return a one-confirmation operation too: disconnect VPN if needed, switch to AUTO, verify the CLI result, then tell the user to reconnect.
 - [x] Keep explicit confirmation before making the multi-step change.
 - [x] Disable conflicting controls while an operation is running; refuse while protected app sessions are active.
 - [x] Add direct DNS ON/OFF controls on this same page; route through the existing DNS ownership-transfer logic and verify the CLI read-back.
@@ -1730,7 +1731,7 @@ User feedback: the previous workflow was too complicated. Users should not have 
 - [ ] Verify failures leave the mode unchanged and report exact stage; verify DNS rollback when mode switch fails.
 - [ ] Reconnect VPN and confirm status shows SCRIPT and the actual TUN interface.
 - [ ] Verify two or more supported apps can simultaneously use VPN; verify unselected applications remain direct.
-- [ ] Verify AUTO button on the same page restores system-wide VPN behavior.
+- [ ] Verify AUTO button on the same page automatically disconnects if needed, restores system-wide VPN behavior, and reconnects cleanly.
 - [ ] Test all controls at 1366×768; no horizontal clipping, no hidden controls, progress/status text remains readable.
 
 Acceptance criterion: ordinary user needs one explicit confirmation and one click to prepare SCRIPT from AUTO; no manual visit to the DNS tab and no manual pre-disconnect/DNS/script sequence. Real multi-app traffic must still pass the separate Debian integration tests before split tunneling is called complete.
