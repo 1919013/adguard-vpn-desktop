@@ -1735,3 +1735,16 @@ User feedback: the previous workflow was too complicated. Users should not have 
 - [ ] Test all controls at 1366×768; no horizontal clipping, no hidden controls, progress/status text remains readable.
 
 Acceptance criterion: ordinary user needs one explicit confirmation and one click to prepare SCRIPT from AUTO; no manual visit to the DNS tab and no manual pre-disconnect/DNS/script sequence. Real multi-app traffic must still pass the separate Debian integration tests before split tunneling is called complete.
+
+#### 0.2.28 CI/package record
+
+- [x] Python unit tests passed on Python 3.11 and 3.13 for head `52969ec6c721cb6eda135a02f8ecbfce3d3bd5c6` (workflow run 51631507711).
+- [x] Python compile/check workflow passed for the same head (run 51631507702).
+- [x] Debian package build passed for the same head (run 51631507693).
+- [x] Extracted package and verified Debian metadata reports version `0.2.28`, architecture `all`, expected dependencies and community-wrapper description.
+- [x] Extracted Python modules pass `compileall`.
+- [x] Desktop launcher uses `Terminal=false` and `DBusActivatable=false`.
+- [x] Packaged helper executables are mode 0755.
+- [ ] Manual Debian 13/Cinnamon acceptance remains mandatory, including CLI 1.9.4 sequence and actual traffic tests.
+
+Build artifact: `17785553785`; .deb SHA-256: `056d4b6c45dc2ba5008a6677f4ea4e6467e026832d35b2e20d6741231721cf03`.
