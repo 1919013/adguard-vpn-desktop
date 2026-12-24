@@ -82,12 +82,12 @@ def _require_disconnected(runner=run_cli) -> None:
 
 def _vpn_connection_state(runner=run_cli) -> str:
     code, output = runner(["status"], timeout=10)
-    clean = re.sub(r"\\x1b\\[[0-?]*[ -/]*[@-~]", "", output or "")
+    clean = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", output or "")
     if code != 0:
         return "unknown"
-    if re.search(r"(?im)^\\s*(?:VPN\\s+is\\s+)?Connected\\b", clean):
+    if re.search(r"(?im)^\s*(?:VPN\s+is\s+)?Connected\b", clean):
         return "connected"
-    if re.search(r"(?im)^\\s*(?:VPN\\s+is\\s+)?Disconnected\\b", clean):
+    if re.search(r"(?im)^\s*(?:VPN\s+is\s+)?Disconnected\b", clean):
         return "disconnected"
     return "unknown"
 
