@@ -186,12 +186,25 @@ def list_backups_with_status() -> tuple[list[dict], str | None]:
     empty list when backup records exist. Archives remain root-only.
     """
     directory = BACKUP_METADATA_DIR
-    if not directory.exists():
+    # Path.exists() may return False for permission-denied paths on supported
+    # Python versions. That made an inaccessible root-owned directory look
+    # exactly like an empty backup directory in the GUI.
+    try:
+        directory.lstat()
+    except FileNotFoundError:
         return [], None
-    if not _safe_backup_path(directory.parent, directory=True):
-        return [], "Каталог состояния резервных копий имеет небезопасного владельца или права."
-    if not _safe_backup_path(directory, directory=True):
-        return [], "Каталог резервных копий имеет небезопасного владельца или права."
+    except OSError as exc:
+        return [], "Не удалось проверить каталог резервных копий: " + str(exc)
+
+    # Check every directory traversed by the unprivileged reader. In
+    # particular, a mode-0700 state directory must be reported as inaccessible
+    # rather than silently treated as an empty list.
+    for ancestor in (directory.parent.parent, directory.parent, directory):
+        if not _safe_backup_path(ancestor, directory=True):
+            return [], (
+                "Каталог резервных копий или один из родительских каталогов "
+                "имеет небезопасного владельца или права: " + str(ancestor)
+            )
 
     results = []
     skipped = []
