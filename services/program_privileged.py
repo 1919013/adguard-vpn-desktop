@@ -196,6 +196,22 @@ def _list_backups() -> list[dict]:
     return results
 
 
+def _backup_path_is_safe(path: Path, *, directory: bool) -> bool:
+    """Check root ownership, ordinary file type and non-writable public paths."""
+    try:
+        info = path.lstat()
+    except OSError:
+        return False
+    expected = stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode)
+    if stat.S_ISLNK(info.st_mode) or not expected or info.st_uid != 0:
+        return False
+    if info.st_mode & 0o022:
+        return False
+    if not directory and path.suffix == ".tar.gz" and info.st_mode & 0o077:
+        return False
+    return True
+
+
 def _list_backup_metadata() -> dict:
     """Return a validated metadata-only view without exposing archive bytes.
 
@@ -208,15 +224,12 @@ def _list_backup_metadata() -> dict:
     # a legitimate empty state; unsafe ownership/modes are reported explicitly.
     for directory in (Path("/var"), Path("/var/lib"), BACKUP_DIR.parent, BACKUP_DIR):
         try:
-            info = directory.lstat()
+            directory.lstat()
         except FileNotFoundError:
             return {"backups": [], "warnings": []}
         except OSError as exc:
             raise ProgramHelperError(f"Не удалось проверить {directory}: {exc}") from exc
-        if (
-            stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
-            or info.st_uid != 0 or info.st_mode & 0o022
-        ):
+        if not _backup_path_is_safe(directory, directory=True):
             raise ProgramHelperError(
                 f"Каталог {directory} имеет небезопасный тип, владельца или права."
             )
@@ -234,10 +247,7 @@ def _list_backup_metadata() -> dict:
         try:
             metadata_stat = item.lstat()
             if (
-                stat.S_ISLNK(metadata_stat.st_mode)
-                or not stat.S_ISREG(metadata_stat.st_mode)
-                or metadata_stat.st_uid != 0
-                or metadata_stat.st_mode & 0o022
+                not _backup_path_is_safe(item, directory=False)
                 or metadata_stat.st_size > 65536
             ):
                 warnings.append(item.name + " (небезопасный файл метаданных)")
@@ -260,12 +270,7 @@ def _list_backup_metadata() -> dict:
             archive = BACKUP_DIR / archive_name
             try:
                 archive_stat = archive.lstat()
-                available = (
-                    stat.S_ISREG(archive_stat.st_mode)
-                    and not stat.S_ISLNK(archive_stat.st_mode)
-                    and archive_stat.st_uid == 0
-                    and not archive_stat.st_mode & 0o077
-                )
+                available = _backup_path_is_safe(archive, directory=False)
             except FileNotFoundError:
                 available = False
             visible.append({
