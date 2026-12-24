@@ -1,3 +1,14 @@
+adguard-vpn-desktop (0.2.28) unstable; urgency=medium
+
+  * Redesign Applications routing controls: AUTO, SCRIPT preparation and Change system DNS ON/OFF are now on one page.
+  * Add one-confirmation SCRIPT preparation workflow: preflight TUN and DNS state; disconnect VPN if connected; create official route script if missing; restore wrapper-owned temporary DNS; enable and verify Change system DNS; set and verify SCRIPT.
+  * Keep the VPN disconnected after a successful switch and clearly direct the user to reconnect; preserve AUTO whole-system routing.
+  * Refuse active application sessions, unknown DNS state, non-TUN mode and pre-existing invalid scripts before changing system settings.
+  * Attempt to restore the previous DNS setting if the final SCRIPT switch fails.
+  * Add automated tests for the orchestration sequence and safe preflight behavior; manual Debian 13/CLI 1.9.4 and real traffic verification remain required.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Thu, 24 Dec 2026 20:10:00 +0300
+
 adguard-vpn-desktop (0.2.27) unstable; urgency=medium
 
   * Fix route-script creation compatibility: the official English CLI documentation uses create-route-script, while the current Russian documentation uses create-routes-script.
