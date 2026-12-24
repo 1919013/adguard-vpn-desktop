@@ -1579,3 +1579,21 @@ Acceptance criterion: after a successful backup creation, its entry appears in
 the Program tab's backup list without requiring manual filesystem intervention
 or an unnecessary administrator prompt. Listing failures must be diagnosed,
 not silently represented as “no backups”.
+
+### Applications tab — compact layout and more visible application rows (user report, 2026-12-24)
+
+The user reports that the Applications tab still shows only one application row at a time on a 1366×768 Debian 13/Cinnamon desktop. The screenshot shows oversized vertical spacing, a tall lower output panel and an expanded domain-exclusions section consuming space above the application catalog.
+
+- [x] Reduce the Applications tab's overall spacing and outer padding.
+- [x] Apply a compact 9 pt font and reduce button, entry and checkbox padding/heights within this tab.
+- [x] Reduce spacing and borders inside the routing and domain-exclusion sections.
+- [x] Collapse the domain-exclusions expander by default so the application catalog has more room; the section remains available on demand.
+- [x] Reduce the domain-exclusion list viewport while retaining scrolling.
+- [x] Reduce the lower diagnostic/output panel from 120–220 px to a compact 48–88 px range so it does not consume the space needed by the application list.
+- [x] Reduce per-application row spacing and shorten the stop-routing button label without changing its action.
+- [ ] Verify on Debian 13/Cinnamon at 1366×768 that several application rows are visible at once and the font remains readable.
+- [ ] Verify mouse-wheel and scrollbar scrolling within the application list and diagnostic/output area.
+- [ ] Verify the domain-exclusion section still expands, displays its controls and scrolls correctly.
+- [ ] Check the compact layout at smaller window sizes and confirm no buttons or status labels are clipped.
+
+Acceptance criterion: the Applications tab prioritizes the app catalog; several rows are visible without scrolling on a 1366×768 work area, while diagnostics and domain exclusions remain accessible when needed. Source changes alone do not count as manual desktop acceptance.
