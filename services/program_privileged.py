@@ -207,7 +207,7 @@ def _backup_path_is_safe(path: Path, *, directory: bool) -> bool:
         return False
     if info.st_mode & 0o022:
         return False
-    if not directory and path.suffix == ".tar.gz" and info.st_mode & 0o077:
+    if not directory and path.name.endswith(".tar.gz") and info.st_mode & 0o077:
         return False
     return True
 
