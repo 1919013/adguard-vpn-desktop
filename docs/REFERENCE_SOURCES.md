@@ -34,3 +34,9 @@ This design is materially different from AdGuard VPN CLI's `Change system DNS` m
 The existing helper's snapshot currently reads profile DNS fields (`ipv4.dns`, `ipv4.ignore-auto-dns`, `ipv4.dns-priority`, and IPv6 equivalents), not a complete snapshot of the effective live DNS state supplied by DHCP/RA. The helper also does not currently snapshot DNS search domains. Treat DHCP/RA restoration and split-DNS/search-domain preservation as open integration-test requirements, not as verified behavior.
 
 No NetworkManager profile, `/etc/resolv.conf`, DHCP client configuration or system resolver configuration should be permanently changed as part of this research note.
+
+
+## AdGuard VPN CLI route script (checked 2026-12-24)
+
+- https://adguard-vpn.com/kb/adguard-vpn-for-linux/features/traffic-routing-modes/ — Official AdGuard documentation for AUTO/SCRIPT/NONE routing. It documents the CLI command `adguardvpn-cli config create-route-script`, SCRIPT behavior and sample Linux route rules. The Russian translation currently shows a pluralized command spelling in one place; the English documentation and official CLI README use the singular `create-route-script`, which is the command used by this project.
+- https://github.com/AdguardTeam/AdGuardVPNCLI — Official AdGuard VPN CLI README lists `config create-route-script` as the route-script creation command.
