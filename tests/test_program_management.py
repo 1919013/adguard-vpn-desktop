@@ -204,21 +204,47 @@ class ProgramBackupValidationTests(unittest.TestCase):
         self.assertEqual(_version_from_output("version unavailable"), "unknown")
 
     def test_privileged_listing_returns_only_public_metadata(self):
-        records = [{
-            "id": "20261211T172042000229Z-v1.8.3",
-            "version": "1.8.3", "created_utc": "20261211T172042000229Z",
-            "sha256": "a" * 64, "archive": "20261211T172042000229Z-v1.8.3.tar.gz",
-            "available": True,
-        }]
-        with (
-            mock.patch.object(program_privileged, "_require_root"),
-            mock.patch.object(program_privileged, "_list_backups", return_value=records),
-        ):
-            # Listing now validates the filesystem directly; use a temp tree in
-            # the dedicated tests below rather than calling the legacy helper.
-            with mock.patch.object(program_privileged.BACKUP_DIR, "lstat", side_effect=FileNotFoundError):
+        with tempfile.TemporaryDirectory() as temp:
+            backup_dir = Path(temp) / "program-backups"
+            backup_dir.mkdir()
+            backup_id = "20261211T172042000229Z-v1.8.3"
+            archive_name = backup_id + ".tar.gz"
+            archive = backup_dir / archive_name
+            archive.write_bytes(b"private archive")
+            archive.chmod(0o600)
+            metadata = {
+                "schema": 1, "id": backup_id, "version": "1.8.3",
+                "created_utc": "20261211T172042000229Z",
+                "sha256": "a" * 64, "archive": archive_name,
+            }
+            (backup_dir / (backup_id + ".json")).write_text(json.dumps(metadata), encoding="utf-8")
+            with (
+                mock.patch.object(program_privileged, "_require_root"),
+                mock.patch.object(program_privileged, "BACKUP_DIR", backup_dir),
+                mock.patch.object(program_privileged, "_backup_path_is_safe", return_value=True),
+            ):
                 result = program_privileged._list_backup_metadata()
-        self.assertEqual(result, {"backups": [], "warnings": []})
+        self.assertEqual(result["backups"], [{
+            "id": backup_id, "version": "1.8.3",
+            "created_utc": "20261211T172042000229Z", "available": True,
+        }])
+        self.assertEqual(result["warnings"], [])
+        self.assertNotIn("sha256", result["backups"][0])
+        self.assertNotIn("archive", result["backups"][0])
+
+    def test_privileged_listing_reports_invalid_metadata_instead_of_silent_empty(self):
+        with tempfile.TemporaryDirectory() as temp:
+            backup_dir = Path(temp) / "program-backups"
+            backup_dir.mkdir()
+            (backup_dir / "broken.json").write_text('{"id":"../../etc/passwd"}', encoding="utf-8")
+            with (
+                mock.patch.object(program_privileged, "_require_root"),
+                mock.patch.object(program_privileged, "BACKUP_DIR", backup_dir),
+                mock.patch.object(program_privileged, "_backup_path_is_safe", return_value=True),
+            ):
+                result = program_privileged._list_backup_metadata()
+        self.assertEqual(result["backups"], [])
+        self.assertIn("broken.json", result["warnings"][0])
 
     def test_backup_and_restore_previous_installation(self):
         with tempfile.TemporaryDirectory() as temp:
