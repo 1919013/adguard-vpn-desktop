@@ -1,3 +1,15 @@
+## Version numbering and release identity — mandatory for every delivered build
+
+- [ ] Before changing any version, inspect the repository's existing Debian changelog, application version constant, Git tags and GitHub Releases.
+- [ ] Assign the next unused sequential wrapper version to every distinct build delivered to the user (for example, 0.2.23 → 0.2.24). Never reuse a previously delivered version number for changed package contents.
+- [ ] Keep the wrapper version synchronized in `config.py`, the first entry in `debian/changelog`, README status text, packaged metadata and the output .deb filename.
+- [ ] Keep the official AdGuard VPN CLI version clearly separate from the wrapper/package version in UI, logs, help and release notes.
+- [ ] Distinguish a CI artifact/development preview from a published GitHub Release and tag. Do not claim a release exists unless the corresponding tag and GitHub Release have been verified.
+- [ ] Record the exact source commit, workflow run, artifact ID, .deb SHA-256 and package metadata for every delivered build.
+- [ ] If a build is replaced after delivery, increment the wrapper version again; do not silently overwrite or reissue the same version.
+
+Acceptance criterion: every user-delivered .deb has a unique, monotonically increasing wrapper version, and all visible/package version sources agree.
+
 # Release completeness checklist
 
 This checklist is a release gate for every version of ADGuard VPN Desktop.
