@@ -94,6 +94,17 @@ class ProgramManagerTests(unittest.TestCase):
         factory.assert_called_once_with("/opt/adguardvpn_cli/adguardvpn-cli")
         service.disconnect.assert_called_once_with()
 
+    def test_backup_listing_reports_permission_denied_instead_of_empty_list(self):
+        directory = Path("/var/lib/adguard-vpn-desktop/program-backups")
+        with (
+            mock.patch.object(program_manager, "BACKUP_METADATA_DIR", directory),
+            mock.patch.object(Path, "lstat", side_effect=PermissionError("Permission denied")),
+        ):
+            items, error = program_manager.list_backups_with_status()
+        self.assertEqual(items, [])
+        self.assertIsNotNone(error)
+        self.assertIn("Permission denied", error)
+
     def test_backup_listing_reads_public_metadata_without_privileged_auth(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp) / "program-backups"
