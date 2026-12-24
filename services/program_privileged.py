@@ -197,18 +197,86 @@ def _list_backups() -> list[dict]:
 
 
 def _list_backup_metadata() -> dict:
-    """List only safe backup metadata through the privileged boundary."""
+    """Return a validated metadata-only view without exposing archive bytes.
+
+    This operation is invoked through a dedicated Polkit action that permits
+    active desktop users without an authentication prompt. It is deliberately
+    read-only: unlike backup creation, it never repairs/chmods directories.
+    """
     _require_root()
-    _ensure_backup_dir()
+    # Check every path component without following symlinks. Missing storage is
+    # a legitimate empty state; unsafe ownership/modes are reported explicitly.
+    for directory in (Path("/var"), Path("/var/lib"), BACKUP_DIR.parent, BACKUP_DIR):
+        try:
+            info = directory.lstat()
+        except FileNotFoundError:
+            return {"backups": [], "warnings": []}
+        except OSError as exc:
+            raise ProgramHelperError(f"Не удалось проверить {directory}: {exc}") from exc
+        if (
+            stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != 0 or info.st_mode & 0o022
+        ):
+            raise ProgramHelperError(
+                f"Каталог {directory} имеет небезопасный тип, владельца или права."
+            )
+
     visible = []
-    for item in _list_backups():
-        visible.append({
-            "id": item["id"],
-            "version": item["version"],
-            "created_utc": item.get("created_utc", "unknown"),
-            "available": item.get("available") is True,
-        })
-    return {"backups": visible}
+    warnings = []
+    try:
+        entries = sorted(BACKUP_DIR.iterdir(), key=lambda item: item.name, reverse=True)
+    except OSError as exc:
+        raise ProgramHelperError(f"Не удалось прочитать каталог резервных копий: {exc}") from exc
+
+    for item in entries:
+        if not item.name.endswith(".json"):
+            continue
+        try:
+            metadata_stat = item.lstat()
+            if (
+                stat.S_ISLNK(metadata_stat.st_mode)
+                or not stat.S_ISREG(metadata_stat.st_mode)
+                or metadata_stat.st_uid != 0
+                or metadata_stat.st_mode & 0o022
+                or metadata_stat.st_size > 65536
+            ):
+                warnings.append(item.name + " (небезопасный файл метаданных)")
+                continue
+            data = json.loads(item.read_text(encoding="utf-8"))
+            backup_id = data.get("id") if isinstance(data, dict) else None
+            archive_name = data.get("archive") if isinstance(data, dict) else None
+            if (
+                not isinstance(backup_id, str) or not BACKUP_ID_RE.fullmatch(backup_id)
+                or item.name != f"{backup_id}.json"
+                or data.get("schema") != 1
+                or archive_name != f"{backup_id}.tar.gz"
+                or not isinstance(data.get("version"), str)
+                or not isinstance(data.get("created_utc"), str)
+                or not isinstance(data.get("sha256"), str)
+                or not re.fullmatch(r"[0-9a-f]{64}", data["sha256"])
+            ):
+                warnings.append(item.name + " (некорректные поля метаданных)")
+                continue
+            archive = BACKUP_DIR / archive_name
+            try:
+                archive_stat = archive.lstat()
+                available = (
+                    stat.S_ISREG(archive_stat.st_mode)
+                    and not stat.S_ISLNK(archive_stat.st_mode)
+                    and archive_stat.st_uid == 0
+                    and not archive_stat.st_mode & 0o077
+                )
+            except FileNotFoundError:
+                available = False
+            visible.append({
+                "id": backup_id,
+                "version": data["version"],
+                "created_utc": data["created_utc"],
+                "available": available,
+            })
+        except (OSError, ValueError, TypeError) as exc:
+            warnings.append(item.name + " (" + str(exc) + ")")
+    return {"backups": visible, "warnings": warnings}
 
 
 def _verify_archive(backup_id: str) -> tuple[Path, dict]:
