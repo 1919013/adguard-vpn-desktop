@@ -1,3 +1,13 @@
+adguard-vpn-desktop (0.2.24) unstable; urgency=medium
+
+  * Compact the Applications tab for 1366x768 work areas: reduce tab typography, control heights, vertical spacing and section padding.
+  * Collapse domain exclusions by default and reduce the diagnostic/output viewport so the application catalog can show several rows at once.
+  * Keep diagnostics and domain exclusions available on demand; retain scrollable content.
+  * Record the sequential versioning rule and require a fresh version number for each user-delivered build; distinguish wrapper version from official AdGuard VPN CLI version.
+  * Manual Debian 13/Cinnamon visual and mouse-wheel acceptance remains required.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Thu, 24 Dec 2026 18:00:00 +0300
+
 adguard-vpn-desktop (0.2.23) unstable; urgency=medium
 
   * Add explicit confirmed AUTO/SCRIPT routing-mode controls to the Applications tab, with live config read-back, TUN/DNS prerequisites, route-script validation and refusal to switch while VPN is connected.
