@@ -22,3 +22,4 @@ tools/adguard-vpn-desktop-launcher-migrate usr/libexec
 tools/adguard-vpn-desktop-askpass usr/libexec
 docs/split-tunneling.md usr/share/doc/adguard-vpn-desktop
 tools/adguard-vpn-desktop-dns-status usr/libexec
+tools/adguard-vpn-desktop-backup-list usr/libexec
