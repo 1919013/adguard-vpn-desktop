@@ -27,6 +27,12 @@ class FakeCLI:
             )
         if args == ["status"]:
             return 0, "Connected to STOCKHOLM in TUN mode running on tun0" if self.connected else "Disconnected"
+        if args == ["disconnect"]:
+            self.connected = False
+            return 0, "Disconnected"
+        if args[:2] == ["config", "set-change-system-dns"]:
+            self.dns = args[2] == "on"
+            return 0, "OK"
         if args[:2] == ["config", "set-tun-routing-mode"]:
             self.mode = args[2]
             return 0, "OK"
@@ -39,6 +45,10 @@ class FakeDNSStatus:
 
     def status(self):
         return self.state
+
+    def restore(self):
+        self.state = {"active": False}
+        return {"restored": True}
 
 
 class RoutingModeControllerTests(unittest.TestCase):
@@ -59,6 +69,51 @@ class RoutingModeControllerTests(unittest.TestCase):
             self.assertTrue(data["route_script"]["ready"])
             self.assertFalse(data["temporary_dns_active"])
 
+    def test_prepare_script_mode_runs_disconnect_dns_on_create_and_script_in_one_flow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            cli = FakeCLI(mode="AUTO", dns=False, vpn="TUN", connected=True)
+            dns = FakeDNSStatus()
+            def runner(args, timeout=12):
+                if args == ["config", "create-route-script"]:
+                    cli.calls.append(list(args))
+                    path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+                    path.parent.mkdir(parents=True)
+                    path.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+                    path.chmod(0o700)
+                    return 0, "created"
+                return cli(args, timeout=timeout)
+            controller = RoutingModeController(runner, home=home, dns_client=dns)
+            result = controller.prepare_script_mode()
+            self.assertEqual(result["routing_mode"], "SCRIPT")
+            self.assertFalse(cli.connected)
+            self.assertTrue(cli.dns)
+            self.assertTrue(result["preparation"]["disconnected_vpn"])
+            self.assertTrue(result["preparation"]["created_route_script"])
+            self.assertTrue(result["preparation"]["enabled_change_system_dns"])
+            self.assertLess(cli.calls.index(["disconnect"]), cli.calls.index(["config", "set-change-system-dns", "on"]))
+            self.assertLess(cli.calls.index(["config", "set-change-system-dns", "on"]), cli.calls.index(["config", "set-tun-routing-mode", "SCRIPT"]))
+
+    def test_prepare_script_mode_does_not_change_anything_when_vpn_mode_is_socks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = FakeCLI(vpn="SOCKS", connected=True, dns=False)
+            controller = RoutingModeController(cli, home=Path(tmp), dns_client=FakeDNSStatus())
+            with self.assertRaises(CLISettingsError):
+                controller.prepare_script_mode()
+            self.assertTrue(cli.connected)
+            self.assertFalse(cli.dns)
+            self.assertNotIn(["disconnect"], cli.calls)
+
+    def test_prepare_script_mode_refuses_unknown_or_active_wrapper_dns_before_disconnect(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for state in ({"active": True}, {}):
+                cli = FakeCLI(connected=True, dns=False)
+                controller = RoutingModeController(cli, home=Path(tmp), dns_client=FakeDNSStatus(state))
+                with self.subTest(state=state):
+                    with self.assertRaises(CLISettingsError):
+                        controller.prepare_script_mode()
+                    self.assertTrue(cli.connected)
+                    self.assertNotIn(["disconnect"], cli.calls)
     def test_switches_to_script_only_after_prerequisite_checks_and_readback(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
