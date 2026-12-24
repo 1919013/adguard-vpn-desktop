@@ -1478,6 +1478,9 @@ promised VPN routing.
 - [x] Record the exact Telegram launch refusal observed on Debian 13/Cinnamon.
 - [x] Confirm that the current implementation refuses this unsupported launch
   path rather than silently starting Telegram outside the protected cgroup.
+- [x] Add a regression test proving a D-Bus-activatable application is refused
+  before any per-app VPN policy is installed and that the temporary session
+  record is cleaned up.
 - [ ] Investigate the actual Telegram desktop entry, D-Bus service activation
   metadata and systemd user-unit integration on the target Debian 13 system.
 - [ ] Design a safe D-Bus activation path that guarantees the activated process
@@ -1509,12 +1512,16 @@ conveniently scrolled with the mouse wheel; the user could navigate only with
 the keyboard Up/Down arrows. Long diagnostics are therefore difficult to read
 and inspect.
 
-- [ ] Increase the usable/minimum height of the lower message/output area while
-  preserving the application's layout on a 1366×768 work area.
-- [ ] Make the message/output area genuinely scrollable with the mouse wheel
-  when the pointer is over it.
-- [ ] Provide a visible, usable vertical scrollbar when content exceeds the
-  viewport; do not require keyboard arrow keys as the only navigation method.
+- [x] Increase the usable/minimum height of the lower message/output area
+  (minimum 120 px, maximum 220 px) while preserving the application's layout
+  on a 1366×768 work area; dialog default size is 760×520 with 300 px minimum
+  content height.
+- [x] Put the message/output area in a GTK ScrolledWindow with automatic
+  horizontal and always-visible vertical scrollbar policies.
+- [x] Provide a visible vertical scrollbar when content exceeds the viewport.
+- [ ] Verify with a mouse wheel on Debian 13/Cinnamon that wheel events over
+  the output area scroll its contents (source configuration alone is not
+  sufficient to claim desktop acceptance).
 - [ ] Ensure long messages wrap or otherwise remain fully accessible and are
   not clipped horizontally or vertically.
 - [ ] Verify that scrolling works with the mouse wheel, scrollbar dragging,
@@ -1536,6 +1543,16 @@ read-only listing and UI refresh as separate stages.
 
 - [ ] Reproduce on Debian 13/Cinnamon: create a backup, note the success result,
   then refresh/reopen the backup list and record whether it remains empty.
+- [x] Fix a silent-empty-list edge case: pathlib.Path.exists() can report False
+  for a permission-denied path, making an inaccessible root-owned backup
+  directory appear empty. The reader now uses lstat(), reports permission and
+  other filesystem errors, and checks /var/lib plus both application-owned
+  directory levels before reading metadata.
+- [x] Add an automated regression test proving PermissionError is surfaced
+  instead of being reported as “no backups”.
+- [ ] Verify the actual directory owner/modes and backup metadata on the user's
+  Debian PC; the code-side fix does not prove that the existing on-disk backup
+  files are valid or accessible.
 - [ ] Inspect the privileged backup helper's actual output and confirm whether
   it creates the archive and its corresponding metadata record.
 - [ ] Verify the metadata directory and files: expected path, ownership,
