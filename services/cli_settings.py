@@ -9,6 +9,7 @@ from pathlib import Path
 
 from core.commands import run_cli
 from services.polkit_dns import PolkitDNSClient
+from core.commands import disconnect_cli
 
 
 class CLISettingsError(RuntimeError):
@@ -77,6 +78,18 @@ def _require_disconnected(runner=run_cli) -> None:
         raise CLISettingsError(
             "CLI не подтвердил отключённое состояние VPN; режим не изменён."
         )
+
+
+def _vpn_connection_state(runner=run_cli) -> str:
+    code, output = runner(["status"], timeout=10)
+    clean = re.sub(r"\\x1b\\[[0-?]*[ -/]*[@-~]", "", output or "")
+    if code != 0:
+        return "unknown"
+    if re.search(r"(?im)^\\s*(?:VPN\\s+is\\s+)?Connected\\b", clean):
+        return "connected"
+    if re.search(r"(?im)^\\s*(?:VPN\\s+is\\s+)?Disconnected\\b", clean):
+        return "disconnected"
+    return "unknown"
 
 
 def route_script_status(home: Path | None = None) -> dict:
@@ -189,6 +202,7 @@ class RoutingModeController:
         else:
             script = route_script_status(self.home)
         result["route_script"] = script
+        result["vpn_connection"] = _vpn_connection_state(self.runner)
         try:
             dns_state = self.dns_client.status()
             result["temporary_dns_active"] = (
@@ -197,6 +211,94 @@ class RoutingModeController:
             )
         except Exception:
             result["temporary_dns_active"] = None
+        return result
+
+    def set_change_system_dns(self, enabled: bool) -> dict:
+        """Change the official CLI DNS ownership setting from this page."""
+        from modules.dns import DNSController
+        return DNSController(client=self.dns_client, cli_runner=self.runner).set_system_dns(enabled)
+
+    def prepare_script_mode(self) -> dict:
+        """Perform the complete, user-confirmed AUTO -> SCRIPT preparation.
+
+        Preflight first, then disconnect, create the official route script if
+        absent, transfer DNS ownership to the CLI, and finally switch mode.
+        If the final mode change fails after DNS was changed, restore the
+        previous CLI DNS setting when possible.
+        """
+        current = self.status()
+        if current["vpn_mode"] != "TUN":
+            raise CLISettingsError(
+                "Для раздельной маршрутизации нужен VPN mode TUN. Сейчас выбран "
+                + current["vpn_mode"] + ". Измените режим VPN на TUN в настройках CLI и повторите."
+            )
+        if current["routing_mode"] == "SCRIPT":
+            return current
+        if current.get("temporary_dns_active") is not False:
+            raise CLISettingsError(
+                "Состояние временного DNS оболочки активно или неизвестно. "
+                "Сначала восстановите исходный DNS во вкладке «DNS и защита»."
+            )
+        script = current["route_script"]
+        if not script["ready"] and "не найден" not in script["reason"].casefold():
+            raise CLISettingsError(
+                "Файл route script уже существует, но не прошёл проверку. "
+                "Оболочка не будет его перезаписывать. Подробности: " + script["reason"]
+            )
+
+        connection = current.get("vpn_connection", "unknown")
+        if connection == "unknown":
+            raise CLISettingsError("Не удалось достоверно определить состояние VPN; операция отменена.")
+        if connection == "connected":
+            code, output = disconnect_cli(runner=self.runner, timeout=45)
+            if code:
+                raise CLISettingsError(
+                    "Не удалось отключить VPN; остальные настройки не менялись. "
+                    + (output or f"код {code}")
+                )
+        _require_disconnected(self.runner)
+
+        if not script["ready"]:
+            try:
+                script = self.create_route_script()
+            except Exception as exc:
+                raise CLISettingsError(
+                    "VPN отключён, но создать route script не удалось. "
+                    "Настройки DNS и режим маршрутизации не менялись. " + str(exc)
+                ) from exc
+
+        dns_was_enabled = current["change_system_dns"]
+        if not dns_was_enabled:
+            try:
+                self.set_change_system_dns(True)
+            except Exception as exc:
+                raise CLISettingsError(
+                    "Route script подготовлен, но включить Change system DNS не удалось. "
+                    "Режим остался прежним. " + str(exc)
+                ) from exc
+
+        try:
+            result = self.set_mode("SCRIPT")
+        except Exception as exc:
+            if not dns_was_enabled:
+                try:
+                    self.set_change_system_dns(False)
+                except Exception as rollback_exc:
+                    raise CLISettingsError(
+                        "Не удалось переключить режим SCRIPT: " + str(exc)
+                        + ". Также не удалось вернуть Change system DNS в OFF: "
+                        + str(rollback_exc)
+                    ) from exc
+            raise CLISettingsError(
+                "Подготовка остановлена: " + str(exc)
+                + (" Change system DNS возвращён в исходное состояние." if not dns_was_enabled else "")
+            ) from exc
+        result["preparation"] = {
+            "disconnected_vpn": connection == "connected",
+            "created_route_script": not current["route_script"]["ready"],
+            "enabled_change_system_dns": not dns_was_enabled,
+            "mode": "SCRIPT",
+        }
         return result
 
     def set_mode(self, target: str) -> dict:
