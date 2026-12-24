@@ -1,3 +1,13 @@
+adguard-vpn-desktop (0.2.27) unstable; urgency=medium
+
+  * Fix route-script creation compatibility: the official English CLI documentation uses create-route-script, while the current Russian documentation uses create-routes-script.
+  * Try the documented alternative only when the first command fails and the expected script file remains absent; never overwrite or retry after a file appears.
+  * Validate the generated script path, file type, executable/readable permissions and /bin/sh syntax before permitting SCRIPT mode.
+  * Add regression coverage for the plural-command fallback; preserve AUTO and never change VPN mode or connection as a side effect.
+  * Manual verification against the user's installed AdGuard VPN CLI 1.9.4 remains required.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Thu, 24 Dec 2026 19:40:00 +0300
+
 adguard-vpn-desktop (0.2.26) unstable; urgency=medium
 
   * Add an Applications-tab action to create the missing route script using the official AdGuard VPN CLI command config create-route-script.
