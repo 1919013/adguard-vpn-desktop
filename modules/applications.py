@@ -297,7 +297,7 @@ def build_applications_tab():
         if response != Gtk.ResponseType.OK:
             return
         create_route_script_button.set_sensitive(False)
-        routing_status.set_text("Запускаю штатную команду CLI: config create-route-script…")
+        routing_status.set_text("Пробую документированные команды создания route script CLI…")
 
         def worker():
             try:
