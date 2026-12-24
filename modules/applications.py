@@ -254,7 +254,8 @@ def build_applications_tab():
         )
         routing_status.set_text(
             f"Текущий режим: {mode_name}. {explanation}\n"
-            f"VPN mode: {data['vpn_mode']}; Change system DNS: {dns_text}; {dns_gui_text}.\n{script_text}"
+            f"VPN: {data.get('vpn_connection', 'неизвестно')}; VPN mode: {data['vpn_mode']}; "
+            f"Change system DNS: {dns_text}; {dns_gui_text}.\n{script_text}"
         )
         routing_auto.set_sensitive(mode_name != "AUTO" and not mode_change_pending)
         routing_script.set_sensitive(mode_name != "SCRIPT" and not mode_change_pending)
