@@ -82,6 +82,25 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
         with self.assertRaises(SplitTunnelRuntimeError):
             read_cli_split_tunnel_config(lambda args, timeout=12: (0, "connected"))
 
+    def test_refuses_dbus_activated_app_before_any_vpn_policy_is_applied(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from services.split_tunnel_runtime import SplitTunnelRuntime
+
+        runtime = SplitTunnelRuntime.__new__(SplitTunnelRuntime)
+        runtime._sessions = {}
+        runtime._sessions_lock = threading.Lock()
+        runtime._already_running = mock.Mock(return_value=False)
+        app = SimpleNamespace(
+            desktop_id="org.telegram.desktop",
+            dbus_activatable=True,
+        )
+        with self.assertRaises(SplitTunnelRuntimeError) as raised:
+            runtime.launch(app)
+        self.assertIn("D-Bus activation", str(raised.exception))
+        runtime._already_running.assert_called_once_with(app)
+        self.assertEqual(runtime._sessions, {})
+
     def test_status_parser_requires_connected_tun_interface(self):
         parser = VPNStatusWatcher._active_interface
         self.assertEqual(parser(0, "Connected to Riga running on tun0"), "tun0")
