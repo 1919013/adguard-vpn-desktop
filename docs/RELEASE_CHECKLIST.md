@@ -1625,3 +1625,27 @@ The user tested wrapper version 0.2.24. The Applications/routing status panel re
 - [ ] Confirm AUTO remains unchanged and system-wide VPN routing continues to work after a failed SCRIPT switch.
 
 Acceptance criterion: SCRIPT mode can be enabled only with a verified, user-approved route script compatible with the installed official CLI; the GUI must not assume that a nonexistent default path is configured.
+
+### Backup creation/listing still fails on Debian 13 — permission denied (manual test, 2026-12-24)
+
+The user reports that the Program tab shows:
+`Список резервных копий недоступен. Не удалось проверить каталог резервных копий: [Errno 13] Отказано в доступе: '/var/lib/adguard-vpn-desktop/program-backups'`
+The UI additionally states that archives and system-directory permissions are not opened to ordinary users.
+
+Code review of the 0.2.24 branch found a likely design mismatch:
+- `modules/program.py` refreshes the list through `program_manager.list_backups_with_status()`.
+- `services/program_manager.py` attempts to `lstat()` and traverse `/var/lib/adguard-vpn-desktop/program-backups` as the desktop user, then deliberately reports permission errors.
+- `services/program_privileged.py` already contains `_list_backup_metadata()`, which runs as root, ensures the directory layout, and returns only minimal metadata (ID, version, timestamp, availability) without exposing archive contents.
+- The existing privileged metadata-listing path is not currently used by the GUI refresh path. Thus a root-only or previously mis-permissioned parent directory can still make the unprivileged UI list fail even though a safe privileged metadata operation exists.
+
+Required follow-up:
+- [x] Record screenshot/error and identify the unprivileged-vs-privileged listing mismatch.
+- [ ] Trace the program-helper CLI dispatch and wire GUI refresh to the safe metadata-only privileged operation, or provide an equally safe noninteractive metadata broker; do not grant the desktop user access to archives.
+- [ ] Ensure listing does not unnecessarily prompt for administrator authentication on every refresh; assess Polkit policy/caching and cancellation behavior.
+- [ ] Verify helper creates/repairs root-owned state and backup directories with safe searchable permissions, without following symlinks or weakening archive permissions.
+- [ ] Verify backup creation registers metadata atomically and list refresh immediately shows the new backup.
+- [ ] Verify existing backups created before the fix are discoverable; report corrupt/invalid metadata instead of silently presenting an empty list.
+- [ ] Verify restore still requires authorization and validates archive checksum and contents.
+- [ ] Manual Debian 13 test: create two backups, refresh repeatedly, reboot, list, restore a selected backup, and confirm archive files remain inaccessible to the ordinary user.
+
+Acceptance criterion: backup creation, metadata listing and restore work end-to-end; ordinary user can view only validated backup metadata, while archive bytes and privileged filesystem operations remain root-protected.
