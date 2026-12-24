@@ -234,10 +234,10 @@ class RoutingModeController:
             )
         if current["routing_mode"] == "SCRIPT":
             return current
-        if current.get("temporary_dns_active") is not False:
+        if current.get("temporary_dns_active") not in (True, False):
             raise CLISettingsError(
-                "Состояние временного DNS оболочки активно или неизвестно. "
-                "Сначала восстановите исходный DNS во вкладке «DNS и защита»."
+                "Не удалось достоверно определить состояние временного DNS оболочки; "
+                "операция отменена без изменения настроек."
             )
         script = current["route_script"]
         if not script["ready"] and "не найден" not in script["reason"].casefold():
@@ -268,14 +268,16 @@ class RoutingModeController:
                 ) from exc
 
         dns_was_enabled = current["change_system_dns"]
-        if not dns_was_enabled:
-            try:
-                self.set_change_system_dns(True)
-            except Exception as exc:
-                raise CLISettingsError(
-                    "Route script подготовлен, но включить Change system DNS не удалось. "
-                    "Режим остался прежним. " + str(exc)
-                ) from exc
+        try:
+            # set_system_dns(True) also restores a wrapper-owned temporary DNS
+            # transaction, even if the CLI setting already reads ON.
+            self.set_change_system_dns(True)
+        except Exception as exc:
+            raise CLISettingsError(
+                "Route script подготовлен, но включить Change system DNS "
+                "или восстановить временный DNS не удалось. Режим остался прежним. "
+                + str(exc)
+            ) from exc
 
         try:
             result = self.set_mode("SCRIPT")
