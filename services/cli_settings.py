@@ -110,11 +110,50 @@ def route_script_status(home: Path | None = None) -> dict:
     return {"path": str(path), "ready": True, "reason": ""}
 
 
+def create_route_script(home: Path | None = None, runner=run_cli) -> dict:
+    """Create the official route script using AdGuard VPN CLI's own command.
+
+    Never overwrite an existing file. The CLI is responsible for creating the
+    script with its documented permissions and template.
+    """
+    base = Path(home) if home is not None else Path.home()
+    path = base / ".local/share/adguardvpn-cli/setup_routes.sh"
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise CLISettingsError("Не удалось проверить путь route script: " + str(exc)) from exc
+    else:
+        raise CLISettingsError(
+            f"Файл уже существует: {path}. Оболочка не перезаписывает его. "
+            "Проверьте или отредактируйте существующий скрипт вручную."
+        )
+
+    code, output = runner(["config", "create-route-script"], timeout=30)
+    if code:
+        raise CLISettingsError(
+            "Официальная команда AdGuard VPN CLI не смогла создать route script: "
+            + (output or f"код {code}")
+        )
+    result = route_script_status(base)
+    if not result["ready"]:
+        raise CLISettingsError(
+            "CLI сообщил об успешном создании, но проверка скрипта не пройдена: "
+            + result["reason"]
+        )
+    return result
+
+
 class RoutingModeController:
     def __init__(self, runner=run_cli, home: Path | None = None, dns_client=None):
         self.runner = runner
         self.home = home
         self.dns_client = dns_client or PolkitDNSClient()
+
+    def create_route_script(self) -> dict:
+        """Create the missing route script via the official CLI command."""
+        return create_route_script(self.home, self.runner)
 
     def status(self) -> dict:
         result = _read_config(self.runner)
