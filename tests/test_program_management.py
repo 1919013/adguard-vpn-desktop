@@ -207,20 +207,18 @@ class ProgramBackupValidationTests(unittest.TestCase):
         records = [{
             "id": "20261211T172042000229Z-v1.8.3",
             "version": "1.8.3", "created_utc": "20261211T172042000229Z",
-            "sha256": "a" * 64, "archive": "private.tar.gz", "available": True,
+            "sha256": "a" * 64, "archive": "20261211T172042000229Z-v1.8.3.tar.gz",
+            "available": True,
         }]
         with (
             mock.patch.object(program_privileged, "_require_root"),
-            mock.patch.object(program_privileged, "_ensure_backup_dir"),
             mock.patch.object(program_privileged, "_list_backups", return_value=records),
         ):
-            result = program_privileged._list_backup_metadata()
-        self.assertEqual(result["backups"], [{
-            "id": records[0]["id"], "version": "1.8.3",
-            "created_utc": records[0]["created_utc"], "available": True,
-        }])
-        self.assertNotIn("sha256", result["backups"][0])
-        self.assertNotIn("archive", result["backups"][0])
+            # Listing now validates the filesystem directly; use a temp tree in
+            # the dedicated tests below rather than calling the legacy helper.
+            with mock.patch.object(program_privileged.BACKUP_DIR, "lstat", side_effect=FileNotFoundError):
+                result = program_privileged._list_backup_metadata()
+        self.assertEqual(result, {"backups": [], "warnings": []})
 
     def test_backup_and_restore_previous_installation(self):
         with tempfile.TemporaryDirectory() as temp:
