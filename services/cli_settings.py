@@ -200,7 +200,7 @@ class RoutingModeController:
             if not script["ready"]:
                 raise CLISettingsError(
                     script["reason"] + " Оболочка не создаёт и не изменяет route script автоматически. "
-                    "Создайте и настройте его отдельно штатной командой AdGuard VPN CLI."
+                    "Используйте кнопку «Создать route script через CLI» на этой вкладке, затем проверьте и настройте файл."
                 )
         _require_disconnected(self.runner)
         code, output = self.runner(
