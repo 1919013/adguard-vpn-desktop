@@ -1609,3 +1609,19 @@ The user reports that the Applications tab still shows only one application row 
 - [ ] Check the compact layout at smaller window sizes and confirm no buttons or status labels are clipped.
 
 Acceptance criterion: the Applications tab prioritizes the app catalog; several rows are visible without scrolling on a 1366×768 work area, while diagnostics and domain exclusions remain accessible when needed. Source changes alone do not count as manual desktop acceptance.
+
+### SCRIPT mode cannot be enabled — missing route script (manual test, 2026-12-24)
+
+The user tested wrapper version 0.2.24. The Applications/routing status panel reports:
+
+`Route script не готов: Файл route script не найден: [Errno 2] Нет такого файла или каталога: '/home/vk/.local/share/adguardvpn-cli/setup_routes.sh'`
+
+- [x] Record the exact failure and expected path.
+- [ ] Verify the official AdGuard VPN CLI's supported route-script location and required script contract for the installed CLI version; do not assume the wrapper's default path is valid.
+- [ ] Decide and document how the user can select or configure an existing executable route script; avoid silently creating or overwriting user scripts.
+- [ ] Ensure SCRIPT readiness reports the actual configured path and a clear actionable instruction when absent.
+- [ ] Test switching AUTO → SCRIPT with a valid script, including executable permissions and required routing behavior.
+- [ ] Test that missing, empty, non-executable, malformed, or unsupported scripts block the switch without changing the CLI mode.
+- [ ] Confirm AUTO remains unchanged and system-wide VPN routing continues to work after a failed SCRIPT switch.
+
+Acceptance criterion: SCRIPT mode can be enabled only with a verified, user-approved route script compatible with the installed official CLI; the GUI must not assume that a nonexistent default path is configured.
