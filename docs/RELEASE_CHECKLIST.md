@@ -1649,3 +1649,22 @@ Required follow-up:
 - [ ] Manual Debian 13 test: create two backups, refresh repeatedly, reboot, list, restore a selected backup, and confirm archive files remain inaccessible to the ordinary user.
 
 Acceptance criterion: backup creation, metadata listing and restore work end-to-end; ordinary user can view only validated backup metadata, while archive bytes and privileged filesystem operations remain root-protected.
+
+### 0.2.25 — privileged backup metadata listing fix (2026-12-24)
+
+- [x] GUI no longer traverses `/var/lib/adguard-vpn-desktop/program-backups` as the desktop user.
+- [x] Add a dedicated `adguard-vpn-desktop-backup-list` root helper and package it under `/usr/libexec`.
+- [x] Add dedicated Polkit action `org.adguard-vpn-desktop.backup-list` with `allow_active=yes`; it returns metadata only and should not prompt for an administrator password during ordinary refresh.
+- [x] Listing is read-only and does not chmod/create/repair backup directories.
+- [x] Validate root-owned directories, metadata files and private archive files; reject symlinks and unsafe modes.
+- [x] Return warnings for malformed metadata instead of silently treating corrupt entries as no backups.
+- [x] Keep create/update/restore under the existing authenticated program-management action.
+- [x] GUI validates the helper's JSON response before populating the backup selector.
+- [x] Add automated tests for metadata-only output, malformed metadata reporting, helper errors and GUI-side response validation.
+- [ ] Verify package installs the helper and Polkit policy correctly on Debian 13.
+- [ ] On the user's Debian system, create at least two backups, refresh repeatedly without an authentication prompt, and confirm both appear.
+- [ ] Reboot and confirm backups remain listed.
+- [ ] Restore a selected backup; confirm checksum/structure validation and automatic rollback backup behavior.
+- [ ] Confirm ordinary user cannot read archive bytes and that existing pre-fix backups are discovered.
+
+Acceptance criterion: create, list and restore work end-to-end on Debian 13; metadata refresh is noninteractive for an active local user, while archive contents and all mutations remain protected.
