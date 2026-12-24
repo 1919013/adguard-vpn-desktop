@@ -1685,3 +1685,22 @@ Acceptance criterion: create, list and restore work end-to-end on Debian 13; met
 - [ ] Confirm per-app routing tests against real applications only after SCRIPT route behavior is proven.
 
 Acceptance criterion: GUI can create the official CLI route script without overwriting user data; SCRIPT is enabled only after script validation and manual confirmation that the generated route logic is suitable. Do not mark real split tunneling as complete until traffic tests pass.
+
+### 0.2.27 — route-script creation command compatibility (2026-12-24)
+
+The user reports that the route script still does not work. In 0.2.26 the GUI's “Создать route script” button invoked only `adguardvpn-cli config create-route-script`. Current official documentation is inconsistent:
+- English documentation specifies `config create-route-script`.
+- Russian documentation specifies `config create-routes-script`.
+The user's installed CLI is reported as 1.9.4; the actual accepted spelling must be confirmed on that machine.
+
+- [x] Try the English singular command first.
+- [x] If it fails and the expected script path is still absent, try the Russian documentation's plural command.
+- [x] Never try the second command if the first command has created any file; never overwrite an existing script.
+- [x] Verify generated file is a regular file, readable/executable and valid under `/bin/sh -n`.
+- [x] Add regression test for plural-command fallback.
+- [ ] On Debian 13 with the user's AdGuard VPN CLI 1.9.4, press “Создать route script”; confirm which command succeeds and that `~/.local/share/adguardvpn-cli/setup_routes.sh` appears.
+- [ ] Inspect the generated script and determine whether it contains a usable route policy for the wrapper's per-application policy-routing design; CLI creation alone does not prove selected-app traffic works.
+- [ ] Switch AUTO → SCRIPT only after reviewing the generated script, TUN/DNS prerequisites and disconnect state; reconnect manually and verify route changes on connect/disconnect.
+- [ ] Verify selected applications reach VPN and unselected applications remain direct; verify AUTO restore still routes the whole system through VPN.
+
+Acceptance criterion: on the user's installed CLI version, the GUI can create and validate the official route script using the accepted CLI command; SCRIPT mode and actual per-app traffic must be separately verified before being declared working.
