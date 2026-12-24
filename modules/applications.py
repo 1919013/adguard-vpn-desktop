@@ -246,6 +246,8 @@ def build_applications_tab():
         dns_text = "включён" if data["change_system_dns"] else "выключен"
         script = data["route_script"]
         script_text = "Route script найден, исполняемый и прошёл проверку синтаксиса." if script["ready"] else "Route script не готов: " + script["reason"]
+        vpn_state = data.get("vpn_connection", "unknown")
+        vpn_text = "подключён" if vpn_state == "connected" else "отключён" if vpn_state == "disconnected" else "состояние неизвестно"
         temporary_dns = data.get("temporary_dns_active")
         dns_gui_text = (
             "временный DNS оболочки активен" if temporary_dns is True else
@@ -254,7 +256,7 @@ def build_applications_tab():
         )
         routing_status.set_text(
             f"Текущий режим: {mode_name}. {explanation}\n"
-            f"VPN: {data.get('vpn_connection', 'неизвестно')}; VPN mode: {data['vpn_mode']}; "
+            f"VPN: {vpn_text}; VPN mode: {data['vpn_mode']}; "
             f"Change system DNS: {dns_text}; {dns_gui_text}.\n{script_text}"
         )
         routing_auto.set_sensitive(mode_name != "AUTO" and not mode_change_pending)
@@ -443,6 +445,11 @@ def build_applications_tab():
     def set_dns_setting(enabled):
         nonlocal mode_change_pending
         if mode_change_pending:
+            return
+        if active_apps:
+            routing_status.set_text(
+                "Сначала остановите защищённые приложения: изменение DNS во время их работы запрещено."
+            )
             return
         mode_change_pending = True
         for button in (routing_refresh, routing_auto, dns_on_button, dns_off_button, routing_script):
