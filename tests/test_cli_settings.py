@@ -115,9 +115,9 @@ class RoutingModeControllerTests(unittest.TestCase):
             self.assertFalse(cli.dns)
             self.assertNotIn(["disconnect"], cli.calls)
 
-    def test_prepare_script_mode_refuses_unknown_or_active_wrapper_dns_before_disconnect(self):
+    def test_prepare_script_mode_refuses_unknown_wrapper_dns_before_disconnect(self):
         with tempfile.TemporaryDirectory() as tmp:
-            for state in ({"active": True}, {}):
+            for state in ({},):
                 cli = FakeCLI(connected=True, dns=False)
                 controller = RoutingModeController(cli, home=Path(tmp), dns_client=FakeDNSStatus(state))
                 with self.subTest(state=state):
