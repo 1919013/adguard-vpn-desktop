@@ -61,10 +61,12 @@ def build_applications_tab():
     routing_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
     routing_refresh = Gtk.Button(label="Обновить режим")
     routing_auto = Gtk.Button(label="Переключить на AUTO")
-    routing_script = Gtk.Button(label="Переключить на SCRIPT")
+    routing_script = Gtk.Button(label="Подготовить SCRIPT")
+    dns_on_button = Gtk.Button(label="DNS ON")
+    dns_off_button = Gtk.Button(label="DNS OFF")
     create_route_script_button = Gtk.Button(label="Создать route script")
     create_route_script_button.set_tooltip_text("Создать отсутствующий скрипт штатной командой AdGuard VPN CLI; существующий файл не перезаписывается.")
-    for button in (routing_refresh, routing_auto, routing_script, create_route_script_button):
+    for button in (routing_refresh, routing_auto, dns_on_button, dns_off_button, routing_script):
         routing_actions.pack_start(button, False, False, 0)
     routing_content.pack_start(routing_actions, False, False, 0)
     root.pack_start(routing_box, False, False, 0)
@@ -377,9 +379,98 @@ def build_applications_tab():
             routing_status.set_text(routing_status.get_text() + "\nРежим изменён и подтверждён CLI. Теперь вручную подключитесь к VPN.")
         return False
 
+    def prepare_script_clicked(*_):
+        nonlocal mode_change_pending
+        if mode_change_pending:
+            return
+        if active_apps:
+            routing_status.set_text("Сначала остановите приложения, запущенные через эту вкладку.")
+            return
+        dialog = Gtk.MessageDialog(
+            transient_for=root.get_toplevel() if isinstance(root.get_toplevel(), Gtk.Window) else None,
+            flags=Gtk.DialogFlags.MODAL, message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.CANCEL, text="Подготовить SCRIPT автоматически?",
+        )
+        dialog.format_secondary_text(
+            "Программа отключит VPN, создаст route script при необходимости, включит Change system DNS и переключит режим на SCRIPT. После завершения VPN останется отключённым — подключите его на вкладке «Подключение». Требуется режим VPN TUN."
+        )
+        dialog.add_button("Продолжить", Gtk.ResponseType.OK)
+        response = dialog.run()
+        dialog.destroy()
+        if response != Gtk.ResponseType.OK:
+            return
+        mode_change_pending = True
+        for button in (routing_refresh, routing_auto, dns_on_button, dns_off_button, routing_script):
+            button.set_sensitive(False)
+        for controls in launch_controls.values():
+            controls[0].set_sensitive(False)
+            controls[1].set_sensitive(False)
+        routing_status.set_text("Подготовка SCRIPT: проверяю настройки и выполняю необходимые действия…")
+        def worker():
+            try:
+                data = routing_controller.prepare_script_mode()
+                GLib.idle_add(script_preparation_finished, data, None)
+            except Exception as exc:
+                try:
+                    data = routing_controller.status()
+                except Exception:
+                    data = None
+                GLib.idle_add(script_preparation_finished, data, str(exc))
+        threading.Thread(target=worker, name="adguard-script-mode-prepare", daemon=True).start()
+
+    def script_preparation_finished(data, error):
+        nonlocal mode_change_pending
+        mode_change_pending = False
+        if data is not None:
+            render_routing_status(data, None)
+        else:
+            render_routing_status(None, error)
+        refresh_launch_controls()
+        if error:
+            routing_status.set_text("Не удалось подготовить SCRIPT: " + error)
+        else:
+            routing_status.set_text("SCRIPT включён и подтверждён CLI. Теперь подключите VPN на вкладке «Подключение».")
+        for button in (routing_refresh, routing_auto, dns_on_button, dns_off_button, routing_script):
+            button.set_sensitive(True)
+        return False
+
+    def set_dns_setting(enabled):
+        nonlocal mode_change_pending
+        if mode_change_pending:
+            return
+        mode_change_pending = True
+        for button in (routing_refresh, routing_auto, dns_on_button, dns_off_button, routing_script):
+            button.set_sensitive(False)
+        routing_status.set_text("Проверяю DNS и применяю настройку…")
+        def worker():
+            try:
+                result = routing_controller.set_change_system_dns(enabled)
+                data = routing_controller.status()
+                GLib.idle_add(dns_setting_finished, data, result, None)
+            except Exception as exc:
+                try:
+                    data = routing_controller.status()
+                except Exception:
+                    data = None
+                GLib.idle_add(dns_setting_finished, data, str(exc))
+        threading.Thread(target=worker, name="adguard-dns-mode-setting", daemon=True).start()
+
+    def dns_setting_finished(data, result, error):
+        nonlocal mode_change_pending
+        mode_change_pending = False
+        if data is not None:
+            render_routing_status(data, None)
+        refresh_launch_controls()
+        routing_status.set_text("Настройка DNS не изменена: " + error if error else "Change system DNS: " + ("ON" if result.get("change_system_dns") else "OFF") + ".")
+        for button in (routing_refresh, routing_auto, dns_on_button, dns_off_button, routing_script):
+            button.set_sensitive(True)
+        return False
+
     routing_refresh.connect("clicked", refresh_routing_mode)
     routing_auto.connect("clicked", lambda *_: change_routing_mode("AUTO"))
-    routing_script.connect("clicked", lambda *_: change_routing_mode("SCRIPT"))
+    routing_script.connect("clicked", prepare_script_clicked)
+    dns_on_button.connect("clicked", lambda *_: set_dns_setting(True))
+    dns_off_button.connect("clicked", lambda *_: set_dns_setting(False))
     create_route_script_button.connect("clicked", create_route_script_clicked)
 
     def refresh_launch_controls():
