@@ -432,8 +432,12 @@ def build_applications_tab():
             routing_status.set_text("Не удалось подготовить SCRIPT: " + error)
         else:
             routing_status.set_text("SCRIPT включён и подтверждён CLI. Теперь подключите VPN на вкладке «Подключение».")
-        for button in (routing_refresh, routing_auto, dns_on_button, dns_off_button, routing_script):
-            button.set_sensitive(True)
+        routing_refresh.set_sensitive(True)
+        dns_on_button.set_sensitive(True)
+        dns_off_button.set_sensitive(True)
+        if data is None:
+            routing_auto.set_sensitive(False)
+            routing_script.set_sensitive(False)
         return False
 
     def set_dns_setting(enabled):
@@ -464,8 +468,12 @@ def build_applications_tab():
             render_routing_status(data, None)
         refresh_launch_controls()
         routing_status.set_text("Настройка DNS не изменена: " + error if error else "Change system DNS: " + ("ON" if result.get("change_system_dns") else "OFF") + ".")
-        for button in (routing_refresh, routing_auto, dns_on_button, dns_off_button, routing_script):
-            button.set_sensitive(True)
+        routing_refresh.set_sensitive(True)
+        dns_on_button.set_sensitive(True)
+        dns_off_button.set_sensitive(True)
+        if data is None:
+            routing_auto.set_sensitive(False)
+            routing_script.set_sensitive(False)
         return False
 
     routing_refresh.connect("clicked", refresh_routing_mode)
