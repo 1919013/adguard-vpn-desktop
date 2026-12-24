@@ -1,3 +1,13 @@
+adguard-vpn-desktop (0.2.25) unstable; urgency=medium
+
+  * Fix backup listing on root-protected /var/lib paths using a dedicated read-only privileged metadata helper.
+  * Add a dedicated Polkit action with allow_active=yes that returns only validated backup IDs, versions, timestamps and archive availability; it never returns archive bytes.
+  * Validate root ownership, file types, metadata schema, archive permissions and report malformed metadata instead of silently hiding it.
+  * Keep backup creation, update and restore behind the existing authenticated program-management action.
+  * Manual Debian 13 verification of create, refresh, reboot persistence and restore remains required.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Thu, 24 Dec 2026 18:30:00 +0300
+
 adguard-vpn-desktop (0.2.24) unstable; urgency=medium
 
   * Compact the Applications tab for 1366x768 work areas: reduce tab typography, control heights, vertical spacing and section padding.
