@@ -279,13 +279,9 @@ def build_applications_tab():
             routing_status.set_text("Сначала закройте все приложения, запущенные через эту вкладку, и дождитесь очистки их VPN-маршрутизации.")
             return
         detail = (
-            "AUTO направляет системный трафик через VPN. SCRIPT передаёт управление "
-            "маршрутами пользовательскому route script и меняет модель работы VPN. "
-            "Для SCRIPT необходимы TUN, Change system DNS: on и уже созданный "
-            "исполняемый и синтаксически корректный ~/.local/share/adguardvpn-cli/setup_routes.sh. "
-            "Оболочка не создаёт и не редактирует этот файл.\n\n"
-            "Перед изменением VPN должен быть отключён. После смены режима подключитесь "
-            "к VPN вручную и проверьте маршруты. Продолжить?"
+            "AUTO направляет весь системный трафик через VPN. Программа сама "
+            "отключит VPN перед переключением, если он сейчас подключён. После "
+            "переключения подключите VPN заново. Продолжить?"
         )
         dialog = Gtk.MessageDialog(
             transient_for=root.get_toplevel() if isinstance(root.get_toplevel(), Gtk.Window) else None,
@@ -309,7 +305,7 @@ def build_applications_tab():
         routing_status.set_text(f"Устанавливаю {target} и проверяю результат…")
         def worker():
             try:
-                data = routing_controller.set_mode(target)
+                data = routing_controller.prepare_auto_mode() if target == "AUTO" else routing_controller.set_mode(target)
                 GLib.idle_add(mode_change_finished, data, None)
             except Exception as exc:
                 GLib.idle_add(mode_change_finished, None, str(exc))
