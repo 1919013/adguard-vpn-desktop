@@ -1704,3 +1704,33 @@ The user's installed CLI is reported as 1.9.4; the actual accepted spelling must
 - [ ] Verify selected applications reach VPN and unselected applications remain direct; verify AUTO restore still routes the whole system through VPN.
 
 Acceptance criterion: on the user's installed CLI version, the GUI can create and validate the official route script using the accepted CLI command; SCRIPT mode and actual per-app traffic must be separately verified before being declared working.
+
+### 0.2.28 — one-page, one-action SCRIPT setup and routing UX (2026-12-24)
+
+User feedback: the previous workflow was too complicated. Users should not have to navigate between Applications and DNS tabs or manually remember the sequence “disconnect VPN → set Change system DNS ON → create route script → switch SCRIPT”. This is a release-blocking usability defect.
+
+**One-page Applications tab**
+- [x] Put AUTO, SCRIPT preparation, Change system DNS ON and OFF, and refresh controls together in the Applications tab.
+- [x] Replace the separate manual “create route script” step with the main “Подготовить SCRIPT” action; it creates the official script only if missing and never overwrites an existing file.
+- [x] Show VPN connection state, VPN mode, CLI DNS state, wrapper temporary-DNS state and route-script validation beside the controls.
+- [x] Keep AUTO directly accessible on the same page; AUTO continues to mean whole-system VPN routing.
+- [x] Keep explicit confirmation before making the multi-step change.
+- [x] Disable conflicting controls while an operation is running; refuse while protected app sessions are active.
+- [x] Add direct DNS ON/OFF controls on this same page; route through the existing DNS ownership-transfer logic and verify the CLI read-back.
+- [x] Do not require the user to visit the DNS tab to restore a wrapper-owned temporary DNS transaction: SCRIPT preparation reconciles/restores it automatically, and blocks only if its state is unknown.
+- [x] Preflight VPN mode TUN and DNS-state readability before disconnecting or changing settings.
+- [x] If VPN is connected, disconnect it through the shared CLI lifecycle function and verify disconnection before continuing.
+- [x] Create the official route script if absent; reject an existing invalid file without overwriting it.
+- [x] Enable Change system DNS ON and verify it; then switch to SCRIPT and verify the actual CLI config.
+- [x] If SCRIPT mode change fails after this workflow changed DNS from OFF to ON, attempt to restore the original DNS OFF setting and report rollback failures.
+- [x] Keep VPN disconnected after successful mode switch; clearly tell the user to reconnect on the Connection tab.
+- [x] Add automated tests for successful end-to-end sequence, disconnect order, DNS ON before SCRIPT, TUN preflight, active/unknown temporary DNS behavior and no changes on failed preflight.
+- [ ] Manual Debian 13 / AdGuard VPN CLI 1.9.4 test: from AUTO with VPN connected and DNS OFF, press only “Подготовить SCRIPT”; confirm it disconnects, creates script if missing, restores wrapper temporary DNS if active, turns DNS ON and sets SCRIPT.
+- [ ] Repeat from disconnected state, from DNS already ON, and when route script already exists.
+- [ ] Verify failures leave the mode unchanged and report exact stage; verify DNS rollback when mode switch fails.
+- [ ] Reconnect VPN and confirm status shows SCRIPT and the actual TUN interface.
+- [ ] Verify two or more supported apps can simultaneously use VPN; verify unselected applications remain direct.
+- [ ] Verify AUTO button on the same page restores system-wide VPN behavior.
+- [ ] Test all controls at 1366×768; no horizontal clipping, no hidden controls, progress/status text remains readable.
+
+Acceptance criterion: ordinary user needs one explicit confirmation and one click to prepare SCRIPT from AUTO; no manual visit to the DNS tab and no manual pre-disconnect/DNS/script sequence. Real multi-app traffic must still pass the separate Debian integration tests before split tunneling is called complete.
