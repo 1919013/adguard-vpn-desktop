@@ -65,8 +65,6 @@ def build_applications_tab():
     routing_script = Gtk.Button(label="Подготовить SCRIPT")
     dns_on_button = Gtk.Button(label="DNS ON")
     dns_off_button = Gtk.Button(label="DNS OFF")
-    create_route_script_button = Gtk.Button(label="Создать route script")
-    create_route_script_button.set_tooltip_text("Создать отсутствующий скрипт штатной командой AdGuard VPN CLI; существующий файл не перезаписывается.")
     for button in (routing_refresh, routing_auto, dns_on_button, dns_off_button, routing_script):
         routing_actions.pack_start(button, False, False, 0)
     routing_content.pack_start(routing_actions, False, False, 0)
@@ -261,10 +259,6 @@ def build_applications_tab():
         )
         routing_auto.set_sensitive(mode_name != "AUTO" and not mode_change_pending)
         routing_script.set_sensitive(mode_name != "SCRIPT" and not mode_change_pending)
-        create_route_script_button.set_sensitive(
-            not script["ready"] and "не найден" in script["reason"].casefold()
-            and not mode_change_pending
-        )
         return False
 
     def refresh_routing_mode(*_):
@@ -278,57 +272,6 @@ def build_applications_tab():
             except Exception as exc:
                 GLib.idle_add(render_routing_status, None, str(exc))
         threading.Thread(target=worker, name="adguard-routing-mode-read", daemon=True).start()
-
-    def create_route_script_clicked(*_):
-        if mode_change_pending:
-            routing_status.set_text("Дождитесь завершения переключения режима.")
-            return
-        dialog = Gtk.MessageDialog(
-            transient_for=root.get_toplevel() if isinstance(root.get_toplevel(), Gtk.Window) else None,
-            flags=Gtk.DialogFlags.MODAL,
-            message_type=Gtk.MessageType.QUESTION,
-            buttons=Gtk.ButtonsType.CANCEL,
-            text="Создать route script штатной командой AdGuard VPN CLI?",
-        )
-        dialog.format_secondary_text(
-            "CLI создаст файл ~/.local/share/adguardvpn-cli/setup_routes.sh "
-            "с собственными правами и шаблоном. Существующие файлы оболочка не "
-            "перезаписывает. После создания проверьте содержимое скрипта: режим "
-            "SCRIPT передаёт ему управление системными маршрутами. Создание файла "
-            "само по себе ещё не включает SCRIPT и не меняет текущий режим VPN."
-        )
-        dialog.add_button("Создать", Gtk.ResponseType.OK)
-        response = dialog.run()
-        dialog.destroy()
-        if response != Gtk.ResponseType.OK:
-            return
-        create_route_script_button.set_sensitive(False)
-        routing_status.set_text("Пробую документированные команды создания route script CLI…")
-
-        def worker():
-            try:
-                script = routing_controller.create_route_script()
-                data = routing_controller.status()
-                GLib.idle_add(route_script_created, data, script, None)
-            except Exception as exc:
-                GLib.idle_add(route_script_created, None, None, str(exc))
-
-        threading.Thread(
-            target=worker, name="adguard-route-script-create", daemon=True
-        ).start()
-
-    def route_script_created(data, script, error):
-        if error:
-            routing_status.set_text("Не удалось создать route script: " + error)
-            create_route_script_button.set_sensitive(True)
-        else:
-            render_routing_status(data, None)
-            routing_status.set_text(
-                routing_status.get_text()
-                + "\nRoute script создан штатной командой CLI: " + script["path"]
-                + ". Проверьте его содержимое и настройте нужные маршруты; режим VPN не изменён."
-            )
-        return False
 
     def change_routing_mode(target):
         nonlocal mode_change_pending
