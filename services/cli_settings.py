@@ -218,6 +218,26 @@ class RoutingModeController:
         from modules.dns import DNSController
         return DNSController(client=self.dns_client, cli_runner=self.runner).set_system_dns(enabled)
 
+    def prepare_auto_mode(self) -> dict:
+        """Switch back to whole-system AUTO routing with automatic disconnect."""
+        current = self.status()
+        if current["routing_mode"] == "AUTO":
+            return current
+        connection = current.get("vpn_connection", "unknown")
+        if connection == "unknown":
+            raise CLISettingsError("Не удалось достоверно определить состояние VPN; режим AUTO не изменён.")
+        if connection == "connected":
+            code, output = disconnect_cli(runner=self.runner, timeout=45)
+            if code:
+                raise CLISettingsError(
+                    "Не удалось отключить VPN; режим AUTO не изменён. "
+                    + (output or f"код {code}")
+                )
+        _require_disconnected(self.runner)
+        result = self.set_mode("AUTO")
+        result["preparation"] = {"disconnected_vpn": connection == "connected", "mode": "AUTO"}
+        return result
+
     def prepare_script_mode(self) -> dict:
         """Perform the complete, user-confirmed AUTO -> SCRIPT preparation.
 
