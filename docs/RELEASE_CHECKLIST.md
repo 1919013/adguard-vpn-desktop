@@ -1668,3 +1668,20 @@ Acceptance criterion: backup creation, metadata listing and restore work end-to-
 - [ ] Confirm ordinary user cannot read archive bytes and that existing pre-fix backups are discovered.
 
 Acceptance criterion: create, list and restore work end-to-end on Debian 13; metadata refresh is noninteractive for an active local user, while archive contents and all mutations remain protected.
+
+
+### 0.2.26 — create missing route script through official CLI command (2026-12-24)
+
+- [x] Confirm official AdGuard VPN documentation specifies `adguardvpn-cli config create-route-script` for creating the route script with proper permissions.
+- [x] Add an explicit, confirmed GUI action on the Applications tab to run that command as the desktop user.
+- [x] Never overwrite an existing script; refuse if any filesystem object already occupies the expected path.
+- [x] After CLI reports success, verify the expected file exists, is a regular non-symlink file, non-empty, readable/executable and passes `/bin/sh -n`.
+- [x] Creating the file does not change AUTO/SCRIPT, connect/disconnect VPN, or modify the route script contents.
+- [x] Add tests for successful CLI creation, no-overwrite, and CLI success without a valid output file.
+- [ ] Install 0.2.26 on Debian 13 and verify the button creates `~/.local/share/adguardvpn-cli/setup_routes.sh` with the official CLI's permissions and contents.
+- [ ] Inspect generated script content and confirm it provides the intended routing semantics for the user's multi-app workflow; do not assume that an empty/default template is sufficient.
+- [ ] Verify the official CLI accepts SCRIPT mode with the generated script while disconnected, then reconnect manually.
+- [ ] Verify TUN reconnect, interface changes, disconnect cleanup, DNS behavior and actual traffic routing; ensure AUTO can be restored safely.
+- [ ] Confirm per-app routing tests against real applications only after SCRIPT route behavior is proven.
+
+Acceptance criterion: GUI can create the official CLI route script without overwriting user data; SCRIPT is enabled only after script validation and manual confirmation that the generated route logic is suitable. Do not mark real split tunneling as complete until traffic tests pass.
