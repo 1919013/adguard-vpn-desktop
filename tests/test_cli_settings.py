@@ -94,6 +94,17 @@ class RoutingModeControllerTests(unittest.TestCase):
             self.assertLess(cli.calls.index(["disconnect"]), cli.calls.index(["config", "set-change-system-dns", "on"]))
             self.assertLess(cli.calls.index(["config", "set-change-system-dns", "on"]), cli.calls.index(["config", "set-tun-routing-mode", "SCRIPT"]))
 
+    def test_prepare_script_mode_restores_wrapper_dns_automatically(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            cli = FakeCLI(dns=True)
+            self.make_script(home)
+            dns = FakeDNSStatus({"active": True})
+            controller = RoutingModeController(cli, home=home, dns_client=dns)
+            result = controller.prepare_script_mode()
+            self.assertEqual(result["routing_mode"], "SCRIPT")
+            self.assertFalse(dns.state["active"])
+            self.assertTrue(cli.dns)
     def test_prepare_script_mode_does_not_change_anything_when_vpn_mode_is_socks(self):
         with tempfile.TemporaryDirectory() as tmp:
             cli = FakeCLI(vpn="SOCKS", connected=True, dns=False)
