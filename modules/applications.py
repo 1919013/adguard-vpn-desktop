@@ -62,7 +62,8 @@ def build_applications_tab():
     routing_refresh = Gtk.Button(label="Обновить режим")
     routing_auto = Gtk.Button(label="Переключить на AUTO")
     routing_script = Gtk.Button(label="Переключить на SCRIPT")
-    create_route_script_button = Gtk.Button(label="Создать route script через CLI")
+    create_route_script_button = Gtk.Button(label="Создать route script")
+    create_route_script_button.set_tooltip_text("Создать отсутствующий скрипт штатной командой AdGuard VPN CLI; существующий файл не перезаписывается.")
     for button in (routing_refresh, routing_auto, routing_script, create_route_script_button):
         routing_actions.pack_start(button, False, False, 0)
     routing_content.pack_start(routing_actions, False, False, 0)
