@@ -68,6 +68,53 @@ class RoutingModeControllerTests(unittest.TestCase):
             self.assertEqual(result["routing_mode"], "SCRIPT")
             self.assertIn(["config", "set-tun-routing-mode", "SCRIPT"], cli.calls)
 
+    def test_create_route_script_uses_official_cli_command_and_checks_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            cli = FakeCLI()
+            def runner(args, timeout=12):
+                cli.calls.append(list(args))
+                if args == ["config", "create-route-script"]:
+                    path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+                    path.parent.mkdir(parents=True)
+                    path.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+                    path.chmod(0o700)
+                    return 0, "Route script created"
+                return cli(args, timeout=timeout)
+            controller = RoutingModeController(runner, home=home, dns_client=FakeDNSStatus())
+            result = controller.create_route_script()
+            self.assertTrue(result["ready"])
+            self.assertEqual(
+                cli.calls, [["config", "create-route-script"]]
+            )
+            self.assertTrue(Path(result["path"]).stat().st_mode & 0o100)
+
+    def test_create_route_script_never_overwrites_existing_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = self.make_script(home)
+            before = path.read_text(encoding="utf-8")
+            cli = FakeCLI()
+            controller = RoutingModeController(cli, home=home, dns_client=FakeDNSStatus())
+            with self.assertRaises(CLISettingsError):
+                controller.create_route_script()
+            self.assertEqual(path.read_text(encoding="utf-8"), before)
+            self.assertNotIn(["config", "create-route-script"], cli.calls)
+
+    def test_create_route_script_rejects_cli_success_without_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            cli = FakeCLI()
+            def runner(args, timeout=12):
+                cli.calls.append(list(args))
+                if args == ["config", "create-route-script"]:
+                    return 0, "OK"
+                return cli(args, timeout=timeout)
+            controller = RoutingModeController(runner, home=home, dns_client=FakeDNSStatus())
+            with self.assertRaises(CLISettingsError):
+                controller.create_route_script()
+            self.assertNotIn(["config", "set-tun-routing-mode", "SCRIPT"], cli.calls)
+
     def test_refuses_script_without_existing_route_script(self):
         with tempfile.TemporaryDirectory() as tmp:
             cli = FakeCLI()
