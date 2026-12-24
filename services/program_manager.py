@@ -15,6 +15,7 @@ from core.vpn import VPNService
 
 CLI_NAME = "adguardvpn-cli"
 PROGRAM_HELPER = "/usr/libexec/adguard-vpn-desktop-program-helper"
+BACKUP_LIST_HELPER = "/usr/libexec/adguard-vpn-desktop-backup-list"
 BACKUP_METADATA_DIR = Path("/var/lib/adguard-vpn-desktop/program-backups")
 VERSION_RE = re.compile(r"(?<![0-9])v?([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-+][0-9A-Za-z.-]+)?)")
 
@@ -151,6 +152,11 @@ def _run_privileged(operation: str, backup_id: str | None = None) -> tuple[int, 
     return _run(argv, timeout=960)
 
 
+def list_backups_privileged() -> tuple[int, str]:
+    """Read validated backup metadata through a dedicated read-only root helper."""
+    return _run(["pkexec", BACKUP_LIST_HELPER], timeout=30)
+
+
 def create_backup() -> tuple[int, str]:
     return _run_privileged("backup")
 
@@ -180,78 +186,49 @@ def _safe_backup_path(path: Path, *, directory: bool, private: bool = False) -> 
 
 
 def list_backups_with_status() -> tuple[list[dict], str | None]:
-    """Read public backup metadata without administrator authentication.
+    """Read validated public metadata through the read-only privileged helper.
 
-    Report malformed/unreadable metadata rather than silently presenting an
-    empty list when backup records exist. Archives remain root-only.
+    The desktop user never traverses /var/lib or reads metadata/archive files
+    directly. The dedicated Polkit action is allow_active=yes because this
+    operation returns only a small, validated metadata projection.
     """
-    directory = BACKUP_METADATA_DIR
-    # Path.exists() may return False for permission-denied paths on supported
-    # Python versions. That made an inaccessible root-owned directory look
-    # exactly like an empty backup directory in the GUI.
-    try:
-        directory.lstat()
-    except FileNotFoundError:
-        return [], None
-    except OSError as exc:
-        return [], "Не удалось проверить каталог резервных копий: " + str(exc)
-
-    # Check every directory traversed by the unprivileged reader. In
-    # particular, a mode-0700 state directory must be reported as inaccessible
-    # rather than silently treated as an empty list.
-    for ancestor in (directory.parent.parent, directory.parent, directory):
-        if not _safe_backup_path(ancestor, directory=True):
-            return [], (
-                "Каталог резервных копий или один из родительских каталогов "
-                "имеет небезопасного владельца или права: " + str(ancestor)
-            )
-
-    results = []
-    skipped = []
-    try:
-        entries = sorted(directory.glob("*.json"), reverse=True)
-    except OSError as exc:
-        return [], "Не удалось прочитать список резервных копий: " + str(exc)
-    for metadata_path in entries:
-        if not _safe_backup_path(metadata_path, directory=False):
-            skipped.append(metadata_path.name + " (небезопасный тип, владелец или права)")
-            continue
+    code, output = list_backups_privileged()
+    if code != 0:
         try:
-            if metadata_path.stat().st_size > 65536:
-                skipped.append(metadata_path.name + " (слишком большой файл)")
-                continue
-            item = json.loads(metadata_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError, TypeError) as exc:
-            skipped.append(metadata_path.name + " (" + str(exc) + ")")
-            continue
+            payload = json.loads(output) if output else {}
+        except ValueError:
+            payload = {}
+        return [], payload.get("error") or output or f"Не удалось прочитать резервные копии (код {code})."
+    try:
+        payload = json.loads(output)
+    except (TypeError, ValueError):
+        return [], "Помощник списка резервных копий вернул некорректный ответ."
+    if not isinstance(payload, dict) or not isinstance(payload.get("backups"), list):
+        return [], "Помощник списка резервных копий вернул данные неизвестного формата."
+    backups = []
+    for item in payload["backups"]:
         if not isinstance(item, dict):
-            skipped.append(metadata_path.name + " (ожидался JSON-объект)")
             continue
         backup_id = item.get("id")
         version = item.get("version")
         created_utc = item.get("created_utc")
-        archive_name = item.get("archive")
         if (
             not isinstance(backup_id, str)
             or not re.fullmatch(r"[0-9]{8}T[0-9]{12}Z-v[0-9A-Za-z.+_-]+", backup_id)
-            or metadata_path.name != f"{backup_id}.json"
             or not isinstance(version, str)
             or not isinstance(created_utc, str)
-            or archive_name != f"{backup_id}.tar.gz"
-            or not isinstance(item.get("sha256"), str)
-            or not re.fullmatch(r"[0-9a-f]{64}", item["sha256"])
+            or not isinstance(item.get("available"), bool)
         ):
-            skipped.append(metadata_path.name + " (поля или идентификатор не соответствуют схеме)")
             continue
-        archive = directory / archive_name
-        available = _safe_backup_path(archive, directory=False, private=True)
-        results.append({
+        backups.append({
             "id": backup_id, "version": version,
-            "created_utc": created_utc, "available": available,
+            "created_utc": created_utc, "available": item["available"],
         })
-    if not results and skipped:
-        return [], "Найдены файлы описания резервных копий, но ни один не прошёл проверку: " + "; ".join(skipped[:5])
-    return results, None
+    warnings = payload.get("warnings", [])
+    if warnings:
+        return backups, "Некоторые записи резервных копий пропущены: " + "; ".join(str(x) for x in warnings[:5])
+    return backups, None
+
 
 def list_backups() -> list[dict]:
     """Backward-compatible metadata listing; archives remain root-only."""
