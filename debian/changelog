@@ -1,3 +1,13 @@
+adguard-vpn-desktop (0.2.29) unstable; urgency=medium
+
+  * Supersede the previously delivered 0.2.28 preview after its GTK startup crash caused by a stale signal connection to the removed standalone route-script button.
+  * Remove the dangling callback hookup; keep the one-page AUTO/SCRIPT and DNS controls unchanged.
+  * Add structural regression coverage for removed widget references and all signal receivers in the Applications-tab builder.
+  * Add a version-consistency test for config.py, the Debian changelog and both README development headings.
+  * CI and exact Debian package inspection are required; live Debian 13/Cinnamon, Polkit, DNS, routing and multi-application acceptance remain pending.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Fri, 25 Dec 2026 14:30:00 +0300
+
 adguard-vpn-desktop (0.2.28) unstable; urgency=medium
 
   * Redesign Applications routing controls: AUTO, SCRIPT preparation and Change system DNS ON/OFF are now on one page.
