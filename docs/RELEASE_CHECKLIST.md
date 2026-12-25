@@ -1748,3 +1748,25 @@ Acceptance criterion: ordinary user needs one explicit confirmation and one clic
 - [ ] Manual Debian 13/Cinnamon acceptance remains mandatory, including CLI 1.9.4 sequence and actual traffic tests.
 
 Build artifact: `17785553785`; .deb SHA-256: `056d4b6c45dc2ba5008a6677f4ea4e6467e026832d35b2e20d6741231721cf03`.
+
+### 0.2.28 — application startup crash from stale route-script button reference (user reproduction, 2026-12-25)
+
+The user ran `adguard-vpn-desktop` on Debian 13 and the application exited before showing its main window. The traceback ends at `modules/applications.py:430`:
+
+```text
+create_route_script_button.connect("clicked", create_route_script_clicked)
+NameError: name 'create_route_script_button' is not defined
+```
+
+Source inspection of PR #21 branch `fix/0.2.12-launcher-cli-metadata-parser` confirms the stale connection remains in `modules/applications.py`: the current Applications tab defines the combined SCRIPT preparation controls and no longer defines `create_route_script_button`, but still tries to connect its clicked signal. This is a confirmed application-startup regression, not a Polkit/password-dialog failure.
+
+- [ ] Remove the obsolete signal connection and any now-unused callback/reference, without restoring the removed separate route-script button.
+- [ ] Add a regression test or startup smoke test that builds the Applications tab and catches undefined/stale widget references.
+- [ ] Add a GUI startup smoke test that constructs the main window (with GTK/display test support where feasible), not merely Python byte-compilation.
+- [ ] Run the complete unit test suite, static checks and Debian package build on the corrected commit.
+- [ ] Inspect the built .deb and verify the installed `modules/applications.py` no longer contains the stale reference.
+- [ ] On Debian 13/Cinnamon, launch from terminal and from the Cinnamon menu; confirm the main window opens without a traceback and that the Polkit dialog is only requested when a privileged action actually needs it.
+- [ ] Verify the Applications tab still exposes the intended one-page AUTO/SCRIPT and DNS controls; do not reintroduce the obsolete standalone route-script button.
+- [ ] Re-run a full application-startup check after packaging and before offering the next development artifact.
+
+Acceptance criterion: the application opens normally on Debian 13/Cinnamon; building the Applications tab cannot fail because of a removed widget; no password prompt is expected merely to open the application.
