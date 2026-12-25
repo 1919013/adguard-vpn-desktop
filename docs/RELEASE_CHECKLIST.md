@@ -1760,8 +1760,8 @@ NameError: name 'create_route_script_button' is not defined
 
 Source inspection of PR #21 branch `fix/0.2.12-launcher-cli-metadata-parser` confirms the stale connection remains in `modules/applications.py`: the current Applications tab defines the combined SCRIPT preparation controls and no longer defines `create_route_script_button`, but still tries to connect its clicked signal. This is a confirmed application-startup regression, not a Polkit/password-dialog failure.
 
-- [ ] Remove the obsolete signal connection and any now-unused callback/reference, without restoring the removed separate route-script button.
-- [ ] Add a regression test or startup smoke test that builds the Applications tab and catches undefined/stale widget references.
+- [x] Remove the obsolete signal connection; keep the one-page SCRIPT preparation control and do not restore the separate route-script button.
+- [x] Add a regression test that parses the Applications tab builder and verifies connected widgets are defined; specifically rejects the removed route-script button/callback references.
 - [ ] Add a GUI startup smoke test that constructs the main window (with GTK/display test support where feasible), not merely Python byte-compilation.
 - [ ] Run the complete unit test suite, static checks and Debian package build on the corrected commit.
 - [ ] Inspect the built .deb and verify the installed `modules/applications.py` no longer contains the stale reference.
