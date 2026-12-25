@@ -427,7 +427,6 @@ def build_applications_tab():
     routing_script.connect("clicked", prepare_script_clicked)
     dns_on_button.connect("clicked", lambda *_: set_dns_setting(True))
     dns_off_button.connect("clicked", lambda *_: set_dns_setting(False))
-    create_route_script_button.connect("clicked", create_route_script_clicked)
 
     def refresh_launch_controls():
         for desktop_id, pair in launch_controls.items():
