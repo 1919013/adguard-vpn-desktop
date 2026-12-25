@@ -1770,3 +1770,17 @@ Source inspection of PR #21 branch `fix/0.2.12-launcher-cli-metadata-parser` con
 - [ ] Re-run a full application-startup check after packaging and before offering the next development artifact.
 
 Acceptance criterion: the application opens normally on Debian 13/Cinnamon; building the Applications tab cannot fail because of a removed widget; no password prompt is expected merely to open the application.
+
+
+## 0.2.29 replacement build audit — 2026-12-25
+
+- [x] Confirm the previously delivered 0.2.28 package version and preserve sequential versioning: replacement is 0.2.29.
+- [x] Remove the stale Applications-tab signal hookup to the deleted standalone route-script button.
+- [x] Add an AST regression test for the removed callback and undefined signal receivers.
+- [x] Add automated consistency checks for APP_VERSION, Debian changelog and both README development headings.
+- [ ] Python 3.11/3.13 complete test matrix on the exact 0.2.29 commit.
+- [ ] Debian package workflow succeeds for the exact 0.2.29 commit.
+- [ ] Inspect the exact 0.2.29 .deb metadata, contents, launcher, Python compilation and stale-reference absence; record SHA-256 and artifact ID.
+- [ ] Install and launch the exact package on Debian 13/Cinnamon; verify no startup traceback and that Polkit appears only for privileged actions.
+- [ ] Complete the remaining real-system acceptance items in this checklist. CI and package inspection do not prove DNS, routing, split-tunnel, backup/restore or desktop integration behavior.
+- [ ] Do not merge PR #21 or create a release tag without separate explicit approval.
