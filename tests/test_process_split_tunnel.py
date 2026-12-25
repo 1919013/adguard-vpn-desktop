@@ -19,9 +19,18 @@ class SplitTunnelPrimitiveTests(unittest.TestCase):
         self.assertEqual(
             build_scoped_launch_command(["/usr/bin/firefox", "--new-window"], "org.mozilla.firefox"),
             ["systemd-run", "--user", "--scope", "--collect", "--unit",
-             "adguard-vpn-org.mozilla.firefox.scope", "--slice", "app.slice", "--",
+             "adguard-vpn-org.mozilla.firefox-7d0c67a410.scope", "--slice", "app.slice", "--",
              "/usr/bin/firefox", "--new-window"],
         )
+
+    def test_long_desktop_ids_get_distinct_scope_names(self):
+        first = "org.example." + ("shared-prefix-" * 8) + "One"
+        second = "org.example." + ("shared-prefix-" * 8) + "Two"
+        first_unit = build_scoped_launch_command(["/bin/true"], first)[5]
+        second_unit = build_scoped_launch_command(["/bin/true"], second)[5]
+        self.assertNotEqual(first_unit, second_unit)
+        self.assertLessEqual(len(first_unit), 80)
+        self.assertLessEqual(len(second_unit), 80)
 
     def test_flatpak_command_is_wrapped_without_losing_arguments(self):
         command = ["flatpak", "run", "com.google.Chrome", "--incognito"]

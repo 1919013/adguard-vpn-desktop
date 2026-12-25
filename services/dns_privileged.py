@@ -35,6 +35,11 @@ class DNSHelperError(RuntimeError):
     pass
 
 
+class DNSLockBusy(DNSHelperError):
+    """Another DNS operation currently owns the exclusive runtime lock."""
+    pass
+
+
 def _run(argv: list[str], *, runner: Callable = subprocess.run) -> tuple[int, str]:
     try:
         result = runner(argv, text=True, stdout=subprocess.PIPE,
@@ -75,14 +80,22 @@ class TemporaryDNSHelper:
         fd = os.open(lock_path, flags, 0o600)
         try:
             info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode) or info.st_uid != self.state_owner():
-                raise DNSHelperError("Небезопасный файл блокировки DNS.")
+        except OSError as exc:
+            os.close(fd)
+            raise DNSHelperError(f"Не удалось проверить файл блокировки DNS: {exc}") from exc
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != self.state_owner():
+            os.close(fd)
+            raise DNSHelperError("Небезопасный файл блокировки DNS.")
+        try:
             os.fchmod(fd, 0o600)
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return fd
-        except Exception:
+        except BlockingIOError as exc:
             os.close(fd)
-            raise DNSHelperError("Другая операция DNS уже выполняется или файл блокировки небезопасен.")
+            raise DNSLockBusy("Другая операция DNS уже выполняется; watchdog повторит проверку.") from exc
+        except OSError as exc:
+            os.close(fd)
+            raise DNSHelperError(f"Не удалось получить безопасную блокировку DNS: {exc}") from exc
+        return fd
 
     def _exec(self, argv: list[str]) -> str:
         code, output = _run(argv, runner=self.runner)
@@ -97,6 +110,8 @@ class TemporaryDNSHelper:
             raise DNSHelperError("NetworkManager CLI (nmcli) не найден.")
         if not self.which("nft"):
             raise DNSHelperError("nftables (nft) не найден; безопасная DNS-защита недоступна.")
+        if not self.which("getent"):
+            raise DNSHelperError("getent не найден; невозможно проверить работу системного DNS.")
 
     def _read_state(self) -> dict | None:
         try:
@@ -138,25 +153,26 @@ class TemporaryDNSHelper:
             except FileNotFoundError:
                 pass
 
-    def _vpn_interface(self, uid: int | None = None) -> str | None:
+    def _vpn_status(self, uid: int | None = None) -> tuple[str, str | None]:
+        """Return connected/disconnected/unknown; never equate a failed probe with disconnect."""
         if uid is None:
             state = self._read_state()
             uid = state.get("vpn_uid") if state else None
         if uid is None:
             raw_uid = os.environ.get("PKEXEC_UID")
             if raw_uid is None or not raw_uid.isdigit():
-                return None
+                return "unknown", None
             uid = int(raw_uid)
         try:
             account = pwd.getpwuid(int(uid))
         except (KeyError, TypeError, ValueError):
-            return None
+            return "unknown", None
         if int(uid) == 0:
             command = ["adguardvpn-cli", "status"]
         else:
             runuser = self.which("runuser")
             if not runuser:
-                return None
+                return "unknown", None
             runtime_dir = f"/run/user/{int(uid)}"
             command = [
                 runuser, "-u", account.pw_name, "--", "env",
@@ -169,10 +185,19 @@ class TemporaryDNSHelper:
             ]
         code, output = _run(command, runner=self.runner)
         if code:
-            return None
+            return "unknown", None
         clean = re.sub(r"\x1b\[[0-9;]*m", "", output)
         match = re.search(r"Connected to .+?running on ([A-Za-z0-9_.:-]+)", clean, re.I)
-        return match.group(1) if match else None
+        if match:
+            return "connected", match.group(1)
+        if re.search(r"^\s*(?:(?:AdGuard VPN|VPN)\s+is\s+)?(?:disconnected|not connected)[.!]?\s*$",
+                     clean, re.I | re.M):
+            return "disconnected", None
+        return "unknown", None
+
+    def _vpn_interface(self, uid: int | None = None) -> str | None:
+        state, interface = self._vpn_status(uid)
+        return interface if state == "connected" else None
 
     def _active_devices(self) -> list[tuple[str, str, str]]:
         output = self._exec([
@@ -195,19 +220,6 @@ class TemporaryDNSHelper:
             if uuid and uuid != "--":
                 devices.append((device, kind.casefold(), uuid))
         return devices
-
-    def _connection_settings(self, uuid: str) -> dict:
-        fields = ("ipv4.dns", "ipv4.ignore-auto-dns", "ipv4.dns-priority", "ipv6.dns", "ipv6.ignore-auto-dns", "ipv6.dns-priority")
-        output = self._exec(["nmcli", "--colors", "no", "--terse", "--escape", "no",
-                             "--fields", ",".join(fields), "connection", "show", "uuid", uuid])
-        values = {}
-        for line in output.splitlines():
-            if ":" in line:
-                key, value = line.split(":", 1)
-                values[key] = value
-        if set(values) != set(fields):
-            raise DNSHelperError(f"Не удалось полностью сохранить DNS-параметры подключения {uuid}.")
-        return values
 
     def _verify_device_dns(self, device: str, expected: list[str]):
         output = self._exec([
@@ -286,8 +298,25 @@ class TemporaryDNSHelper:
             sock.settimeout(timeout)
             sock.sendto(packet, target)
             response, _ = sock.recvfrom(4096)
-        if len(response) < 12 or int.from_bytes(response[:2], "big") != packet_id or not (response[2] & 0x80):
-            raise DNSHelperError(f"DNS-сервер {server} не вернул корректный DNS-ответ.")
+        if (
+            len(response) < 12
+            or int.from_bytes(response[:2], "big") != packet_id
+            or not (response[2] & 0x80)
+            or (response[3] & 0x0F) != 0
+            or int.from_bytes(response[6:8], "big") < 1
+        ):
+            raise DNSHelperError(
+                f"DNS-сервер {server} не вернул успешный ответ с записью для example.com."
+            )
+
+    def _verify_system_resolution(self):
+        """Verify that the host's configured resolver can resolve a real domain."""
+        code, output = _run(["getent", "ahosts", "example.com"], runner=self.runner)
+        if code != 0 or not output.strip():
+            raise DNSHelperError(
+                "Системный DNS не смог разрешить example.com после применения настроек. "
+                "Исходные DNS будут восстановлены. " + (output or f"Код getent: {code}")
+            )
 
     def apply(self, *, provider: str, servers: list[str], tunnel: str) -> dict:
         self._require_root()
@@ -321,12 +350,11 @@ class TemporaryDNSHelper:
         for device, kind, uuid in self._active_devices():
             snapshots.append({
                 "device": device, "type": kind, "uuid": uuid,
-                "settings": self._connection_settings(uuid),
             })
         if not snapshots:
             raise DNSHelperError("Не найдено активных Ethernet/Wi-Fi подключений для временного DNS.")
         state = {
-            "owner": "adguard-vpn-desktop-dns", "version": 1,
+            "owner": "adguard-vpn-desktop-dns", "version": 2,
             "provider": provider, "servers": normalized, "tunnel": tunnel,
             "vpn_uid": vpn_uid, "firewall_table": NFT_TABLE, "firewall_installed": False,
             "devices": snapshots, "applied_devices": [], "phase": "intent",
@@ -358,8 +386,11 @@ class TemporaryDNSHelper:
                 self._exec(args)
                 applied.append(item)
                 self._verify_device_dns(dev, normalized)
-            state["phase"] = "active"
+            state["phase"] = "verifying-system-dns"
             state["applied_devices"] = [x["device"] for x in applied]
+            self._write_state(state)
+            self._verify_system_resolution()
+            state["phase"] = "active"
             self._write_state(state)
             return {"active": True, "provider": provider, "devices": state["applied_devices"],
                     "servers": normalized, "tunnel": tunnel}
@@ -382,12 +413,17 @@ class TemporaryDNSHelper:
             os.close(lock_fd)
 
     def _restore_locked(self) -> dict:
+        """Return each still-matching device to its current NetworkManager profile.
+
+        Do not replay saved DNS IPs: they may be stale after DHCP renewal or
+        IPv6 RA/DHCPv6 changes. Reapply the active profile so NetworkManager
+        resolves the current static/DHCP/RA DNS state itself.
+        """
         self._require_root()
         state = self._read_state()
         if state is None:
             return {"restored": True, "already_clear": True}
         failures, restored = [], []
-        active = {device: uuid for device, _kind, uuid in self._active_devices()}
         applied_devices = state.get("applied_devices")
         if applied_devices is None:
             applied_devices = [item.get("device") for item in state.get("devices", [])]
@@ -399,27 +435,36 @@ class TemporaryDNSHelper:
             if not isinstance(device, str) or not DEVICE_RE.fullmatch(device):
                 failures.append("Некорректное имя устройства в резервной копии.")
                 continue
-            if active.get(device) != uuid:
+            active_now = {name: con_uuid for name, _kind, con_uuid in self._active_devices()}
+            if active_now.get(device) != uuid:
+                # The original activation is gone. Its temporary applied
+                # connection is gone too; never touch a replacement profile.
                 restored.append(device + " (подключение уже отключено/заменено)")
                 continue
-            settings = item.get("settings", {})
             try:
-                self._exec([
-                    "nmcli", "device", "modify", device,
-                    "ipv4.dns", settings["ipv4.dns"],
-                    "ipv4.ignore-auto-dns", settings["ipv4.ignore-auto-dns"],
-                    "ipv4.dns-priority", settings["ipv4.dns-priority"],
-                    "ipv6.dns", settings["ipv6.dns"],
-                    "ipv6.ignore-auto-dns", settings["ipv6.ignore-auto-dns"],
-                    "ipv6.dns-priority", settings["ipv6.dns-priority"],
-                ])
+                self._exec(["nmcli", "device", "reapply", device])
+                current = {name: con_uuid for name, _kind, con_uuid in self._active_devices()}
+                if current.get(device) != uuid:
+                    raise DNSHelperError(
+                        "активное подключение изменилось во время восстановления; "
+                        "новый профиль не затронут"
+                    )
                 restored.append(device)
             except Exception as exc:
                 failures.append(f"{device}: {exc}")
+        # Once matching NetworkManager activations have been reapplied, the
+        # temporary override is gone. Remove the VPN-only DNS guard before probing
+        # the restored resolver: DHCP/router DNS may be a private LAN address
+        # reachable only through a physical interface. Keeping the guard while
+        # getent fails can itself prevent that resolver from working.
         if failures:
             state["phase"] = "restore-pending"
             self._write_state(state)
-            raise DNSHelperError("Не удалось восстановить все подключения; DNS-защита оставлена включённой, watchdog повторит попытку: " + "; ".join(failures))
+            raise DNSHelperError(
+                "Не удалось восстановить временно изменённые настройки DNS; "
+                "DNS-защита и состояние сохранены; watchdog повторит попытку: "
+                + "; ".join(failures)
+            )
         if state.get("firewall_installed"):
             try:
                 self._remove_dns_egress_guard()
@@ -427,9 +472,25 @@ class TemporaryDNSHelper:
             except DNSHelperError as exc:
                 state["phase"] = "restore-pending"
                 self._write_state(state)
-                raise DNSHelperError("Исходные DNS восстановлены, но DNS-защита пока не снята; watchdog повторит попытку: " + str(exc)) from exc
+                raise DNSHelperError(
+                    "Настройки NetworkManager восстановлены, но не удалось снять "
+                    "временную DNS-защиту; watchdog повторит попытку: " + str(exc)
+                ) from exc
         self.state_file.unlink(missing_ok=True)
-        return {"restored": True, "devices": restored}
+
+        # Resolver health is separate from restoration of the saved
+        # NetworkManager activation. Never retain the VPN-only firewall rule
+        # after the original DNS configuration has been restored.
+        try:
+            self._verify_system_resolution()
+        except Exception as exc:
+            return {
+                "restored": True,
+                "devices": restored,
+                "resolver_ok": False,
+                "resolver_warning": str(exc),
+            }
+        return {"restored": True, "devices": restored, "resolver_ok": True}
 
     def status(self) -> dict:
         self._require_root()
@@ -438,17 +499,36 @@ class TemporaryDNSHelper:
             return {"active": False}
         return {"active": True, "provider": state.get("provider"),
                 "devices": state.get("applied_devices", []),
-                "servers": state.get("servers", []), "phase": state.get("phase")}
+                "servers": state.get("servers", []), "tunnel": state.get("tunnel"),
+                "phase": state.get("phase")}
 
     def watchdog_once(self) -> bool:
         """Restore on VPN loss and re-install DNS egress protection if nftables was reset."""
         self._require_root()
-        lock_fd = self._locked()
+        try:
+            lock_fd = self._locked()
+        except DNSLockBusy:
+            # A GUI apply/restore owns the transaction. This is normal
+            # contention; skip this two-second watchdog tick without noise.
+            return False
         try:
             state = self._read_state()
             if state is None:
                 return False
-            if self._vpn_interface(state.get("vpn_uid")) != state.get("tunnel"):
+            vpn_state, vpn_interface = self._vpn_status(state.get("vpn_uid"))
+            if vpn_state == "unknown":
+                # A timeout, CLI error, missing executable or unrecognized
+                # output is not proof that the tunnel has gone away. Preserve
+                # recovery state and make sure the classic-DNS guard remains.
+                if state.get("firewall_installed"):
+                    code, _ = _run(
+                        ["nft", "list", "table", "inet", NFT_TABLE],
+                        runner=self.runner,
+                    )
+                    if code != 0:
+                        self._install_dns_egress_guard(state.get("tunnel"), state)
+                return False
+            if vpn_state == "disconnected" or vpn_interface != state.get("tunnel"):
                 self._restore_locked()
                 return True
             if state.get("firewall_installed"):

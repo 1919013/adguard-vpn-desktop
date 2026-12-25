@@ -20,10 +20,11 @@ class FakeClient:
 class DNSControllerTests(unittest.TestCase):
     def setUp(self):
         self.client = FakeClient()
-        self.controller = DNSController(
-            self.client,
-            cli_runner=lambda args, timeout=8: (0, "Connected to TALLINN in TUN mode, running on tun0"),
-        )
+        def cli_runner(args, timeout=8):
+            if args == ["config", "show"]:
+                return 0, "Change system DNS: off"
+            return 0, "Connected to TALLINN in TUN mode, running on tun0"
+        self.controller = DNSController(self.client, cli_runner=cli_runner)
 
     def test_apply_adguard_uses_selected_mode_and_live_tun(self):
         result = self.controller.apply("adguard", "default")
@@ -48,7 +49,11 @@ class DNSControllerTests(unittest.TestCase):
         self.assertFalse(self.client.applied)
 
     def test_vpn_must_be_connected_in_tun_mode(self):
-        controller = DNSController(self.client, cli_runner=lambda args, timeout=8: (0, "Disconnected"))
+        def cli_runner(args, timeout=8):
+            if args == ["config", "show"]:
+                return 0, "Change system DNS: off"
+            return 0, "Disconnected"
+        controller = DNSController(self.client, cli_runner=cli_runner)
         with self.assertRaises(RuntimeError):
             controller.apply("google", "standard")
         self.assertFalse(self.client.applied)

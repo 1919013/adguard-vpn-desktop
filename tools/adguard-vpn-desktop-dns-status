@@ -1,0 +1,19 @@
+#!/usr/bin/python3
+"""Fixed, read-only Polkit entry point for temporary DNS status."""
+import os
+import sys
+
+HELPER = "/usr/libexec/adguard-vpn-desktop-dns-helper"
+
+
+def main() -> int:
+    # Do not let callers pass arbitrary helper operations or arguments through
+    # the password-free read-only Polkit action.
+    if len(sys.argv) != 1:
+        return 2
+    os.execv(HELPER, [HELPER, "status"])
+    return 127
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

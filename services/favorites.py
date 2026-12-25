@@ -50,6 +50,20 @@ def _clean_item(item: Any) -> dict | None:
     }
 
 
+def favorite_display_label(item: dict, locations: list[dict], *, has_live_list: bool) -> str:
+    """Keep saved favorites visible and label entries absent from the last live CLI list."""
+    label = str(item.get("label") or item.get("city") or item.get("key") or "VPN location")
+    if not has_live_list:
+        return label
+    available = set()
+    for location in locations:
+        try:
+            available.add(favorite_key(location))
+        except ValueError:
+            continue
+    return label if item.get("key") in available else label + " — отсутствует в последнем списке CLI"
+
+
 class FavoriteServers:
     """Atomic JSON persistence for favorites belonging to the current desktop user."""
 

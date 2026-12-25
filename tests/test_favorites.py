@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from services.favorites import FavoriteServers, favorite_key
+from services.favorites import FavoriteServers, favorite_key, favorite_display_label
 
 
 SAMPLE = {
@@ -19,6 +19,19 @@ class FavoriteServersTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.path = Path(self.temp.name) / "config" / "favorites.json"
         self.store = FavoriteServers(self.path)
+
+    def test_saved_favorite_remains_visible_and_is_labeled_when_absent_from_live_list(self):
+        item = self.store.load()  # empty storage is safe
+        label = favorite_display_label(
+            {**SAMPLE, "key": favorite_key(SAMPLE)},
+            [], has_live_list=True,
+        )
+        self.assertIn("отсутствует в последнем списке CLI", label)
+        cached_label = favorite_display_label(
+            {**SAMPLE, "key": favorite_key(SAMPLE)},
+            [], has_live_list=False,
+        )
+        self.assertNotIn("отсутствует", cached_label)
 
     def test_add_and_load_persist_across_store_instances(self):
         self.assertTrue(self.store.add(SAMPLE))

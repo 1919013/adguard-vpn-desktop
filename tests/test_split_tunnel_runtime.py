@@ -37,10 +37,29 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
         self.assertEqual(result["routing_mode"], "SCRIPT")
         self.assertTrue(result["change_system_dns"])
 
+    def test_accepts_json_like_uppercase_boolean_tokens(self):
+        output = (
+            '{"VPN_MODE":"TUN","VPN_TUNNEL_ROUTING_MODE":"SCRIPT",'
+            '"CHANGE_SYSTEM_DNS":TRUE}'
+        )
+        result = read_cli_split_tunnel_config(lambda args, timeout=12: (0, output))
+        self.assertEqual(result["vpn_mode"], "TUN")
+        self.assertEqual(result["routing_mode"], "SCRIPT")
+        self.assertTrue(result["change_system_dns"])
+
+    def test_json_false_boolean_is_reported_as_disabled_dns(self):
+        output = (
+            '{"vpn_mode":"TUN","vpn_tunnel_routing_mode":"SCRIPT",'
+            '"change_system_dns":false}'
+        )
+        with self.assertRaises(SplitTunnelRuntimeError) as raised:
+            read_cli_split_tunnel_config(lambda args, timeout=12: (0, output))
+        self.assertIn("Change system DNS выключен", str(raised.exception))
+
     def test_reports_each_missing_prerequisite_separately(self):
         cases = [
             ("VPN mode: SOCKS\nVPN tunnel routing mode: SCRIPT\nChange system DNS: on", "режим TUN"),
-            ("VPN mode: TUN\nVPN tunnel routing mode: AUTO\nChange system DNS: on", "маршрутизации SCRIPT"),
+            ("VPN mode: TUN\nVPN tunnel routing mode: AUTO\nChange system DNS: on", "выборочной маршрутизации приложений требуется SCRIPT"),
             ("VPN mode: TUN\nVPN tunnel routing mode: SCRIPT\nChange system DNS: off", "Change system DNS выключен"),
             ("VPN mode: TUN\nVPN tunnel routing mode: SCRIPT", "не удалось определить значение Change system DNS"),
         ]
@@ -63,6 +82,25 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
         with self.assertRaises(SplitTunnelRuntimeError):
             read_cli_split_tunnel_config(lambda args, timeout=12: (0, "connected"))
 
+    def test_refuses_dbus_activated_app_before_any_vpn_policy_is_applied(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from services.split_tunnel_runtime import SplitTunnelRuntime
+
+        runtime = SplitTunnelRuntime.__new__(SplitTunnelRuntime)
+        runtime._sessions = {}
+        runtime._sessions_lock = threading.Lock()
+        runtime._already_running = mock.Mock(return_value=False)
+        app = SimpleNamespace(
+            desktop_id="org.telegram.desktop",
+            dbus_activatable=True,
+        )
+        with self.assertRaises(SplitTunnelRuntimeError) as raised:
+            runtime.launch(app)
+        self.assertIn("D-Bus activation", str(raised.exception))
+        runtime._already_running.assert_called_once_with(app)
+        self.assertEqual(runtime._sessions, {})
+
     def test_status_parser_requires_connected_tun_interface(self):
         parser = VPNStatusWatcher._active_interface
         self.assertEqual(parser(0, "Connected to Riga running on tun0"), "tun0")
@@ -72,19 +110,36 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
     def test_stop_routing_waits_for_confirmation_without_process_action(self):
         from services.split_tunnel_runtime import SplitTunnelRuntime
         runtime = SplitTunnelRuntime.__new__(SplitTunnelRuntime)
-        runtime._stop_routing_request = threading.Event()
-        runtime._routing_stopped_event = threading.Event()
-        runtime._routing_stop_error = []
+        request = threading.Event()
+        completed = threading.Event()
+        error = []
+        other_request = threading.Event()
+        other_completed = threading.Event()
+        runtime._sessions = {
+            "org.example.App.desktop": {
+                "stop_request": request,
+                "stopped_event": completed,
+                "stop_error": error,
+            },
+            "org.example.Other.desktop": {
+                "stop_request": other_request,
+                "stopped_event": other_completed,
+                "stop_error": [],
+            },
+        }
+        runtime._sessions_lock = threading.Lock()
 
         def helper():
-            self.assertTrue(runtime._stop_routing_request.wait(1))
-            runtime._routing_stopped_event.set()
+            self.assertTrue(request.wait(1))
+            completed.set()
 
         worker = threading.Thread(target=helper)
         worker.start()
-        self.assertTrue(runtime.stop_routing(timeout=1))
+        self.assertTrue(runtime.stop_routing("org.example.App.desktop", timeout=1))
         worker.join(timeout=1)
         self.assertFalse(worker.is_alive())
+        self.assertFalse(other_request.is_set())
+        self.assertFalse(other_completed.is_set())
 
 
 if __name__ == "__main__":

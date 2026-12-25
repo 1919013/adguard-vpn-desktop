@@ -1,0 +1,64 @@
+#!/usr/bin/python3
+"""Small GTK askpass helper for sudo invoked by the AdGuard VPN CLI."""
+from __future__ import annotations
+
+import sys
+
+
+def main() -> int:
+    try:
+        import gi
+        gi.require_version("Gtk", "3.0")
+        from gi.repository import Gtk
+    except Exception:
+        return 1
+
+    settings = Gtk.Settings.get_default()
+    if settings is not None:
+        # Match the user's preferred dark system-authentication appearance
+        # where the active GTK theme provides a dark variant.
+        settings.set_property("gtk-application-prefer-dark-theme", True)
+
+    prompt = sys.argv[1] if len(sys.argv) > 1 else "Введите пароль администратора"
+    dialog = Gtk.Dialog(
+        title="Требуется подтверждение администратора",
+        flags=Gtk.DialogFlags.MODAL,
+    )
+    dialog.add_button("Отмена", Gtk.ResponseType.CANCEL)
+    dialog.add_button("Подтвердить", Gtk.ResponseType.OK)
+    dialog.set_default_response(Gtk.ResponseType.OK)
+    dialog.set_border_width(12)
+    # sudo's askpass helper has no transient parent supplied by the CLI.
+    # Keep the prompt visible above the main application instead of allowing
+    # it to open behind the window and appear to have stalled.
+    dialog.set_modal(True)
+    dialog.set_keep_above(True)
+    dialog.set_urgency_hint(True)
+    dialog.set_position(Gtk.WindowPosition.CENTER)
+
+    label = Gtk.Label(label=prompt)
+    label.set_xalign(0)
+    label.set_line_wrap(True)
+    dialog.get_content_area().pack_start(label, False, False, 8)
+
+    entry = Gtk.Entry()
+    entry.set_visibility(False)
+    entry.set_activates_default(True)
+    dialog.get_content_area().pack_start(entry, False, False, 8)
+    dialog.show_all()
+    dialog.present()
+    entry.grab_focus()
+    response = dialog.run()
+    password = entry.get_text() if response == Gtk.ResponseType.OK else ""
+    entry.set_text("")
+    dialog.destroy()
+
+    if response != Gtk.ResponseType.OK or not password:
+        return 1
+    sys.stdout.write(password)
+    sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

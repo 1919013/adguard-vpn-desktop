@@ -196,19 +196,92 @@ def _list_backups() -> list[dict]:
     return results
 
 
+def _backup_path_is_safe(path: Path, *, directory: bool) -> bool:
+    """Check root ownership, ordinary file type and non-writable public paths."""
+    try:
+        info = path.lstat()
+    except OSError:
+        return False
+    expected = stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode)
+    if stat.S_ISLNK(info.st_mode) or not expected or info.st_uid != 0:
+        return False
+    if info.st_mode & 0o022:
+        return False
+    if not directory and path.name.endswith(".tar.gz") and info.st_mode & 0o077:
+        return False
+    return True
+
+
 def _list_backup_metadata() -> dict:
-    """List only safe backup metadata through the privileged boundary."""
+    """Return a validated metadata-only view without exposing archive bytes.
+
+    This operation is invoked through a dedicated Polkit action that permits
+    active desktop users without an authentication prompt. It is deliberately
+    read-only: unlike backup creation, it never repairs/chmods directories.
+    """
     _require_root()
-    _ensure_backup_dir()
+    # Check every path component without following symlinks. Missing storage is
+    # a legitimate empty state; unsafe ownership/modes are reported explicitly.
+    for directory in (Path("/var"), Path("/var/lib"), BACKUP_DIR.parent, BACKUP_DIR):
+        try:
+            directory.lstat()
+        except FileNotFoundError:
+            return {"backups": [], "warnings": []}
+        except OSError as exc:
+            raise ProgramHelperError(f"Не удалось проверить {directory}: {exc}") from exc
+        if not _backup_path_is_safe(directory, directory=True):
+            raise ProgramHelperError(
+                f"Каталог {directory} имеет небезопасный тип, владельца или права."
+            )
+
     visible = []
-    for item in _list_backups():
-        visible.append({
-            "id": item["id"],
-            "version": item["version"],
-            "created_utc": item.get("created_utc", "unknown"),
-            "available": item.get("available") is True,
-        })
-    return {"backups": visible}
+    warnings = []
+    try:
+        entries = sorted(BACKUP_DIR.iterdir(), key=lambda item: item.name, reverse=True)
+    except OSError as exc:
+        raise ProgramHelperError(f"Не удалось прочитать каталог резервных копий: {exc}") from exc
+
+    for item in entries:
+        if not item.name.endswith(".json"):
+            continue
+        try:
+            metadata_stat = item.lstat()
+            if (
+                not _backup_path_is_safe(item, directory=False)
+                or metadata_stat.st_size > 65536
+            ):
+                warnings.append(item.name + " (небезопасный файл метаданных)")
+                continue
+            data = json.loads(item.read_text(encoding="utf-8"))
+            backup_id = data.get("id") if isinstance(data, dict) else None
+            archive_name = data.get("archive") if isinstance(data, dict) else None
+            if (
+                not isinstance(backup_id, str) or not BACKUP_ID_RE.fullmatch(backup_id)
+                or item.name != f"{backup_id}.json"
+                or data.get("schema") != 1
+                or archive_name != f"{backup_id}.tar.gz"
+                or not isinstance(data.get("version"), str)
+                or not isinstance(data.get("created_utc"), str)
+                or not isinstance(data.get("sha256"), str)
+                or not re.fullmatch(r"[0-9a-f]{64}", data["sha256"])
+            ):
+                warnings.append(item.name + " (некорректные поля метаданных)")
+                continue
+            archive = BACKUP_DIR / archive_name
+            try:
+                archive_stat = archive.lstat()
+                available = _backup_path_is_safe(archive, directory=False)
+            except FileNotFoundError:
+                available = False
+            visible.append({
+                "id": backup_id,
+                "version": data["version"],
+                "created_utc": data["created_utc"],
+                "available": available,
+            })
+        except (OSError, ValueError, TypeError) as exc:
+            warnings.append(item.name + " (" + str(exc) + ")")
+    return {"backups": visible, "warnings": warnings}
 
 
 def _verify_archive(backup_id: str) -> tuple[Path, dict]:
@@ -239,16 +312,130 @@ def _verify_archive(backup_id: str) -> tuple[Path, dict]:
     return archive, metadata
 
 
+def _active_cli_processes(proc_root: Path = Path("/proc")) -> list[str]:
+    """Return unique PIDs whose executable or argv[0] is the vendor CLI."""
+    found = set()
+    try:
+        entries = list(proc_root.iterdir())
+    except OSError as exc:
+        raise ProgramHelperError("Не удалось проверить процессы CLI: " + str(exc)) from exc
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            executable = os.readlink(entry / "exe")
+        except OSError:
+            executable = ""
+        try:
+            raw = (entry / "cmdline").read_bytes()
+        except OSError:
+            raw = b""
+        argv = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
+        argv0 = Path(argv[0]).name if argv else ""
+        executable_name = Path(executable.removesuffix(" (deleted)")).name if executable else ""
+        if executable_name == BINARY_NAME or argv0 == BINARY_NAME:
+            found.add(entry.name)
+    return sorted(found, key=int)
+
+
+def _tun_interfaces() -> list[str]:
+    code, output = _run(["ip", "-j", "link", "show"], timeout=8)
+    if code:
+        raise ProgramHelperError("Не удалось проверить сетевые интерфейсы: " + (output or str(code)))
+    try:
+        links = json.loads(output or "[]")
+    except (ValueError, TypeError) as exc:
+        raise ProgramHelperError("Команда ip вернула некорректный список интерфейсов.") from exc
+    if not isinstance(links, list):
+        raise ProgramHelperError("Команда ip вернула неожиданный список интерфейсов.")
+    return sorted({
+        str(item.get("ifname")) for item in links
+        if isinstance(item, dict) and isinstance(item.get("ifname"), str)
+        and item["ifname"].startswith("tun")
+    })
+
+
+def _routes_using_tun() -> list[str]:
+    code, output = _run(["ip", "-j", "route", "show", "table", "all"], timeout=8)
+    if code:
+        raise ProgramHelperError("Не удалось проверить маршруты VPN: " + (output or str(code)))
+    try:
+        routes = json.loads(output or "[]")
+    except (ValueError, TypeError) as exc:
+        raise ProgramHelperError("Команда ip вернула некорректный список маршрутов.") from exc
+    if not isinstance(routes, list):
+        raise ProgramHelperError("Команда ip вернула неожиданный список маршрутов.")
+    # Many IPv4/IPv6 routes may share one TUN device; report each interface once.
+    return sorted({
+        str(route.get("dev")) for route in routes
+        if isinstance(route, dict) and isinstance(route.get("dev"), str)
+        and route["dev"].startswith("tun")
+    })
+
+
+def _cli_status_as_requesting_user() -> tuple[int, str]:
+    """Read the VPN status in the desktop user's CLI context, not root's."""
+    uid_text = os.environ.get("PKEXEC_UID", "")
+    if not uid_text.isdigit():
+        return 1, "Polkit не передал UID пользователя; состояние VPN неизвестно."
+    uid = int(uid_text)
+    try:
+        account = pwd.getpwuid(uid)
+    except KeyError:
+        return 1, "Не удалось определить учётную запись пользователя, запросившего операцию."
+    executable = str(INSTALL_DIR / BINARY_NAME)
+    if uid == 0:
+        return _run([executable, "status"], timeout=15)
+    runuser = shutil.which("runuser")
+    if not runuser:
+        return 127, "Не найдена runuser; невозможно проверить VPN в пользовательском контексте."
+    runtime_dir = f"/run/user/{uid}"
+    command = [
+        runuser, "-u", account.pw_name, "--", "env",
+        f"HOME={account.pw_dir}",
+        f"XDG_DATA_HOME={account.pw_dir}/.local/share",
+        f"XDG_RUNTIME_DIR={runtime_dir}",
+        f"DBUS_SESSION_BUS_ADDRESS=unix:path={runtime_dir}/bus",
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        executable, "status",
+    ]
+    return _run(command, timeout=15)
+
+
 def _require_disconnected() -> None:
-    code, status = _run([str(INSTALL_DIR / BINARY_NAME), "status"], timeout=15)
-    if code != 0 or not status.strip():
+    code, status = _cli_status_as_requesting_user()
+    clean = (status or "").strip()
+    if code == 0 and clean:
+        if re.search(r"(?im)^\s*connected\s+to\b", clean):
+            raise ProgramHelperError("Сначала отключите VPN через вкладку «Подключение», затем повторите операцию.")
+        if re.search(r"(?i)\b(disconnected|not connected)\b", clean):
+            return
+        if not re.search(r"(?i)not logged in|you are not logged in", clean):
+            raise ProgramHelperError(
+                "CLI вернул неизвестное состояние VPN; обновление или восстановление отменено: " + clean
+            )
+    elif not re.search(r"(?i)not logged in|you are not logged in", clean):
         raise ProgramHelperError(
             "Не удалось достоверно проверить состояние VPN; обновление или восстановление отменено. "
-            + (status or f"Код CLI: {code}")
+            + (clean or f"Код CLI: {code}")
         )
-    # The official CLI reports an active session as "Connected to ...".
-    if re.search(r"(?im)^\s*connected\s+to\b", status):
-        raise ProgramHelperError("Сначала отключите VPN через вкладку «Подключение», затем повторите операцию.")
+
+    # A logged-out CLI cannot answer status. Prove the runtime is absent independently.
+    processes = _active_cli_processes()
+    interfaces = _tun_interfaces()
+    routes = _routes_using_tun()
+    if processes or interfaces or routes:
+        evidence = []
+        if processes:
+            evidence.append("процессы CLI: " + ", ".join(processes))
+        if interfaces:
+            evidence.append("TUN-интерфейсы: " + ", ".join(interfaces))
+        if routes:
+            evidence.append("маршруты через TUN: " + ", ".join(routes))
+        raise ProgramHelperError(
+            "Состояние VPN нельзя считать отключённым: обнаружены " + "; ".join(evidence)
+            + ". Отключите VPN и повторите операцию."
+        )
 
 
 def _restore(backup_id: str) -> dict:

@@ -1,0 +1,42 @@
+# Research sources: Debian networking, NetworkManager and AdGuard VPN DNS
+
+This file is a project research bibliography. It is intentionally **not included in the Debian installation package**. It records public documentation reviewed for DNS behavior and network-interface management.
+
+## Debian networking and DNS
+
+- https://www.debian.org/doc/manuals/debian-reference/ch05 — Debian Reference, chapter 5: explains hostname resolution through NSS and `/etc/resolv.conf`, desktop NetworkManager usage, and the distinction between NetworkManager and legacy `ifupdown` / `/etc/network/interfaces`.
+- https://wiki.debian.org/resolv.conf — Debian Wiki: explains that NetworkManager normally manages `/etc/resolv.conf`, including when DHCP client settings exist, and documents how DHCP-provided DNS and manually configured DNS can be controlled in a NetworkManager connection profile.
+- https://wiki.debian.org/NetworkConfiguration — Debian Wiki: describes interface naming, DHCP-based interface setup, and the different configuration paths used by NetworkManager and ifupdown.
+- https://www.debian.org/doc/manuals/debian-handbook/sect.network-config.en.html — Debian Administrator's Handbook, section 8.2: describes desktop NetworkManager connections, DHCP-based Ethernet setup, and the relationship with `/etc/network/interfaces`.
+- https://www.debian.org/releases/trixie/releasenotes — Debian 13 (trixie) Release Notes: notes that `systemd-resolved` is a separate package in Debian 13 and is not the default resolver unless the system is configured to use it.
+
+## NetworkManager behavior
+
+- https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/NetworkManager.conf.html — NetworkManager configuration reference: documents DNS processing modes (`default`, `dnsmasq`, `systemd-resolved`, `none`) and how NetworkManager publishes DNS from active connections to the system resolver.
+- https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/nmcli.html — `nmcli` reference: distinguishes persistent connection-profile changes from `nmcli device modify`, which changes the currently active device configuration temporarily and does not save those changes in the profile; documents `device reapply`.
+- https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/nm-settings-nmcli.html — NetworkManager connection-settings reference: documents `ipv4.ignore-auto-dns` and `ipv6.ignore-auto-dns`; when enabled for automatic addressing, DNS servers and search domains supplied automatically (for example by DHCP) are ignored in favor of explicitly configured values.
+- https://manpages.debian.org/trixie/network-manager/nm-settings.5 — Debian trixie manual for NetworkManager settings: describes `ignore-auto-dns` for automatically configured IPv4/IPv6 connections.
+- https://manpages.debian.org/trixie/network-manager/nmcli.1.en.html — Debian trixie `nmcli` manual: documents temporary active-device modifications and the `device reapply` operation.
+
+## AdGuard VPN CLI
+
+- https://adguard-vpn.com/kb/en/adguard-vpn-for-linux/features/dns-settings/ — Official AdGuard VPN for Linux DNS settings: documents `config set-dns` and `config set-change-system-dns on/off`; notes that turning system DNS changes off leaves system DNS unchanged and DNS requests may bypass the VPN tunnel, and that these commands are inactive in SOCKS5 mode.
+- https://github.com/AdguardTeam/AdGuardVPNCLI/issues/99 — AdGuard VPN CLI issue #99: developer discussion about system DNS setup on Linux/systemd and behavior when a public system resolver is configured. This discussion must not be generalized to private LAN resolvers without testing.
+
+- https://adguard-vpn.com/kb/en/adguard-vpn-for-linux/features/vpn-modes/ — Official AdGuard VPN Linux TUN/SOCKS5 documentation: explains that TUN creates a virtual Layer-3 interface and changes routing, while SOCKS5 does not change system routes or DNS by itself.
+
+## Project-specific engineering note
+
+The current GUI DNS helper uses `nmcli device modify` for active Ethernet/Wi-Fi devices, setting explicit DNS servers and `ignore-auto-dns=yes` temporarily. It separately snapshots selected DNS properties from the connection profile. The profile is not intentionally edited.
+
+This design is materially different from AdGuard VPN CLI's `Change system DNS` mechanism. The two mechanisms must not be assumed to coordinate automatically. In particular, if DHCP or the router supplies DNS, the project must prove that the temporary override wins while active and that the original automatically supplied DNS returns correctly after restore, DHCP lease renewal, link reconnect, VPN disconnect, watchdog recovery and reboot.
+
+The existing helper's snapshot currently reads profile DNS fields (`ipv4.dns`, `ipv4.ignore-auto-dns`, `ipv4.dns-priority`, and IPv6 equivalents), not a complete snapshot of the effective live DNS state supplied by DHCP/RA. The helper also does not currently snapshot DNS search domains. Treat DHCP/RA restoration and split-DNS/search-domain preservation as open integration-test requirements, not as verified behavior.
+
+No NetworkManager profile, `/etc/resolv.conf`, DHCP client configuration or system resolver configuration should be permanently changed as part of this research note.
+
+
+## AdGuard VPN CLI route script (checked 2026-12-24)
+
+- https://adguard-vpn.com/kb/adguard-vpn-for-linux/features/traffic-routing-modes/ — Official AdGuard documentation for AUTO/SCRIPT/NONE routing. It documents the CLI command `adguardvpn-cli config create-route-script`, SCRIPT behavior and sample Linux route rules. The Russian translation currently shows a pluralized command spelling in one place; the English documentation and official CLI README use the singular `create-route-script`, which is the command used by this project.
+- https://github.com/AdguardTeam/AdGuardVPNCLI — Official AdGuard VPN CLI README lists `config create-route-script` as the route-script creation command.

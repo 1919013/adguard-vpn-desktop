@@ -18,6 +18,7 @@ Depends: ${misc:Depends},
          systemd,
          util-linux,
          pkexec,
+         sudo,
          polkitd
 Description: community GTK wrapper for AdGuard VPN CLI
  ADGuard VPN Desktop is a community graphical wrapper for the official
