@@ -137,7 +137,7 @@ _SELECTED_APPS_ROUTE_SCRIPT = (
     "# Keep the main routing table direct; cgroup policy routes selected apps.",
     "exit 0",
 )
-_SELECTED_APPS_ROUTE_BYTES = ("\\n".join(_SELECTED_APPS_ROUTE_SCRIPT) + "\\n").encode("utf-8")
+_SELECTED_APPS_ROUTE_BYTES = ("\n".join(_SELECTED_APPS_ROUTE_SCRIPT) + "\n").encode("utf-8")
 
 
 def _read_owned_regular(path: Path, *, limit: int = 16384) -> tuple[os.stat_result, bytes]:
