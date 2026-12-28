@@ -1960,6 +1960,15 @@ Source: https://github.com/AdguardTeam/AdGuardVPNForMac/releases
 Audit note: the route-script status check previously used lstat followed by a separate path.open and path-based shell syntax check. The sequence could follow a symlink or inspect a different file after the initial lstat. This follow-up removes that path race. It does not validate the live routing semantics of the script and does not implement backup restoration.
 
 
+## IPv6 and global policy-rule safety (2026-12-28)
+
+- [x] Reject unmarked policy rules that target the AdGuard VPN route table; otherwise unselected traffic could be captured despite an otherwise safe main table.
+- [x] Allow hosts with no physical IPv6 default route without inventing a direct IPv6 path; unselected IPv6 has no fallback, while selected apps use the verified VPN-table IPv6 default.
+- [x] Accept explicit unreachable/blackhole/prohibit defaults as fail-closed outcomes.
+- [x] Add tests for missing physical IPv6 default and an unmarked global rule to the VPN table.
+- [ ] Confirm the new planner tests pass in GitHub Actions.
+- [ ] Verify actual Debian 13 route/rule JSON formats and traffic behavior, including no-IPv6-gateway networks.
+
 ## Main-table route isolation hardening (2026-12-28)
 
 - [x] Reject every main-table route through the AdGuard TUN, not only default or broad split routes. Even a narrow route would send some traffic from unselected applications through VPN.
