@@ -125,6 +125,28 @@ The Linux CLI's documented native Exclusions feature manages domain lists; the
 per-process routing described here is implemented by this desktop wrapper using
 Linux cgroups, nftables and policy routing. Do not confuse the two features.
 
+## macOS behavior parity and current Linux limits
+
+AdGuard VPN for macOS exposes application and website routing as independent
+choices. This Linux wrapper currently implements only the **inclusive
+application-routing primitive** ("VPN only for selected apps"). It is not yet
+full feature parity:
+
+- The selected-app list is persistent, but an app must be launched from this
+  GUI's protected-launch action. A pre-existing process is refused; it is not
+  silently migrated after it has already sent traffic.
+- D-Bus-activatable desktop entries are currently refused because activation
+  can create or reuse a process outside the protected scope.
+- Domain exclusions are managed separately through the official CLI's General
+  exclusions. They are not yet a second, independent per-app website policy
+  equivalent to the macOS app/site matrix.
+- The inverse application policy ("VPN for all apps except selected") is not
+  implemented. It requires a separate system-wide process-classification and
+  fail-closed design; it must not be represented as a UI-only mode switch.
+
+These limitations must remain visible in Help and the release checklist until
+the corresponding behavior has real Debian acceptance tests.
+
 ## Application catalog and persistence
 
 `services/desktop_applications.py` scans system and per-user desktop-entry
