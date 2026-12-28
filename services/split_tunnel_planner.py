@@ -6,7 +6,6 @@ systemctl, or changes AdGuard VPN CLI configuration.
 from __future__ import annotations
 
 from dataclasses import dataclass
-import ipaddress
 from typing import Any
 
 from services.process_split_tunnel import (
