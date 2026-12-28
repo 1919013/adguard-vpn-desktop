@@ -340,13 +340,36 @@ class MultiApplicationSplitTunnelHelper:
             rules = json.loads(rules_text or "[]")
         except json.JSONDecodeError:
             return False
-        return any(
-            isinstance(rule, dict)
-            and str(rule.get("priority", "")) == str(priority)
-            and str(rule.get("fwmark", "")).split("/")[0].lower() == hex(mark)
-            and str(rule.get("table", rule.get("lookup", ""))) == str(table)
-            for rule in rules
-        )
+        # Verify the complete selector, not just the fwmark's value. An
+        # accidentally broadened mask (for example /0xff000000) would also
+        # match unrelated applications and could route their traffic through
+        # this app's VPN table. Any overlapping foreign selector is therefore
+        # a hard failure, even if our exact rule is also present.
+        exact_matches = 0
+        for rule in rules:
+            if not isinstance(rule, dict):
+                return False
+            raw = rule.get("fwmark")
+            if raw is None:
+                continue
+            try:
+                value_text, _, mask_text = str(raw).partition("/")
+                value = int(value_text, 0)
+                mask = int(mask_text, 0) if mask_text else 0xFFFFFFFF
+            except (TypeError, ValueError):
+                return False
+            if (mark & mask) != (value & mask):
+                continue
+            exact = (
+                str(rule.get("priority", "")) == str(priority)
+                and value == mark
+                and mask == 0xFFFFFFFF
+                and str(rule.get("table", rule.get("lookup", ""))) == str(table)
+            )
+            if not exact:
+                return False
+            exact_matches += 1
+        return exact_matches == 1
 
     def remove(self, *, scope: str, allow_running: bool = False) -> dict:
         if self.euid() != 0:
