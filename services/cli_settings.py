@@ -143,46 +143,43 @@ def create_route_script(home: Path | None = None, runner=run_cli) -> dict:
             "Проверьте или отредактируйте существующий скрипт вручную."
         )
 
-    # The official English KB documents create-route-script, while the
-    # current Russian KB documents create-routes-script. Probe both spellings:
-    # only try the alternative after a failed command and while the target file
-    # is still absent. Never overwrite or retry after a file appeared.
-    commands = (
-        ["config", "create-route-script"],
-        ["config", "create-routes-script"],
-    )
-    errors = []
-    for command in commands:
-        code, output = runner(command, timeout=30)
-        if code == 0:
-            break
-        errors.append(" ".join(command) + ": " + (output or f"код {code}"))
+    # The official CLI README documents the singular command. A timeout is
+    # never treated as an unsupported-command response and is never retried.
+    command = ["config", "create-route-script"]
+    code, output = runner(command, timeout=30)
+    if code == 124:
         try:
             path.lstat()
         except FileNotFoundError:
-            continue
+            detail = "Файл route script не появился."
+        except OSError as exc:
+            detail = "Не удалось проверить появившийся файл: " + str(exc)
+        else:
+            detail = "Файл route script уже появился, но его завершённость не подтверждена; он оставлен без изменений."
+        raise CLISettingsError(
+            "CLI превысил лимит времени при создании route script. "
+            + detail + " Повторная команда автоматически не запускается. "
+            + (output or "Код завершения 124.")
+        )
+    if code != 0:
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            pass
         except OSError as exc:
             raise CLISettingsError(
                 "Команда CLI завершилась ошибкой, а состояние route script "
                 "не удалось проверить: " + str(exc)
             ) from exc
-        if code == 124:
+        else:
             raise CLISettingsError(
-                "CLI превысил лимит времени после появления route script. "
-                "Завершение создания и правильность прав не подтверждены; "
-                "файл оставлен без изменений. Проверьте его состояние и повторите "
-                "создание только после отдельного безопасного решения. "
-                + (output or "Код завершения 124.")
+                "CLI вернул ошибку, но файл route script уже появился; "
+                "повторную команду не запускаю во избежание изменения файла. "
+                + (output or f"код {code}")
             )
         raise CLISettingsError(
-            "CLI вернул ошибку, но файл route script уже появился; повторную "
-            "команду не запускаю во избежание изменения существующего файла. "
-            + errors[-1]
-        )
-    else:
-        raise CLISettingsError(
-            "Не удалось создать route script ни одной из документированных "
-            "команд AdGuard VPN CLI. " + " | ".join(errors)
+            "Не удалось создать route script командой AdGuard VPN CLI. "
+            + (output or f"код {code}")
         )
     result = route_script_status(base)
     if not result["ready"]:
