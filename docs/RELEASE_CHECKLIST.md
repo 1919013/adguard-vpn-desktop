@@ -1958,3 +1958,16 @@ Source: https://github.com/AdguardTeam/AdGuardVPNForMac/releases
 - [ ] Inspect and test the exact final Debian package on Debian 13/Cinnamon. CI success alone does not close any live-system item.
 
 Audit note: the route-script status check previously used lstat followed by a separate path.open and path-based shell syntax check. The sequence could follow a symlink or inspect a different file after the initial lstat. This follow-up removes that path race. It does not validate the live routing semantics of the script and does not implement backup restoration.
+
+
+## Third-party Linux split-tunneling review (2026-12-28)
+
+- [x] Compare AdGuard macOS selected-app semantics with the Linux implementation boundary.
+- [x] Review MIT-licensed `byway` process monitoring, cgroup-v2, nftables, fwmark policy routing, route monitoring and reconciliation patterns.
+- [x] Review `wgsplit` inclusive/exclusive policy and privileged-daemon architecture; record GPL-2.0-only incompatibility and do not copy its source code into this GPL-3.0-or-later project.
+- [x] Record which reliability patterns apply to the current launch-scoped selected-app mode and which belong to the separate inverse policy.
+- [ ] Implement and test route-state reconciliation/cleanup against live AdGuard CLI changes without touching foreign nftables or policy-routing objects.
+- [ ] Complete live Debian 13 tests for at least two simultaneous selected applications, direct traffic from unselected applications, IPv4, IPv6, DNS, UDP/QUIC, app exit, VPN reconnect and helper failure.
+- [ ] Design and validate the inverse “VPN for all except selected apps” policy separately; process discovery must not allow initial packets to escape before policy placement.
+
+Research is documented in `docs/REFERENCE_SOURCES.md` and `docs/process-split-tunneling.md`. No third-party daemon or runtime dependency has been added. CI/unit tests do not constitute Debian live-traffic acceptance.
