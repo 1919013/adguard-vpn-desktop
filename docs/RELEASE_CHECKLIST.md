@@ -1926,6 +1926,13 @@ Source: https://github.com/AdguardTeam/AdGuardVPNForMac/releases
 - [x] Require confirmed direct IPv4 and IPv6 default routes in the main table before
   claiming unselected applications remain outside VPN.
 - [x] Add planner regression tests for full-tunnel routes and missing direct defaults.
+- [x] Prepare selected-app SCRIPT by backing up only the exact stock CLI template
+  and atomically replacing it with a no-op script; refuse unknown/custom scripts.
+- [x] Verify the backup is exclusive, mode 0600, owned by the current user, and that
+  the replacement is executable and idempotent.
+- [x] DNS preflight verifies that active resolver addresses match CLI configuration
+  and rejects local DNS stubs; selected-app DNS packets rely on cgroup marking and
+  the helper's fail-closed TUN output guard rather than the global main-table route.
 - [ ] On Debian 13, inspect actual route JSON before/after connecting and verify the
   guard blocks the user's currently reported full-tunnel route script.
 - [x] Provide a safe GUI-managed selected-app SCRIPT baseline: only the exact known
