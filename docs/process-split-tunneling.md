@@ -31,11 +31,12 @@ For every protected application, the runtime:
    nftables table marks packets from that cgroup; a matching `ip rule` sends
    those packets to the verified AdGuard VPN route table.
 7. Installs an output guard that drops marked packets if they try to leave
-   through an interface other than the active VPN TUN. Loopback is explicitly
-   allowed for local IPC and local services; the helper verifies that this
-   exception precedes the non-TUN drop rule. The DNS health check is repeated
-   while the app runs, so a resolver change to a local stub cancels the
-   protected session rather than silently moving DNS outside the app cgroup.
+   through an interface other than the active VPN TUN. Loopback is allowed
+   for local IPC and local services, but UDP/TCP DNS and DoT/DoQ ports 53/853
+   on loopback are dropped before that exception. The helper verifies the
+   ordering of all these rules. The DNS health check is repeated while the app
+   runs, so a resolver change to a local stub also cancels the protected
+   session rather than silently moving DNS outside the app cgroup.
    Only after the helper independently verifies the live nftables and
    policy-routing objects does the launch gate release the application process.
 
