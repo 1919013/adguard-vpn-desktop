@@ -411,6 +411,7 @@ def build_dns_tab(client=None):
             buttons=Gtk.ButtonsType.CANCEL,
             text=title,
         )
+        make_messages_copyable(dialog)
         dialog.format_secondary_text(detail)
         dialog.add_button("Продолжить", Gtk.ResponseType.OK)
         response = dialog.run()
