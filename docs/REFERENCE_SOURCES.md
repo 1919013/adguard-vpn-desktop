@@ -40,3 +40,18 @@ No NetworkManager profile, `/etc/resolv.conf`, DHCP client configuration or syst
 
 - https://adguard-vpn.com/kb/adguard-vpn-for-linux/features/traffic-routing-modes/ — Official AdGuard documentation for AUTO/SCRIPT/NONE routing. It documents the CLI command `adguardvpn-cli config create-route-script`, SCRIPT behavior and sample Linux route rules. The Russian translation currently shows a pluralized command spelling in one place; the English documentation and official CLI README use the singular `create-route-script`, which is the command used by this project.
 - https://github.com/AdguardTeam/AdGuardVPNCLI — Official AdGuard VPN CLI README lists `config create-route-script` as the route-script creation command.
+
+
+## AdGuard VPN for macOS — application and website exclusions (reviewed 2026-12-28)
+
+- https://adguard-vpn.com/kb/adguard-vpn-for-mac/features/exclusions/ — Official macOS VPN Exclusions guide. Describes the default “all except listed” behavior, the alternative “only listed” behavior, app/site lists, popular service categories, browser handling and import/export of lists.
+- https://adguard-vpn.com/en/support/vpn_for_mac/app_works_question/app_selective.html — Official step-by-step guide for VPN only in selected Mac applications; explains that the browser must be added explicitly in selective app mode.
+- https://adguard-vpn.com/en/support/vpn_for_mac/app_works_question/app_exception.html — Official step-by-step guide for excluding a Mac application from VPN; excluding a browser bypasses VPN for every website opened in that browser.
+- https://adguard-vpn.com/kb/general/vpn-modes-exclusions/ — Official explanation of General and Selective modes, independent app and website modes, and the four combinations of app/site routing behavior.
+- https://adguard-vpn.com/kb/ru/adguard-vpn-for-mac/ — Russian macOS product guide and overview of exclusions.
+- https://adguard-vpn.com/en/versions/mac/release.html — Official macOS release history; documents newer support for adding background/system/command-line executables to exclusions and subnet exclusions.
+- https://adguard-vpn.com/en/blog/adguard-vpn-v2-1.html — Product announcement explaining the unified Apps/Websites Exclusions section and selective app mode.
+
+### Linux implementation boundary
+
+These sources describe user-facing semantics and behavior, not an implementation API. macOS uses Apple-specific networking facilities; Linux must implement equivalent semantics with its own process/cgroup, nftables and policy-routing architecture. The project must not claim parity until both modes pass live traffic tests on Debian.
