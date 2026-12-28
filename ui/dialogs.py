@@ -1,7 +1,7 @@
 """Reusable GTK dialogs with scrollable, selectable long messages."""
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, GLib
+from gi.repository import Gtk, GLib, Gdk
 
 
 def show_scrolled_message(parent, title, body, message_type=Gtk.MessageType.INFO):
@@ -12,6 +12,7 @@ def show_scrolled_message(parent, title, body, message_type=Gtk.MessageType.INFO
     dialog.set_decorated(True)
     dialog.set_default_size(760, 520)
     dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
+    dialog.add_button("Копировать всё", Gtk.ResponseType.APPLY)
     dialog.add_button("Закрыть", Gtk.ResponseType.CLOSE)
 
     content = dialog.get_content_area()
@@ -43,6 +44,11 @@ def show_scrolled_message(parent, title, body, message_type=Gtk.MessageType.INFO
 
     dialog.show_all()
     response = dialog.run()
+    if response == Gtk.ResponseType.APPLY:
+        clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        clipboard.set_text(str(body or "Нет дополнительной информации."), -1)
+        clipboard.store()
+        response = Gtk.ResponseType.CLOSE
     dialog.destroy()
     return response
 
