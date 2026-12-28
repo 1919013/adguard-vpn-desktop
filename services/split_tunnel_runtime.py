@@ -246,7 +246,10 @@ class SplitTunnelRuntime:
                     + "\n- ".join(dns["reasons"])
                 )
 
-            watch = self.watcher.start(snapshot.tunnel_interface)
+            watch = self.watcher.start(
+                snapshot.tunnel_interface,
+                health_check=lambda: self.dns_guard.inspect(snapshot.tunnel_interface).get("ready") is True,
+            )
             if watch.cancel_event.is_set():
                 raise SplitTunnelRuntimeError("VPN отключён или изменил TUN до запуска приложения.")
 
