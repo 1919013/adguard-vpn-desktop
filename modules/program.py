@@ -229,6 +229,7 @@ def build_program_tab():
             buttons=Gtk.ButtonsType.CANCEL,
             text="Восстановить предыдущую версию AdGuard VPN CLI?",
         )
+        make_messages_copyable(dialog)
         dialog.format_secondary_text(
             "Текущая установка будет сохранена как дополнительная резервная копия. "
             "Перед восстановлением VPN должен быть отключён. Пользовательские настройки не заменяются."
