@@ -54,8 +54,9 @@ main routing table retains direct IPv4 and IPv6 default routes and contains no
 route through the AdGuard TUN at all. This is intentionally stricter than only
 rejecting broad routes such as 0.0.0.0/1, 128.0.0.0/1 or 2000::/3: even a narrow
 main-table route through TUN would send some destinations from unselected
-applications into the VPN. A global, unmarked policy rule targeting the
-AdGuard VPN table is also rejected. IPv4 requires a verified direct default
+applications into the VPN. A global, unmarked policy rule targeting any
+routing table that contains a route through the AdGuard TUN is also rejected,
+not only rules targeting the table with the TUN default. IPv4 requires a verified direct default
 (or an explicit unreachable/blackhole default). For IPv6, a verified direct
 default is accepted; an explicit unreachable/blackhole default is accepted;
 and a completely absent main-table IPv6 default is also safe because
