@@ -1960,6 +1960,14 @@ Source: https://github.com/AdguardTeam/AdGuardVPNForMac/releases
 Audit note: the route-script status check previously used lstat followed by a separate path.open and path-based shell syntax check. The sequence could follow a symlink or inspect a different file after the initial lstat. This follow-up removes that path race. It does not validate the live routing semantics of the script and does not implement backup restoration.
 
 
+## Secondary TUN table policy audit (2026-12-28)
+
+- [x] Inspect every IPv4/IPv6 route table containing an AdGuard TUN route, not only the table with its default route.
+- [x] Reject any unmarked policy rule that selects a TUN-bearing non-main table; this prevents a second policy table from capturing unselected traffic.
+- [x] Add a regression test for a non-default TUN route table with an unmarked rule.
+- [ ] Confirm the additional regression test passes in CI.
+- [ ] Verify the actual CLI's SCRIPT-mode table/rule layout on Debian 13 before enabling selected-app routing.
+
 ## IPv6 and global policy-rule safety (2026-12-28)
 
 - [x] Reject unmarked policy rules that target the AdGuard VPN route table; otherwise unselected traffic could be captured despite an otherwise safe main table.
