@@ -1960,6 +1960,14 @@ Source: https://github.com/AdguardTeam/AdGuardVPNForMac/releases
 Audit note: the route-script status check previously used lstat followed by a separate path.open and path-based shell syntax check. The sequence could follow a symlink or inspect a different file after the initial lstat. This follow-up removes that path race. It does not validate the live routing semantics of the script and does not implement backup restoration.
 
 
+## Per-application routing verification hardening (2026-12-28)
+
+- [x] Verify the complete fwmark selector, including its mask, rather than accepting a matching mark value alone.
+- [x] Refuse verification if any foreign rule overlaps the protected application's mark, if the exact owned rule is duplicated, or if an existing fwmark cannot be parsed.
+- [x] Add regression tests for a broadened mask, duplicate exact rule, and overlapping broad rule.
+- [ ] Confirm the updated tests pass in GitHub Actions on Python 3.11 and 3.13.
+- [ ] Validate on Debian 13 that a changed/overlapping ip rule causes launch verification to fail closed and does not permit traffic outside the TUN.
+
 ## Third-party Linux split-tunneling review (2026-12-28)
 
 - [x] Compare AdGuard macOS selected-app semantics with the Linux implementation boundary.
