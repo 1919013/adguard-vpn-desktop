@@ -290,6 +290,7 @@ def build_applications_tab():
             buttons=Gtk.ButtonsType.CANCEL,
             text=f"Переключить режим маршрутизации на {target}?",
         )
+        make_messages_copyable(dialog)
         dialog.format_secondary_text(detail)
         dialog.add_button("Переключить", Gtk.ResponseType.OK)
         response = dialog.run()
@@ -334,6 +335,7 @@ def build_applications_tab():
             flags=Gtk.DialogFlags.MODAL, message_type=Gtk.MessageType.WARNING,
             buttons=Gtk.ButtonsType.CANCEL, text="Подготовить SCRIPT автоматически?",
         )
+        make_messages_copyable(dialog)
         dialog.format_secondary_text(
             "Программа отключит VPN, создаст route script при необходимости, включит Change system DNS и переключит режим на SCRIPT. После завершения VPN останется отключённым — подключите его на вкладке «Подключение». Требуется режим VPN TUN."
         )
