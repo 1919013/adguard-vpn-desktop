@@ -101,6 +101,15 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
         runtime._already_running.assert_called_once_with(app)
         self.assertEqual(runtime._sessions, {})
 
+    def test_dns_health_failure_cancels_protected_launch(self):
+        watcher = VPNStatusWatcher(
+            runner=lambda args, timeout=8: (0, "Connected to Riga running on tun0"),
+            interval=0.2,
+        )
+        watch = watcher.start("tun0", health_check=lambda: False)
+        self.assertTrue(watch.cancel_event.is_set())
+        watch.stop()
+
     def test_status_parser_requires_connected_tun_interface(self):
         parser = VPNStatusWatcher._active_interface
         self.assertEqual(parser(0, "Connected to Riga running on tun0"), "tun0")
