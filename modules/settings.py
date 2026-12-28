@@ -1,6 +1,8 @@
 """Persistent application preferences with apply/restart controls."""
 from __future__ import annotations
 
+from services.copyable_messages import make_messages_copyable
+
 import os
 import sys
 from pathlib import Path
