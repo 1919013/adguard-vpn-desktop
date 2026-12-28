@@ -400,19 +400,13 @@ class RoutingModeController:
                 "Для раздельной маршрутизации нужен VPN mode TUN. Сейчас выбран "
                 + current["vpn_mode"] + ". Измените режим VPN на TUN в настройках CLI и повторите."
             )
-        if current["routing_mode"] == "SCRIPT":
-            return current
         if current.get("temporary_dns_active") not in (True, False):
             raise CLISettingsError(
                 "Не удалось достоверно определить состояние временного DNS оболочки; "
                 "операция отменена без изменения настроек."
             )
         script = current["route_script"]
-        if not script["ready"] and "не найден" not in script["reason"].casefold():
-            raise CLISettingsError(
-                "Файл route script уже существует, но не прошёл проверку. "
-                "Оболочка не будет его перезаписывать. Подробности: " + script["reason"]
-            )
+        script_missing = "не найден" in script["reason"].casefold()
 
         connection = current.get("vpn_connection", "unknown")
         if connection == "unknown":
@@ -426,14 +420,24 @@ class RoutingModeController:
                 )
         _require_disconnected(self.runner)
 
-        if not script["ready"]:
+        if script_missing:
             try:
-                script = self.create_route_script()
+                self.create_route_script()
             except Exception as exc:
                 raise CLISettingsError(
                     "VPN отключён, но создать route script не удалось. "
                     "Настройки DNS и режим маршрутизации не менялись. " + str(exc)
                 ) from exc
+
+        try:
+            script = prepare_selected_app_route_script(self.home)
+        except Exception as exc:
+            raise CLISettingsError(
+                "Не удалось безопасно подготовить route script для режима «VPN только "
+                "для выбранных приложений». Исходный пользовательский скрипт не изменялся, "
+                "кроме точного штатного шаблона CLI с созданной резервной копией. "
+                + str(exc)
+            ) from exc
 
         dns_was_enabled = current["change_system_dns"]
         try:
@@ -465,7 +469,9 @@ class RoutingModeController:
             ) from exc
         result["preparation"] = {
             "disconnected_vpn": connection == "connected",
-            "created_route_script": not current["route_script"]["ready"],
+            "created_route_script": script_missing,
+            "adapted_route_script": bool(script.get("adapted_for_selected_apps")),
+            "route_script_backup": script.get("backup_path"),
             "enabled_change_system_dns": not dns_was_enabled,
             "mode": "SCRIPT",
         }
