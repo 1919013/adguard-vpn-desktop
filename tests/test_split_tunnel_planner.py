@@ -123,6 +123,29 @@ class SplitTunnelPlannerTests(unittest.TestCase):
         self.assertFalse(plan.ready)
         self.assertTrue(any("IPv4" in reason for reason in plan.reasons))
 
+    def test_rejects_unmarked_rule_to_any_other_table_with_tun_route(self):
+        base = snapshot()
+        secondary_tun_route = RoutingSnapshot(
+            connected=base.connected,
+            tunnel_interface=base.tunnel_interface,
+            vpn_tables=base.vpn_tables,
+            ipv4_routes=base.ipv4_routes + (
+                {"dst": "203.0.113.0/24", "dev": "tun0", "table": 881},
+            ),
+            ipv6_routes=base.ipv6_routes,
+            rules=base.rules + ({"priority": 110, "table": 881},),
+            warnings=(),
+        )
+        plan = build_split_tunnel_plan(
+            secondary_tun_route,
+            "/user.slice/user-1000.slice/user@1000.service/app.slice/test.scope",
+            routing_mode="SCRIPT",
+            dns_policy_ready=True,
+            nft_table_absent=True,
+        )
+        self.assertFalse(plan.ready)
+        self.assertTrue(any("таблицы 881" in reason for reason in plan.reasons))
+
     def test_allows_no_physical_ipv6_default_without_global_vpn_rule(self):
         base = snapshot()
         no_physical_v6 = RoutingSnapshot(
