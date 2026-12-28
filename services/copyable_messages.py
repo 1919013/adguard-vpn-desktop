@@ -29,7 +29,7 @@ def make_messages_copyable(root):
             return False
         menu = Gtk.Menu()
         item = Gtk.MenuItem(label="Копировать сообщение")
-        item.connect("activate", copy_text, widget)
+        item.connect("activate", lambda *_args: copy_text(widget))
         menu.append(item)
         menu.show_all()
         if event is None:
