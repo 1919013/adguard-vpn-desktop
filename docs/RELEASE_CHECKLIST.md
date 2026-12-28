@@ -1859,10 +1859,11 @@ post-creation work or that the script is valid for the user's live routing topol
 
 - [x] Inspect the exact route-script creation code and timeout handling in the current
   branch; preserve full stdout/stderr and distinguish timeout from CLI nonzero exit.
-- [x] Implement narrowly scoped recovery for CLI exit 124 only when the newly created file
-  is owned by the current user and exactly matches the known CLI template; add only the
-  owner execute bit and remove group/world write permission. Do not rerun or overwrite.
-- [ ] Never rerun creation automatically and never overwrite an existing path.
+- [x] Treat CLI exit 124 as an incomplete operation and preserve the original stdout/stderr.
+  Never infer successful creation from a file that happens to exist after timeout.
+- [x] Leave any file found after timeout byte-for-byte and permission-for-permission unchanged;
+  do not chmod, rewrite, delete or rerun the creation command.
+- [x] Never rerun creation automatically and never overwrite an existing path.
 - [ ] After timeout, inspect the existing object with lstat/no-follow semantics; reject
   symlinks, non-regular files, empty/truncated files and unsafe ownership/permissions.
 - [ ] Verify the official CLI contract for whether it invokes the script through a
@@ -1872,8 +1873,9 @@ post-creation work or that the script is valid for the user's live routing topol
   are correct or that the sample split-default routes are safe on every host.
 - [ ] Only accept a file after contract-level checks; if uncertain, leave it untouched
   and show a copyable diagnostic with the exact stage and CLI output.
-- [x] Add tests for a timeout after file creation and for refusing to modify a partial/unknown
-  script; continue expanding negative cases for symlink, non-regular file and ownership.
+- [x] Add tests for timeout after file creation proving exact content and permissions remain
+  unchanged, timeout with no file, and refusing to modify a partial/unknown script.
+- [ ] Continue expanding negative cases for symlink, non-regular file and ownership.
 - [ ] Add tests for timeout with no file, pre-existing
   file, symlink, non-regular file, empty/truncated file, permission mismatch,
   non-zero exit and successful completion.
