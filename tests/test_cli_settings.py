@@ -56,7 +56,7 @@ class RoutingModeControllerTests(unittest.TestCase):
     def make_script(self, home):
         path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
         path.parent.mkdir(parents=True)
-        path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        path.write_text("#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\nip route add 128.0.0.0/1 dev $1\nip -6 route add 2000::/3 dev $1 || true\n", encoding="utf-8")
         path.chmod(0o700)
         return path
 
@@ -133,7 +133,7 @@ class RoutingModeControllerTests(unittest.TestCase):
                     cli.calls.append(list(args))
                     path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
                     path.parent.mkdir(parents=True)
-                    path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                    path.write_text("#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\nip route add 128.0.0.0/1 dev $1\nip -6 route add 2000::/3 dev $1 || true\n", encoding="utf-8")
                     path.chmod(0o700)
                     return 0, "created"
                 return cli(args, timeout=timeout)
@@ -200,7 +200,7 @@ class RoutingModeControllerTests(unittest.TestCase):
                 if args == ["config", "create-route-script"]:
                     path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
                     path.parent.mkdir(parents=True)
-                    path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                    path.write_text("#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\nip route add 128.0.0.0/1 dev $1\nip -6 route add 2000::/3 dev $1 || true\n", encoding="utf-8")
                     path.chmod(0o700)
                     return 0, "Route script created"
                 return cli(args, timeout=timeout)
