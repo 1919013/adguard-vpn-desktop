@@ -1886,11 +1886,6 @@ Every user-visible message that may be needed for support or search must be sele
 or copyable, including inline status/error labels, confirmation and error dialogs,
 CLI diagnostics, logs and multi-line output.
 
-- [x] Make existing and dynamically added GTK labels selectable and add a right-click
-  **Копировать сообщение** action; apply recursively after building the main window.
-- [x] Add **Копировать всё** to long-message diagnostic dialogs.
-- [ ] Make GTK labels/selectable message text selectable without breaking links,
-  wrapping, layout or accessibility.
 - [x] Provide a consistent right-click **Копировать сообщение** action where a message
   is not naturally selectable.
 - [x] Provide **Копировать всё** in long-message, error and diagnostic dialogs; copy
