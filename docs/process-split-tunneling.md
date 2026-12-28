@@ -49,14 +49,25 @@ the system-wide route to the DNS server to use TUN. The app's cgroup mark routes
 its DNS packets through the VPN table, and the privileged output guard drops
 marked packets if they try to leave through another interface.
 
-For the "VPN only for selected apps" policy, the planner also verifies that the
+For the "VPN only for selected apps" policy, the planner verifies that the
 main routing table retains direct IPv4 and IPv6 default routes and contains no
-broad TUN routes (such as 0.0.0.0/1, 128.0.0.0/1 or 2000::/3). If the route
-script captures ordinary traffic through TUN, the launch is refused rather than
-misreporting that unselected applications are direct. A local
-DNS-stub/forwarder is refused by the current DNS preflight because its upstream
-requests would originate outside the app's cgroup and could not be attributed
-safely to the selected application.
+route through the AdGuard TUN at all. This is intentionally stricter than only
+rejecting broad routes such as 0.0.0.0/1, 128.0.0.0/1 or 2000::/3: even a narrow
+main-table route through TUN would send some destinations from unselected
+applications into the VPN. A missing direct default is also refused rather
+than silently assuming a safe path. If the route script captures ordinary
+traffic through TUN, the launch is refused rather than misreporting that
+unselected applications are direct. A local DNS-stub/forwarder is refused by
+the current DNS preflight because its upstream requests would originate
+outside the app's cgroup and could not be attributed safely to the selected
+application.
+
+This strictness follows the include/exclude distinction documented by other
+Linux clients: the route policy must define the fate of all unselected traffic,
+not merely the presence of a protected application's route. The current
+planner does not silently create an IPv6 physical fallback when the host has
+no IPv6 default route; that case remains blocked pending a deliberate
+unreachable-route design and Debian acceptance.
 
 ## System-wide AUTO versus selected-app SCRIPT
 
