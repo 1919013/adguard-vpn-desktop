@@ -1943,3 +1943,18 @@ Source: https://github.com/AdguardTeam/AdGuardVPNForMac/releases
 - [ ] Implement and verify the inverse policy (VPN for all except listed apps) as a
   separate routing model; do not infer it from the selected-app cgroup launcher.
 - [ ] Verify direct and VPN paths for IPv4, IPv6, DNS, UDP/QUIC and local-network traffic.
+
+## 2026-12-28 follow-up audit — route-script inspection hardening
+
+- [x] Replace the path-based route-script read/syntax-check sequence with a no-follow file-descriptor read; validate owner, regular-file type, non-empty content and owner execute permission before accepting the script.
+- [x] Run `/bin/sh -n` against the bytes already read from the verified descriptor, avoiding a second path lookup and symlink/replace race.
+- [x] Open candidate files non-blocking before fstat so a FIFO or other non-regular object cannot hang the GUI during inspection.
+- [x] Add regression tests proving symlinks are rejected without following or changing their targets and FIFOs are rejected without blocking.
+- [ ] Add the user-facing original route-script restore action. Preserve and validate original permission metadata; refuse legacy backups when original metadata cannot be established safely; verify atomic restore and failure behavior.
+- [ ] Complete the timeout test matrix: empty/truncated file, unsafe owner/permissions, non-zero exit, success and partial object; verify no mutation after timeout.
+- [ ] Verify the official AdGuard VPN CLI 1.9.4 script invocation contract and actual route argument/interface behavior on Debian 13.
+- [ ] Finish the two independent app-routing policies (VPN only for listed apps; VPN for all except listed apps). Do not expose the inverse mode before its process/cgroup/nftables/policy-routing design and live traffic tests are complete.
+- [ ] Complete remaining DNS ownership, helper/Polkit, backup create/list/restore, server switching, favorites, domain exclusions, GUI startup, copyable diagnostics, mouse-wheel and 1366x768/small-window acceptance tests.
+- [ ] Inspect and test the exact final Debian package on Debian 13/Cinnamon. CI success alone does not close any live-system item.
+
+Audit note: the route-script status check previously used lstat followed by a separate path.open and path-based shell syntax check. The sequence could follow a symlink or inspect a different file after the initial lstat. This follow-up removes that path race. It does not validate the live routing semantics of the script and does not implement backup restoration.
