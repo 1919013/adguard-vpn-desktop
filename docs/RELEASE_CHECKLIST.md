@@ -1967,7 +1967,7 @@ Audit note: the route-script status check previously used lstat followed by a se
 - [x] Keep loopback exception before the non-TUN drop rule and require the helper to verify its presence and ordering.
 - [x] Re-run DNS preflight while each protected application is active; cancel the protected scope if resolver state becomes unsafe or changes to a local stub.
 - [x] Add tests for loopback rule ordering/verification and DNS health failure cancellation.
-- [ ] Confirm tests pass in CI on Python 3.11 and 3.13.
+- [x] Confirm tests pass in CI on Python 3.11 and 3.13 (run 52338799319; both jobs passed).
 - [ ] Test local loopback services and DNS changes during a live selected-app session on Debian 13.
 
 ## Secondary TUN table policy audit (2026-12-28)
