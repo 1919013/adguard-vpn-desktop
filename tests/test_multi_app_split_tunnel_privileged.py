@@ -150,10 +150,24 @@ class MultiApplicationSplitTunnelTests(unittest.TestCase):
                 mark=0xAD123456, priority=1061,
             )
             batch = runner.tables[result["nft_table"]]
+            dns_drops = [
+                batch.index(f'oifname "lo" {protocol} dport {port} drop')
+                for protocol, port in (("udp", 53), ("tcp", 53), ("udp", 853), ("tcp", 853))
+            ]
             loopback = batch.index('oifname "lo" accept')
             drop = batch.index('oifname != "tun0" drop')
+            self.assertLess(max(dns_drops), loopback)
             self.assertLess(loopback, drop)
             self.assertTrue(helper.verify_active(
+                scope=scope, level=5, table=880, cgroup_path=cgroup_path,
+                tunnel_interface="tun0", dns_servers=["46.243.231.30"],
+                mark=0xAD123456, priority=1061,
+            ))
+            runner.tables[result["nft_table"]] = batch.replace(
+                f'add rule inet {result["nft_table"]} app_guard meta mark 0xad123456 oifname "lo" udp dport 53 drop\n',
+                "",
+            )
+            self.assertFalse(helper.verify_active(
                 scope=scope, level=5, table=880, cgroup_path=cgroup_path,
                 tunnel_interface="tun0", dns_servers=["46.243.231.30"],
                 mark=0xAD123456, priority=1061,
