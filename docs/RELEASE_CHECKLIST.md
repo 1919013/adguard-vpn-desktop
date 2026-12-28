@@ -1788,7 +1788,7 @@ Acceptance criterion: the application opens normally on Debian 13/Cinnamon; buil
 
 ## AdGuard VPN for macOS — reference model for application split tunneling (2026-12-28)
 
-The official AdGuard VPN macOS client exposes application and website exclusions in one
+Research completed and sources recorded in `docs/REFERENCE_SOURCES.md`. The official AdGuard VPN macOS client exposes application and website exclusions in one
 Exclusions section. App and website modes are independent. For each category the user
 can choose either:
 - VPN everywhere except listed apps/sites (General mode); or
@@ -1857,8 +1857,11 @@ Its mode is 0664 (not executable). This proves that the CLI wrote a small route
 script before the GUI reported a timeout; it does not prove the CLI completed all
 post-creation work or that the script is valid for the user's live routing topology.
 
-- [ ] Inspect the exact route-script creation code and timeout handling in the current
+- [x] Inspect the exact route-script creation code and timeout handling in the current
   branch; preserve full stdout/stderr and distinguish timeout from CLI nonzero exit.
+- [x] Implement narrowly scoped recovery for CLI exit 124 only when the newly created file
+  is owned by the current user and exactly matches the known CLI template; add only the
+  owner execute bit and remove group/world write permission. Do not rerun or overwrite.
 - [ ] Never rerun creation automatically and never overwrite an existing path.
 - [ ] After timeout, inspect the existing object with lstat/no-follow semantics; reject
   symlinks, non-regular files, empty/truncated files and unsafe ownership/permissions.
@@ -1869,7 +1872,9 @@ post-creation work or that the script is valid for the user's live routing topol
   are correct or that the sample split-default routes are safe on every host.
 - [ ] Only accept a file after contract-level checks; if uncertain, leave it untouched
   and show a copyable diagnostic with the exact stage and CLI output.
-- [ ] Add tests for a timeout after file creation, timeout with no file, pre-existing
+- [x] Add tests for a timeout after file creation and for refusing to modify a partial/unknown
+  script; continue expanding negative cases for symlink, non-regular file and ownership.
+- [ ] Add tests for timeout with no file, pre-existing
   file, symlink, non-regular file, empty/truncated file, permission mismatch,
   non-zero exit and successful completion.
 - [ ] Debian 13/CLI 1.9.4 integration: confirm command duration, actual resulting mode,
@@ -1881,11 +1886,14 @@ Every user-visible message that may be needed for support or search must be sele
 or copyable, including inline status/error labels, confirmation and error dialogs,
 CLI diagnostics, logs and multi-line output.
 
+- [x] Make existing and dynamically added GTK labels selectable and add a right-click
+  **Копировать сообщение** action; apply recursively after building the main window.
+- [x] Add **Копировать всё** to long-message diagnostic dialogs.
 - [ ] Make GTK labels/selectable message text selectable without breaking links,
   wrapping, layout or accessibility.
-- [ ] Provide a consistent right-click **Копировать сообщение** action where a message
+- [x] Provide a consistent right-click **Копировать сообщение** action where a message
   is not naturally selectable.
-- [ ] Provide **Копировать всё** in long-message, error and diagnostic dialogs; copy
+- [x] Provide **Копировать всё** in long-message, error and diagnostic dialogs; copy
   the complete untruncated original text, including CLI stdout/stderr and stage info.
 - [ ] Ensure copy actions work for transient notifications, validation errors, status
   panels, backup/restore, DNS, connection, routing and update messages.
