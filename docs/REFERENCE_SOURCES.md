@@ -1,6 +1,6 @@
 # Research sources: Debian networking, NetworkManager and AdGuard VPN DNS
 
-This file is a project research bibliography. It is intentionally **not included in the Debian installation package**. It records public documentation reviewed for DNS behavior and network-interface management.
+This file is a project research bibliography. It is intentionally **not included in the Debian installation package**. It records public documentation reviewed for DNS behavior, network-interface management, macOS app-exclusion semantics and Linux split-tunneling engineering.
 
 ## Debian networking and DNS
 
@@ -22,8 +22,29 @@ This file is a project research bibliography. It is intentionally **not included
 
 - https://adguard-vpn.com/kb/en/adguard-vpn-for-linux/features/dns-settings/ — Official AdGuard VPN for Linux DNS settings: documents `config set-dns` and `config set-change-system-dns on/off`; notes that turning system DNS changes off leaves system DNS unchanged and DNS requests may bypass the VPN tunnel, and that these commands are inactive in SOCKS5 mode.
 - https://github.com/AdguardTeam/AdGuardVPNCLI/issues/99 — AdGuard VPN CLI issue #99: developer discussion about system DNS setup on Linux/systemd and behavior when a public system resolver is configured. This discussion must not be generalized to private LAN resolvers without testing.
-
 - https://adguard-vpn.com/kb/en/adguard-vpn-for-linux/features/vpn-modes/ — Official AdGuard VPN Linux TUN/SOCKS5 documentation: explains that TUN creates a virtual Layer-3 interface and changes routing, while SOCKS5 does not change system routes or DNS by itself.
+- https://adguard-vpn.com/kb/adguard-vpn-for-linux/features/traffic-routing-modes/ — Official Linux routing-mode guide (AUTO/SCRIPT/NONE), documents SCRIPT route scripts and the `create-route-script` command.
+
+## AdGuard VPN for macOS — application and website exclusions
+
+- https://adguard-vpn.com/kb/adguard-vpn-for-mac/features/exclusions/ — Official macOS VPN Exclusions guide. Describes the default “all except listed” behavior, the alternative “only listed” behavior, app/site lists, popular service categories, browser handling and import/export of lists.
+- https://adguard-vpn.com/en/support/vpn_for_mac/app_works_question/app_selective.html — Official step-by-step guide for VPN only in selected Mac applications; explains that the browser must be added explicitly in selective app mode.
+- https://adguard-vpn.com/en/support/vpn_for_mac/app_works_question/app_exception.html — Official step-by-step guide for excluding a Mac application from VPN; excluding a browser bypasses every site opened in that browser.
+- https://adguard-vpn.com/kb/general/vpn-modes-exclusions/ — Official explanation of General and Selective modes, independent app and website modes, and the four combinations of app/site routing behavior.
+- https://github.com/AdguardTeam/AdGuardVPNForMac/releases — Official macOS release history. Release notes are product UX/behavior evidence, not source code or a Linux implementation API.
+
+## Third-party Linux split-tunneling research (reviewed 2026-12-28)
+
+- https://github.com/dannyota/byway — MIT-licensed per-app VPN bypass prototype. Reviewed cgroup-v2 process placement, nftables packet marking, fwmark policy routing, proc-connector exec monitoring, startup scan, periodic reconciliation, route monitoring and cleanup. Its main direction is bypassing VPN for configured apps; its process-monitor/recovery patterns are useful references.
+- https://github.com/dannyota/byway/blob/master/procmon.go — proc-connector exec events and initial process scan to close the subscribe/scan race; includes recovery scans after event-buffer overflow.
+- https://github.com/dannyota/byway/blob/master/reconcile.go — periodic verification/reconciliation of cgroup, nftables and policy-routing state after external changes.
+- https://github.com/brokechubb/wgsplit — GPL-2.0 WireGuard split-tunneling manager. Reviewed its privileged-daemon/Unix-socket architecture and inclusive/exclusive policy model. Its code is not copied: GPL-2.0-only code must not be combined with this GPL-3.0-or-later project without compatible relicensing.
+
+### Application to this project
+
+For “VPN only for selected apps”, retain launch-time isolation in a dedicated systemd user scope: child processes inherit the cgroup, nftables marks only that cgroup's sockets, and fwmark policy routing sends those packets to the dynamically discovered AdGuard VPN route table. This avoids the first-packet race of discovering and moving an already-running process. The proc-connector pattern is more relevant to the inverse “VPN for all except selected apps” policy and future support for pre-existing processes.
+
+Adopt reliability concepts, not fixed configuration: subscribe-then-scan discovery where monitoring is needed; recovery scans after event loss; periodic reconciliation of project-owned nftables and routing objects; route-change monitoring; strict ownership checks; and teardown/recovery tests. Do not hardcode byway's interface, table or mark values. No third-party daemon or runtime dependency is added; the official AdGuard VPN CLI remains the transport.
 
 ## Project-specific engineering note
 
@@ -34,43 +55,3 @@ This design is materially different from AdGuard VPN CLI's `Change system DNS` m
 The existing helper's snapshot currently reads profile DNS fields (`ipv4.dns`, `ipv4.ignore-auto-dns`, `ipv4.dns-priority`, and IPv6 equivalents), not a complete snapshot of the effective live DNS state supplied by DHCP/RA. The helper also does not currently snapshot DNS search domains. Treat DHCP/RA restoration and split-DNS/search-domain preservation as open integration-test requirements, not as verified behavior.
 
 No NetworkManager profile, `/etc/resolv.conf`, DHCP client configuration or system resolver configuration should be permanently changed as part of this research note.
-
-
-## AdGuard VPN CLI route script (checked 2026-12-24)
-
-- https://adguard-vpn.com/kb/adguard-vpn-for-linux/features/traffic-routing-modes/ — Official AdGuard documentation for AUTO/SCRIPT/NONE routing. It documents the CLI command `adguardvpn-cli config create-route-script`, SCRIPT behavior and sample Linux route rules. The Russian translation currently shows a pluralized command spelling in one place; the English documentation and official CLI README use the singular `create-route-script`, which is the command used by this project.
-- https://github.com/AdguardTeam/AdGuardVPNCLI — Official AdGuard VPN CLI README lists `config create-route-script` as the route-script creation command.
-
-
-## AdGuard VPN for macOS — application and website exclusions (reviewed 2026-12-28)
-
-- https://adguard-vpn.com/kb/adguard-vpn-for-mac/features/exclusions/ — Official macOS VPN Exclusions guide. Describes the default “all except listed” behavior, the alternative “only listed” behavior, app/site lists, popular service categories, browser handling and import/export of lists.
-- https://adguard-vpn.com/en/support/vpn_for_mac/app_works_question/app_selective.html — Official step-by-step guide for VPN only in selected Mac applications; explains that the browser must be added explicitly in selective app mode.
-- https://adguard-vpn.com/en/support/vpn_for_mac/app_works_question/app_exception.html — Official step-by-step guide for excluding a Mac application from VPN; excluding a browser bypasses VPN for every website opened in that browser.
-- https://adguard-vpn.com/kb/general/vpn-modes-exclusions/ — Official explanation of General and Selective modes, independent app and website modes, and the four combinations of app/site routing behavior.
-- https://adguard-vpn.com/kb/ru/adguard-vpn-for-mac/ — Russian macOS product guide and overview of exclusions.
-- https://adguard-vpn.com/en/versions/mac/release.html — Official macOS release history; documents newer support for adding background/system/command-line executables to exclusions and subnet exclusions.
-- https://adguard-vpn.com/en/blog/adguard-vpn-v2-1.html — Product announcement explaining the unified Apps/Websites Exclusions section and selective app mode.
-
-### Linux implementation boundary
-
-These sources describe user-facing semantics and behavior, not an implementation API. macOS uses Apple-specific networking facilities; Linux must implement equivalent semantics with its own process/cgroup, nftables and policy-routing architecture. The project must not claim parity until both modes pass live traffic tests on Debian.
-
-
-## AdGuard VPN CLI routing scripts (rechecked 2026-12-28)
-
-- https://adguard-vpn.com/kb/adguard-vpn-for-linux/features/traffic-routing-modes/ — Official Linux routing-mode guide (AUTO/SCRIPT/NONE), documents that SCRIPT executes a user-supplied script on tunnel state changes, gives the `create-route-script` command and Linux route examples. It states that the CLI-created script should have proper permissions; the user's mode-0664 file after timeout is therefore evidence that creation may have been interrupted before permission finalization.
-- https://adguard-vpn.com/kb/ru/adguard-vpn-for-linux/features/traffic-routing-modes/ — Russian version of the same guide; currently documents plural spelling `create-routes-script` in the command example, so command spelling should remain version-tested.
-- https://adguard-vpn.com/kb/adguard-vpn-for-linux/features/vpn-modes/ — Official TUN/SOCKS5 behavior and distinction between transparent packet routing and proxy configuration.
-
-
-## AdGuard VPN for macOS — GitHub Releases channel (checked 2026-12-28)
-
-- https://github.com/AdguardTeam/AdGuardVPNForMac/releases — official AdGuardTeam GitHub Releases page. The release entries provide three download paths: standalone stable/release channel, TestFlight beta, and standalone beta channel. This is an additional release/distribution channel for the standalone macOS product, not evidence of a third independent networking architecture or product edition.
-- The official release page identifies the project as closed-source and says GitHub is used as a public issue tracker and to show development progress. Release notes are nevertheless useful primary evidence of shipped user-facing behavior.
-- Release 2.11 (7 Dec 2026) describes independent app/site exclusions, pagination of long exclusion lists (50 domains per page), protected settings, and shared-core stability work. Releases 2.11.1/2.11.2 add security/stability fixes. Treat these as product UX and maintenance references; do not copy macOS implementation details into Linux.
-- Older release notes (2.9.1) should be reviewed for adding system/background/command-line executables to app exclusions before finalizing the Linux app-catalog requirements.
-
-### Distribution terminology
-
-The official product documentation distinguishes the Mac App Store edition from the standalone edition. The GitHub Releases page is a third practical way to obtain builds, including the standalone beta; it is not a third separately engineered edition. Keep these distinctions explicit in future research and user-facing explanations.
