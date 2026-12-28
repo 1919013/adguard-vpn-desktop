@@ -123,14 +123,24 @@ def build_split_tunnel_plan(
                 f"В таблице VPN {table} не найден IPv6 default route через интерфейс {tunnel}."
             )
 
-    if table is not None:
-        for rule in snapshot.rules:
-            target_table = rule.get("table", rule.get("lookup"))
-            if str(target_table) == str(table) and rule.get("fwmark") is None:
-                reasons.append(
-                    f"Обнаружено немаркированное ip rule для таблицы VPN {table}; "
-                    "оно может отправлять трафик невыбранных приложений в VPN."
-                )
+    # A policy rule without an app-specific mark must never select a
+    # routing table that contains a TUN route: it would also capture
+    # unselected processes. Check every TUN-bearing table, not just the
+    # table containing the TUN default route.
+    tunnel_route_tables = {
+        str(route.get("table", "main"))
+        for route in (*snapshot.ipv4_routes, *snapshot.ipv6_routes)
+        if tunnel and route.get("dev") == tunnel
+        and not _is_main_table(route)
+    }
+    for rule in snapshot.rules:
+        target_table = rule.get("table", rule.get("lookup"))
+        if str(target_table) in tunnel_route_tables and rule.get("fwmark") is None:
+            reasons.append(
+                f"Обнаружено немаркированное ip rule для таблицы {target_table}, "
+                "содержащей маршрут через TUN; оно может отправлять трафик "
+                "невыбранных приложений в VPN."
+            )
 
     if tunnel:
         for family, routes in ((4, snapshot.ipv4_routes), (6, snapshot.ipv6_routes)):
