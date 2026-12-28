@@ -66,9 +66,9 @@ class RoutingModeControllerTests(unittest.TestCase):
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
             path.parent.mkdir(parents=True)
             stock = (
-                "#!/bin/sh\\n\\nip route add 0.0.0.0/1 dev $1\\n"
-                "ip route add 128.0.0.0/1 dev $1\\n"
-                "ip -6 route add 2000::/3 dev $1 || true\\n"
+                "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
+                "ip route add 128.0.0.0/1 dev $1\n"
+                "ip -6 route add 2000::/3 dev $1 || true\n"
             )
             path.write_text(stock, encoding="utf-8")
             path.chmod(0o664)
@@ -92,7 +92,7 @@ class RoutingModeControllerTests(unittest.TestCase):
             home = Path(tmp)
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
             path.parent.mkdir(parents=True)
-            custom = "#!/bin/sh\\nip route add 10.0.0.0/8 dev $1\\n"
+            custom = "#!/bin/sh\nip route add 10.0.0.0/8 dev $1\n"
             path.write_text(custom, encoding="utf-8")
             path.chmod(0o755)
             with self.assertRaises(CLISettingsError):
@@ -106,12 +106,12 @@ class RoutingModeControllerTests(unittest.TestCase):
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
             path.parent.mkdir(parents=True)
             target = path.parent / "target.sh"
-            target.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+            target.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             path.symlink_to(target)
             with self.assertRaises((CLISettingsError, OSError)):
                 prepare_selected_app_route_script(home)
             self.assertTrue(path.is_symlink())
-            self.assertEqual(target.read_text(encoding="utf-8"), "#!/bin/sh\\nexit 0\\n")
+            self.assertEqual(target.read_text(encoding="utf-8"), "#!/bin/sh\nexit 0\n")
 
     def test_reads_current_mode_and_script_state(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -223,9 +223,9 @@ class RoutingModeControllerTests(unittest.TestCase):
                 if args == ["config", "create-route-script"]:
                     path.parent.mkdir(parents=True)
                     path.write_text(
-                        "#!/bin/sh\\n\\nip route add 0.0.0.0/1 dev $1\\n"
-                        "ip route add 128.0.0.0/1 dev $1\\n"
-                        "ip -6 route add 2000::/3 dev $1 || true\\n",
+                        "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
+                        "ip route add 128.0.0.0/1 dev $1\n"
+                        "ip -6 route add 2000::/3 dev $1 || true\n",
                         encoding="utf-8",
                     )
                     path.chmod(0o664)
@@ -233,9 +233,9 @@ class RoutingModeControllerTests(unittest.TestCase):
                 return 2, "unexpected"
 
             before = (
-                "#!/bin/sh\\n\\nip route add 0.0.0.0/1 dev $1\\n"
-                "ip route add 128.0.0.0/1 dev $1\\n"
-                "ip -6 route add 2000::/3 dev $1 || true\\n"
+                "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
+                "ip route add 128.0.0.0/1 dev $1\n"
+                "ip -6 route add 2000::/3 dev $1 || true\n"
             )
             with self.assertRaisesRegex(CLISettingsError, "оставлен без изменений"):
                 RoutingModeController(
