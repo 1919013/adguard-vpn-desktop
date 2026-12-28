@@ -1960,6 +1960,15 @@ Source: https://github.com/AdguardTeam/AdGuardVPNForMac/releases
 Audit note: the route-script status check previously used lstat followed by a separate path.open and path-based shell syntax check. The sequence could follow a symlink or inspect a different file after the initial lstat. This follow-up removes that path race. It does not validate the live routing semantics of the script and does not implement backup restoration.
 
 
+## Main-table route isolation hardening (2026-12-28)
+
+- [x] Reject every main-table route through the AdGuard TUN, not only default or broad split routes. Even a narrow route would send some traffic from unselected applications through VPN.
+- [x] Add a regression test for a narrow IPv4 route through TUN.
+- [x] Document the stricter include-mode isolation requirement and the related WhoisThat/Amnezia implementation references.
+- [ ] Confirm planner tests pass in CI.
+- [ ] Inspect actual Debian 13 `ip -j route show table main` output in SCRIPT mode and confirm no legitimate AdGuard setup route is incorrectly rejected.
+- [ ] Decide and test explicit IPv6 fail-closed behavior for hosts without a physical IPv6 default route; do not synthesize a route until its interaction with AdGuard CLI and NetworkManager is proven.
+
 ## Per-application routing verification hardening (2026-12-28)
 
 - [x] Verify the complete fwmark selector, including its mask, rather than accepting a matching mark value alone.
