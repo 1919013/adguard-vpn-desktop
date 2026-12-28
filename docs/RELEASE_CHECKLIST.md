@@ -1892,6 +1892,9 @@ CLI diagnostics, logs and multi-line output.
   is not naturally selectable.
 - [x] Provide **Копировать всё** in long-message, error and diagnostic dialogs; copy
   the complete untruncated original text, including CLI stdout/stderr and stage info.
+- [x] Attach right-click copy behavior to modal confirmation/warning dialogs in the
+  Applications, DNS, Program, Settings and Help tabs; cover all current Gtk.MessageDialog
+  call sites with a regression test.
 - [ ] Ensure copy actions work for transient notifications, validation errors, status
   panels, backup/restore, DNS, connection, routing and update messages.
 - [ ] Add automated UI/helper tests for exact clipboard payload and multiline content.
@@ -1912,3 +1915,23 @@ program message without retyping or taking a screenshot; secrets remain redacted
 - [ ] Keep Linux implementation independent of macOS networking APIs and validate every claimed behavior on Debian.
 
 Source: https://github.com/AdguardTeam/AdGuardVPNForMac/releases
+
+
+## Selected-app routing: direct-path safety gate (2026-12-28)
+
+- [x] Inspect all live IPv4/IPv6 routes in all tables before releasing a selected app.
+- [x] Refuse selected-app routing if the main table contains broad routes through TUN
+  (including 0.0.0.0/1, 128.0.0.0/1 or 2000::/3); these can send unselected traffic
+  through VPN despite per-app cgroup marks.
+- [x] Require confirmed direct IPv4 and IPv6 default routes in the main table before
+  claiming unselected applications remain outside VPN.
+- [x] Add planner regression tests for full-tunnel routes and missing direct defaults.
+- [ ] On Debian 13, inspect actual route JSON before/after connecting and verify the
+  guard blocks the user's currently reported full-tunnel route script.
+- [ ] Provide a safe GUI-managed way to prepare a SCRIPT baseline that leaves ordinary
+  traffic direct while selected cgroups use the verified AdGuard VPN table. Preserve
+  the original CLI-generated script and permissions in a recoverable backup; never
+  rewrite an arbitrary user script.
+- [ ] Implement and verify the inverse policy (VPN for all except listed apps) as a
+  separate routing model; do not infer it from the selected-app cgroup launcher.
+- [ ] Verify direct and VPN paths for IPv4, IPv6, DNS, UDP/QUIC and local-network traffic.
