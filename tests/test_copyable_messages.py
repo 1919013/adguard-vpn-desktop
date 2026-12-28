@@ -23,5 +23,22 @@ class CopyableMessagesTests(unittest.TestCase):
         self.assertIn("clipboard.set_text", source)
 
 
+    def test_all_message_dialogs_in_tabs_have_copy_actions(self):
+        for relative in (
+            "modules/applications.py",
+            "modules/dns.py",
+            "modules/program.py",
+            "modules/settings.py",
+            "modules/help.py",
+        ):
+            source = (ROOT / relative).read_text(encoding="utf-8")
+            dialogs = source.count("Gtk.MessageDialog(")
+            copy_actions = source.count("make_messages_copyable(dialog)")
+            self.assertEqual(
+                copy_actions, dialogs,
+                f"{relative}: every Gtk.MessageDialog must have a copy action",
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
