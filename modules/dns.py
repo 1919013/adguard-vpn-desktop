@@ -1,6 +1,8 @@
 """DNS provider selection and temporary NetworkManager DNS controls."""
 from __future__ import annotations
 
+from services.copyable_messages import make_messages_copyable
+
 import ipaddress
 import os
 import re
