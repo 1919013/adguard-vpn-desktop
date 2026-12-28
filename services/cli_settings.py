@@ -142,7 +142,7 @@ _SELECTED_APPS_ROUTE_BYTES = ("\n".join(_SELECTED_APPS_ROUTE_SCRIPT) + "\n").enc
 
 
 def _read_owned_regular(path: Path, *, limit: int = 16384) -> tuple[os.stat_result, bytes]:
-    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    flags = (os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
     fd = os.open(path, flags)
     try:
         info = os.fstat(fd)
