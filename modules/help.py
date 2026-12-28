@@ -1,6 +1,8 @@
 """Help tab and browser-openable local documentation."""
 from __future__ import annotations
 
+from services.copyable_messages import make_messages_copyable
+
 import webbrowser
 from pathlib import Path
 
