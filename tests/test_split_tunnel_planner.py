@@ -10,8 +10,14 @@ def snapshot():
         connected=True,
         tunnel_interface="tun0",
         vpn_tables=("880",),
-        ipv4_routes=({"dst": "default", "dev": "tun0", "table": 880},),
-        ipv6_routes=({"dst": "::/0", "dev": "tun0", "table": 880},),
+        ipv4_routes=(
+            {"dst": "default", "dev": "tun0", "table": 880},
+            {"dst": "default", "dev": "enp1s0", "table": "main", "gateway": "192.168.17.1"},
+        ),
+        ipv6_routes=(
+            {"dst": "::/0", "dev": "tun0", "table": 880},
+            {"dst": "::/0", "dev": "enp1s0", "table": "main"},
+        ),
         rules=({"priority": 0, "table": "local"}, {"priority": 32766, "table": "main"}),
         warnings=(),
     )
@@ -43,6 +49,55 @@ class SplitTunnelPlannerTests(unittest.TestCase):
         self.assertEqual(plan.route_table, 880)
         self.assertIn("lookup 880", " ".join(plan.ip_rule_add))
         self.assertIn("del", plan.ip_rule_delete)
+
+    def test_rejects_full_tunnel_script_routes_in_main_table(self):
+        base = snapshot()
+        full_tunnel = RoutingSnapshot(
+            connected=base.connected,
+            tunnel_interface=base.tunnel_interface,
+            vpn_tables=base.vpn_tables,
+            ipv4_routes=base.ipv4_routes + (
+                {"dst": "0.0.0.0/1", "dev": "tun0", "table": "main"},
+                {"dst": "128.0.0.0/1", "dev": "tun0", "table": "main"},
+            ),
+            ipv6_routes=base.ipv6_routes + (
+                {"dst": "2000::/3", "dev": "tun0", "table": "main"},
+            ),
+            rules=base.rules,
+            warnings=(),
+        )
+        plan = build_split_tunnel_plan(
+            full_tunnel,
+            "/user.slice/user-1000.slice/user@1000.service/app.slice/test.scope",
+            routing_mode="SCRIPT",
+            dns_policy_ready=True,
+            nft_table_absent=True,
+        )
+        self.assertFalse(plan.ready)
+        self.assertIsNone(plan.nft_batch)
+        self.assertTrue(any("невыбранные приложения" in reason for reason in plan.reasons))
+
+    def test_requires_direct_main_defaults_for_unselected_apps(self):
+        base = snapshot()
+        no_direct = RoutingSnapshot(
+            connected=base.connected,
+            tunnel_interface=base.tunnel_interface,
+            vpn_tables=base.vpn_tables,
+            ipv4_routes=(base.ipv4_routes[0],),
+            ipv6_routes=(base.ipv6_routes[0],),
+            rules=base.rules,
+            warnings=(),
+        )
+        plan = build_split_tunnel_plan(
+            no_direct,
+            "/user.slice/user-1000.slice/user@1000.service/app.slice/test.scope",
+            routing_mode="SCRIPT",
+            dns_policy_ready=True,
+            nft_table_absent=True,
+        )
+        self.assertFalse(plan.ready)
+        self.assertTrue(any("прямой IPv4" in reason for reason in plan.reasons))
+        self.assertTrue(any("прямой IPv6" in reason for reason in plan.reasons))
 
     def test_requires_both_ip_families(self):
         base = snapshot()
