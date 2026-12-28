@@ -1965,7 +1965,7 @@ Audit note: the route-script status check previously used lstat followed by a se
 - [x] Inspect every IPv4/IPv6 route table containing an AdGuard TUN route, not only the table with its default route.
 - [x] Reject any unmarked policy rule that selects a TUN-bearing non-main table; this prevents a second policy table from capturing unselected traffic.
 - [x] Add a regression test for a non-default TUN route table with an unmarked rule.
-- [ ] Confirm the additional regression test passes in CI.
+- [x] Confirm the additional regression test passes in CI (run 52338423483; Python 3.11 and 3.13 passed; Python checks run 52338423720 passed).
 - [ ] Verify the actual CLI's SCRIPT-mode table/rule layout on Debian 13 before enabling selected-app routing.
 
 ## IPv6 and global policy-rule safety (2026-12-28)
