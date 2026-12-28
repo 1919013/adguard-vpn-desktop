@@ -32,6 +32,7 @@ class CopyableMessagesTests(unittest.TestCase):
             "modules/help.py",
         ):
             source = (ROOT / relative).read_text(encoding="utf-8")
+            self.assertIn("from services.copyable_messages import make_messages_copyable", source)
             dialogs = source.count("Gtk.MessageDialog(")
             copy_actions = source.count("make_messages_copyable(dialog)")
             self.assertEqual(
