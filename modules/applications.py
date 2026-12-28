@@ -382,7 +382,14 @@ def build_applications_tab():
         if error:
             routing_status.set_text("Не удалось подготовить SCRIPT: " + error)
         else:
-            routing_status.set_text("SCRIPT включён и подтверждён CLI. Теперь подключите VPN на вкладке «Подключение».")
+            prep = (data or {}).get("preparation", {})
+            backup = prep.get("route_script_backup")
+            suffix = (" Резервная копия исходного route script: " + backup + ".") if backup else ""
+            routing_status.set_text(
+                "SCRIPT включён и подтверждён CLI. Основная таблица остаётся прямой; "
+                "VPN-маршрутизация будет применяться только к выбранным приложениям. "
+                "Теперь подключите VPN на вкладке «Подключение»." + suffix
+            )
         routing_refresh.set_sensitive(True)
         dns_on_button.set_sensitive(True)
         dns_off_button.set_sensitive(True)
