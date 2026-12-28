@@ -1784,3 +1784,114 @@ Acceptance criterion: the application opens normally on Debian 13/Cinnamon; buil
 - [ ] Install and launch the exact package on Debian 13/Cinnamon; verify no startup traceback and that Polkit appears only for privileged actions.
 - [ ] Complete the remaining real-system acceptance items in this checklist. CI and package inspection do not prove DNS, routing, split-tunnel, backup/restore or desktop integration behavior.
 - [ ] Do not merge PR #21 or create a release tag without separate explicit approval.
+
+
+## AdGuard VPN for macOS — reference model for application split tunneling (2026-12-28)
+
+The official AdGuard VPN macOS client exposes application and website exclusions in one
+Exclusions section. App and website modes are independent. For each category the user
+can choose either:
+- VPN everywhere except listed apps/sites (General mode); or
+- VPN only for listed apps/sites (Selective mode).
+
+The app list is the *exclusion/include list* for the selected mode. AdGuard also offers
+predefined service categories, domain lists, import/export of exclusion lists, and
+automatically adds browsers to the app list under specific first-run/selective-mode
+conditions. The product documentation warns that excluding a browser bypasses VPN for
+all sites opened in that browser, and selective app mode does not automatically protect
+a browser unless it is explicitly included. These are UX and semantics references,
+not evidence that the macOS routing implementation can be copied to Linux.
+
+### Required Linux product behavior
+
+- [ ] Replace the confusing low-level AUTO/SCRIPT-first presentation with a user-facing
+  **Приложения и исключения** model: app list + clear mode selector (VPN for all except
+  listed / VPN only for listed).
+- [ ] Keep app and website/domain rules independent, as in AdGuard VPN; clearly show
+  which list and mode are currently active.
+- [ ] Persist both modes and their separate lists per user, with schema migration and
+  safe handling of malformed settings.
+- [ ] Provide a searchable installed-app catalog, custom executable addition, and
+  predefined categories only where reliable package/service identifiers exist.
+- [ ] Explain browser semantics in the UI: excluding a browser bypasses every site
+  opened in it; selective app mode requires explicitly including the browser.
+- [ ] Do not display a mode as available until its traffic behavior is implemented and
+  verified. In particular, "VPN everywhere except selected apps" requires a safe
+  inverse policy for ordinary processes; it must not be simulated by merely launching
+  selected applications in dedicated cgroups.
+- [ ] Design a Linux routing backend that can apply per-application policy to already
+  running processes and newly started processes, handle child processes/D-Bus
+  activation, and reliably clean up on app exit, VPN disconnect, crash and reboot.
+- [ ] Preserve whole-system AUTO as an explicit fallback and provide one-click,
+  verified transition/rollback; never silently change CLI DNS ownership or route mode.
+- [ ] Keep the implementation independent of macOS NetworkExtension/utun APIs. Use
+  Linux-supported cgroup v2, nftables, packet marks and policy routing only after
+  validating kernel, systemd and AdGuard CLI interactions.
+- [ ] Add unit/integration tests for both modes, empty lists, duplicate apps, browsers,
+  Flatpak, D-Bus apps, child processes, concurrent apps, route changes, DNS, failure
+  rollback and persistence.
+- [ ] Debian 13/Cinnamon manual acceptance: verify selected apps use VPN while others
+  remain direct; then reverse the mode and verify all apps use VPN except listed ones.
+  Confirm real external IP and DNS behavior for both classes of applications.
+- [ ] Document unsupported cases and never claim split tunneling complete based only
+  on UI state or successful helper commands.
+
+Acceptance criterion: a user can choose either of AdGuard's two app-routing modes
+without understanding AUTO/SCRIPT or manually preparing a route script; the status
+reports the effective mode and actual routing, and both modes pass real traffic tests.
+
+### SCRIPT creation timeout and validation — user reproduction (2026-12-25)
+
+The user reports the GUI message:
+`create-route-script: Команда выполняется слишком долго`.
+The existing file `~/.local/share/adguardvpn-cli/setup_routes.sh` is 113 bytes and
+contains a syntactically valid 5-line script:
+```sh
+#!/bin/sh
+
+ip route add 0.0.0.0/1 dev $1
+ip route add 128.0.0.0/1 dev $1
+ip -6 route add 2000::/3 dev $1 || true
+```
+Its mode is 0664 (not executable). This proves that the CLI wrote a small route
+script before the GUI reported a timeout; it does not prove the CLI completed all
+post-creation work or that the script is valid for the user's live routing topology.
+
+- [ ] Inspect the exact route-script creation code and timeout handling in the current
+  branch; preserve full stdout/stderr and distinguish timeout from CLI nonzero exit.
+- [ ] Never rerun creation automatically and never overwrite an existing path.
+- [ ] After timeout, inspect the existing object with lstat/no-follow semantics; reject
+  symlinks, non-regular files, empty/truncated files and unsafe ownership/permissions.
+- [ ] Verify the official CLI contract for whether it invokes the script through a
+  shell or requires the executable bit. Do not infer this from the file's shebang.
+- [ ] Validate the generated route commands against the official CLI's expected
+  argument contract and current TUN interface; do not assume `sh -n` proves routes
+  are correct or that the sample split-default routes are safe on every host.
+- [ ] Only accept a file after contract-level checks; if uncertain, leave it untouched
+  and show a copyable diagnostic with the exact stage and CLI output.
+- [ ] Add tests for a timeout after file creation, timeout with no file, pre-existing
+  file, symlink, non-regular file, empty/truncated file, permission mismatch,
+  non-zero exit and successful completion.
+- [ ] Debian 13/CLI 1.9.4 integration: confirm command duration, actual resulting mode,
+  invocation semantics, executable requirement and live route behavior.
+
+### Copyable program messages — user requirement (2026-12-25)
+
+Every user-visible message that may be needed for support or search must be selectable
+or copyable, including inline status/error labels, confirmation and error dialogs,
+CLI diagnostics, logs and multi-line output.
+
+- [ ] Make GTK labels/selectable message text selectable without breaking links,
+  wrapping, layout or accessibility.
+- [ ] Provide a consistent right-click **Копировать сообщение** action where a message
+  is not naturally selectable.
+- [ ] Provide **Копировать всё** in long-message, error and diagnostic dialogs; copy
+  the complete untruncated original text, including CLI stdout/stderr and stage info.
+- [ ] Ensure copy actions work for transient notifications, validation errors, status
+  panels, backup/restore, DNS, connection, routing and update messages.
+- [ ] Add automated UI/helper tests for exact clipboard payload and multiline content.
+- [ ] Manually verify copy/paste into a text editor, support ticket and web search on
+  Debian 13/Cinnamon; ensure secrets/passwords are never included in copied output.
+
+Acceptance criterion: the user can copy the exact full diagnostic text from any
+program message without retyping or taking a screenshot; secrets remain redacted.
