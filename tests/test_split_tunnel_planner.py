@@ -121,8 +121,48 @@ class SplitTunnelPlannerTests(unittest.TestCase):
             nft_table_absent=True,
         )
         self.assertFalse(plan.ready)
-        self.assertTrue(any("прямой IPv4" in reason for reason in plan.reasons))
-        self.assertTrue(any("прямой IPv6" in reason for reason in plan.reasons))
+        self.assertTrue(any("IPv4" in reason for reason in plan.reasons))
+
+    def test_allows_no_physical_ipv6_default_without_global_vpn_rule(self):
+        base = snapshot()
+        no_physical_v6 = RoutingSnapshot(
+            connected=base.connected,
+            tunnel_interface=base.tunnel_interface,
+            vpn_tables=base.vpn_tables,
+            ipv4_routes=base.ipv4_routes,
+            ipv6_routes=(base.ipv6_routes[0],),
+            rules=base.rules,
+            warnings=(),
+        )
+        plan = build_split_tunnel_plan(
+            no_physical_v6,
+            "/user.slice/user-1000.slice/user@1000.service/app.slice/test.scope",
+            routing_mode="SCRIPT",
+            dns_policy_ready=True,
+            nft_table_absent=True,
+        )
+        self.assertTrue(plan.ready, plan.reasons)
+
+    def test_rejects_unmarked_policy_rule_to_vpn_table(self):
+        base = snapshot()
+        global_vpn_rule = RoutingSnapshot(
+            connected=base.connected,
+            tunnel_interface=base.tunnel_interface,
+            vpn_tables=base.vpn_tables,
+            ipv4_routes=base.ipv4_routes,
+            ipv6_routes=base.ipv6_routes,
+            rules=base.rules + ({"priority": 100, "table": 880},),
+            warnings=(),
+        )
+        plan = build_split_tunnel_plan(
+            global_vpn_rule,
+            "/user.slice/user-1000.slice/user@1000.service/app.slice/test.scope",
+            routing_mode="SCRIPT",
+            dns_policy_ready=True,
+            nft_table_absent=True,
+        )
+        self.assertFalse(plan.ready)
+        self.assertTrue(any("немаркированное ip rule" in reason for reason in plan.reasons))
 
     def test_requires_both_ip_families(self):
         base = snapshot()
