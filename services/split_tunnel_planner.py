@@ -6,6 +6,7 @@ systemctl, or changes AdGuard VPN CLI configuration.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import ipaddress
 from typing import Any
 
 from services.process_split_tunnel import (
@@ -39,6 +40,31 @@ def _default_via(route: dict[str, Any], tunnel: str, table: int) -> bool:
         and route.get("dev") == tunnel
         and str(route_table) == str(table)
     )
+
+
+def _is_main_table(route: dict[str, Any]) -> bool:
+    table = route.get("table", "main")
+    return table in (None, "main", 254, "254")
+
+
+def _is_default_route(route: dict[str, Any], family: int) -> bool:
+    destination = route.get("dst", "default")
+    return destination in ("default", "0.0.0.0/0" if family == 4 else "::/0")
+
+
+def _is_tunnel_wide_route(route: dict[str, Any], tunnel: str, family: int) -> bool:
+    """Detect a main-table TUN route broad enough to capture ordinary Internet traffic."""
+    if not _is_main_table(route) or route.get("dev") != tunnel:
+        return False
+    destination = route.get("dst", "default")
+    try:
+        network = ipaddress.ip_network(
+            ("0.0.0.0/0" if family == 4 else "::/0") if destination == "default" else destination,
+            strict=False,
+        )
+    except ValueError:
+        return False
+    return network.version == family and network.prefixlen <= (1 if family == 4 else 3)
 
 
 def _numeric_table(value: str) -> int | None:
@@ -107,6 +133,27 @@ def build_split_tunnel_plan(
             reasons.append(
                 f"В таблице VPN {table} не найден IPv6 default route через интерфейс {tunnel}."
             )
+
+    if tunnel:
+        for family, routes in ((4, snapshot.ipv4_routes), (6, snapshot.ipv6_routes)):
+            if any(_is_tunnel_wide_route(route, tunnel, family) for route in routes):
+                reasons.append(
+                    f"Основная таблица маршрутизации содержит широкий IPv{family} маршрут "
+                    f"через {tunnel}; невыбранные приложения тоже могут попасть в VPN. "
+                    "Для режима «VPN только для выбранных приложений» такой маршрут запрещён."
+                )
+            direct_default = any(
+                _is_main_table(route)
+                and _is_default_route(route, family)
+                and bool(route.get("dev"))
+                and route.get("dev") != tunnel
+                for route in routes
+            )
+            if not direct_default:
+                reasons.append(
+                    f"Не подтверждён прямой IPv{family} маршрут по умолчанию в основной "
+                    "таблице; нельзя гарантировать, что остальные приложения останутся вне VPN."
+                )
 
     if not dns_policy_ready:
         reasons.append(
