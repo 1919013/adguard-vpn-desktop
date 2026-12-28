@@ -181,6 +181,52 @@ class RoutingModeControllerTests(unittest.TestCase):
                 ["config", "create-routes-script"],
             ])
 
+    def test_create_route_script_recovers_exact_cli_template_after_timeout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            calls = []
+            def runner(args, timeout=12):
+                calls.append(list(args))
+                path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+                path.parent.mkdir(parents=True)
+                if args == ["config", "create-route-script"]:
+                    path.write_text(
+                        "#!/bin/sh\\n\\nip route add 0.0.0.0/1 dev $1\\n"
+                        "ip route add 128.0.0.0/1 dev $1\\n"
+                        "ip -6 route add 2000::/3 dev $1 || true\\n",
+                        encoding="utf-8",
+                    )
+                    path.chmod(0o664)
+                    return 124, "Команда выполняется слишком долго."
+                return 2, "unexpected"
+
+            result = RoutingModeController(
+                runner, home=home, dns_client=FakeDNSStatus()
+            ).create_route_script()
+            path = Path(result["path"])
+            self.assertTrue(result["ready"])
+            self.assertTrue(result["recovered_after_timeout"])
+            self.assertTrue(path.stat().st_mode & 0o100)
+            self.assertFalse(path.stat().st_mode & 0o020)
+            self.assertEqual(calls, [["config", "create-route-script"]])
+
+    def test_timeout_recovery_does_not_change_unknown_or_partial_script(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+            path.parent.mkdir(parents=True)
+            path.write_text("#!/bin/sh\\necho partial\\n", encoding="utf-8")
+            path.chmod(0o664)
+            before = path.read_text(encoding="utf-8")
+            def runner(args, timeout=12):
+                return 124, "timeout"
+            with self.assertRaises(CLISettingsError):
+                RoutingModeController(
+                    runner, home=home, dns_client=FakeDNSStatus()
+                ).create_route_script()
+            self.assertEqual(path.read_text(encoding="utf-8"), before)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o664)
+
     def test_create_route_script_never_overwrites_existing_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
