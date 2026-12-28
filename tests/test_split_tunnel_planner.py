@@ -77,6 +77,31 @@ class SplitTunnelPlannerTests(unittest.TestCase):
         self.assertIsNone(plan.nft_batch)
         self.assertTrue(any("невыбранные приложения" in reason for reason in plan.reasons))
 
+    def test_rejects_even_narrow_main_table_route_through_tun(self):
+        base = snapshot()
+        partial_capture = RoutingSnapshot(
+            connected=base.connected,
+            tunnel_interface=base.tunnel_interface,
+            vpn_tables=base.vpn_tables,
+            ipv4_routes=base.ipv4_routes + (
+                {"dst": "203.0.113.0/24", "dev": "tun0", "table": "main"},
+            ),
+            ipv6_routes=base.ipv6_routes,
+            rules=base.rules,
+            warnings=(),
+        )
+        plan = build_split_tunnel_plan(
+            partial_capture,
+            "/user.slice/user-1000.slice/user@1000.service/app.slice/test.scope",
+            routing_mode="SCRIPT",
+            dns_policy_ready=True,
+            nft_table_absent=True,
+        )
+        self.assertFalse(plan.ready)
+        self.assertIsNone(plan.nft_batch)
+        self.assertTrue(any("203.0.113.0/24" in reason for reason in plan.reasons))
+        self.assertTrue(any("невыбранных приложений" in reason for reason in plan.reasons))
+
     def test_requires_direct_main_defaults_for_unselected_apps(self):
         base = snapshot()
         no_direct = RoutingSnapshot(
