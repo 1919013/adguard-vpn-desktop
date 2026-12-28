@@ -46,8 +46,8 @@ class DNSLeakGuardTests(unittest.TestCase):
             root = Path(tmp)
             cli = root / "cli-resolv.conf"
             active = root / "resolv.conf"
-            cli.write_text("nameserver 46.243.231.30\\n")
-            active.write_text("nameserver 46.243.231.30\\n")
+            cli.write_text("nameserver 46.243.231.30\n")
+            active.write_text("nameserver 46.243.231.30\n")
             calls = []
             guard = DNSLeakGuard(
                 runner=lambda argv, timeout=8: calls.append(argv) or (0, '[{"dev":"enp1s0"}]'),
