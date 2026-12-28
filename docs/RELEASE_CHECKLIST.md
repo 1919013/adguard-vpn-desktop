@@ -1966,7 +1966,7 @@ Audit note: the route-script status check previously used lstat followed by a se
 - [x] Allow hosts with no physical IPv6 default route without inventing a direct IPv6 path; unselected IPv6 has no fallback, while selected apps use the verified VPN-table IPv6 default.
 - [x] Accept explicit unreachable/blackhole/prohibit defaults as fail-closed outcomes.
 - [x] Add tests for missing physical IPv6 default and an unmarked global rule to the VPN table.
-- [ ] Confirm the new planner tests pass in GitHub Actions.
+- [x] Confirm the new planner tests pass in GitHub Actions (run 52338255019; Python 3.11 and 3.13 passed).
 - [ ] Verify actual Debian 13 route/rule JSON formats and traffic behavior, including no-IPv6-gateway networks.
 
 ## Main-table route isolation hardening (2026-12-28)
@@ -1983,7 +1983,7 @@ Audit note: the route-script status check previously used lstat followed by a se
 - [x] Verify the complete fwmark selector, including its mask, rather than accepting a matching mark value alone.
 - [x] Refuse verification if any foreign rule overlaps the protected application's mark, if the exact owned rule is duplicated, or if an existing fwmark cannot be parsed.
 - [x] Add regression tests for a broadened mask, duplicate exact rule, and overlapping broad rule.
-- [ ] Confirm the updated tests pass in GitHub Actions on Python 3.11 and 3.13.
+- [x] Confirm the updated tests pass in GitHub Actions on Python 3.11 and 3.13 (run 52338138410; both jobs passed).
 - [ ] Validate on Debian 13 that a changed/overlapping ip rule causes launch verification to fail closed and does not permit traffic outside the TUN.
 
 ## Third-party Linux split-tunneling review (2026-12-28)
