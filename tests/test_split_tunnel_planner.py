@@ -100,7 +100,7 @@ class SplitTunnelPlannerTests(unittest.TestCase):
         self.assertFalse(plan.ready)
         self.assertIsNone(plan.nft_batch)
         self.assertTrue(any("203.0.113.0/24" in reason for reason in plan.reasons))
-        self.assertTrue(any("невыбранных приложений" in reason for reason in plan.reasons))
+        self.assertTrue(any("невыбранные приложения" in reason for reason in plan.reasons))
 
     def test_requires_direct_main_defaults_for_unselected_apps(self):
         base = snapshot()
