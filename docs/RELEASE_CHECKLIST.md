@@ -1928,10 +1928,11 @@ Source: https://github.com/AdguardTeam/AdGuardVPNForMac/releases
 - [x] Add planner regression tests for full-tunnel routes and missing direct defaults.
 - [ ] On Debian 13, inspect actual route JSON before/after connecting and verify the
   guard blocks the user's currently reported full-tunnel route script.
-- [ ] Provide a safe GUI-managed way to prepare a SCRIPT baseline that leaves ordinary
-  traffic direct while selected cgroups use the verified AdGuard VPN table. Preserve
-  the original CLI-generated script and permissions in a recoverable backup; never
-  rewrite an arbitrary user script.
+- [x] Provide a safe GUI-managed selected-app SCRIPT baseline: only the exact known
+  stock CLI template is backed up (exclusive mode 0600) and atomically replaced with
+  a no-op script; unknown/custom scripts are refused without modification.
+- [ ] Add a user-facing restore action for the original route script backup and verify
+  restore semantics, original mode metadata and failure rollback.
 - [ ] Implement and verify the inverse policy (VPN for all except listed apps) as a
   separate routing model; do not infer it from the selected-app cgroup launcher.
 - [ ] Verify direct and VPN paths for IPv4, IPv6, DNS, UDP/QUIC and local-network traffic.
