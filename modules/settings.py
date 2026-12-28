@@ -79,6 +79,7 @@ def build_settings_tab():
                     buttons=Gtk.ButtonsType.OK,
                     text="Настройки сохранены",
                 )
+                make_messages_copyable(dialog)
                 dialog.format_secondary_text(
                     "Чтобы изменения повлияли на вкладку «Подключение», перезапустите ADGuard VPN Desktop."
                 )
@@ -107,6 +108,7 @@ def build_settings_tab():
             buttons=Gtk.ButtonsType.CANCEL,
             text="Перезапустить ADGuard VPN Desktop?",
         )
+        make_messages_copyable(dialog)
         dialog.format_secondary_text("Окно будет закрыто и приложение запустится заново с новыми настройками.")
         dialog.add_button("Перезапустить", Gtk.ResponseType.OK)
         response = dialog.run()
