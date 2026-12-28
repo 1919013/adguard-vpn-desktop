@@ -52,19 +52,9 @@ def _is_default_route(route: dict[str, Any], family: int) -> bool:
     return destination in ("default", "0.0.0.0/0" if family == 4 else "::/0")
 
 
-def _is_tunnel_wide_route(route: dict[str, Any], tunnel: str, family: int) -> bool:
-    """Detect a main-table TUN route broad enough to capture ordinary Internet traffic."""
-    if not _is_main_table(route) or route.get("dev") != tunnel:
-        return False
-    destination = route.get("dst", "default")
-    try:
-        network = ipaddress.ip_network(
-            ("0.0.0.0/0" if family == 4 else "::/0") if destination == "default" else destination,
-            strict=False,
-        )
-    except ValueError:
-        return False
-    return network.version == family and network.prefixlen <= (1 if family == 4 else 3)
+def _is_main_tunnel_route(route: dict[str, Any], tunnel: str) -> bool:
+    """Any main-table route through TUN can capture some unselected traffic."""
+    return _is_main_table(route) and route.get("dev") == tunnel
 
 
 def _numeric_table(value: str) -> int | None:
@@ -136,11 +126,19 @@ def build_split_tunnel_plan(
 
     if tunnel:
         for family, routes in ((4, snapshot.ipv4_routes), (6, snapshot.ipv6_routes)):
-            if any(_is_tunnel_wide_route(route, tunnel, family) for route in routes):
+            tunnel_routes = [
+                route for route in routes
+                if _is_main_tunnel_route(route, tunnel)
+            ]
+            if tunnel_routes:
+                destinations = sorted({
+                    str(route.get("dst", "default")) for route in tunnel_routes
+                })
                 reasons.append(
-                    f"Основная таблица маршрутизации содержит широкий IPv{family} маршрут "
-                    f"через {tunnel}; невыбранные приложения тоже могут попасть в VPN. "
-                    "Для режима «VPN только для выбранных приложений» такой маршрут запрещён."
+                    f"Основная таблица IPv{family} содержит маршрут(ы) {', '.join(destinations)} "
+                    f"через {tunnel}. Даже узкий маршрут может отправить часть трафика "
+                    "невыбранных приложений в VPN; для режима «VPN только для выбранных "
+                    "приложений» маршруты через TUN в основной таблице запрещены."
                 )
             direct_default = any(
                 _is_main_table(route)
