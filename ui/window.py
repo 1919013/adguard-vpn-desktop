@@ -6,6 +6,7 @@ from gi.repository import Gdk, Gtk
 
 from ui.tabs import build_tabs
 from ui.window_geometry import clamp_window_position, initial_window_size
+from services.copyable_messages import make_messages_copyable
 
 
 class MainWindow(Gtk.Window):
@@ -50,6 +51,7 @@ class MainWindow(Gtk.Window):
         notebook.set_vexpand(True)
         outer.pack_start(notebook, True, True, 0)
         build_tabs(notebook)
+        make_messages_copyable(self)
 
     def _workarea_for_window(self):
         screen = self.get_screen()
