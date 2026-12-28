@@ -123,6 +123,47 @@ def route_script_status(home: Path | None = None) -> dict:
     return {"path": str(path), "ready": True, "reason": ""}
 
 
+def _recover_interrupted_cli_script(path: Path) -> dict:
+    """Finish permissions only for the exact safe template written by a timed-out CLI."""
+    try:
+        info = path.lstat()
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+            raise CLISettingsError("После тайм-аута CLI появился не обычный файл route script.")
+        if info.st_uid != os.getuid():
+            raise CLISettingsError("Route script после тайм-аута принадлежит не текущему пользователю.")
+        if info.st_size > 16384:
+            raise CLISettingsError("Route script после тайм-аута имеет неожиданный размер; файл не изменён.")
+        content = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise CLISettingsError("Не удалось безопасно проверить созданный CLI файл: " + str(exc)) from exc
+
+    lines = [line.strip() for line in content.splitlines() if line.strip()]
+    expected = (
+        "#!/bin/sh",
+        "ip route add 0.0.0.0/1 dev $1",
+        "ip route add 128.0.0.0/1 dev $1",
+        "ip -6 route add 2000::/3 dev $1 || true",
+    )
+    if len(lines) != 4 or tuple(lines) != expected:
+        raise CLISettingsError(
+            "CLI успел создать файл, но его содержимое не совпадает с проверенным "
+            "шаблоном. Файл оставлен без изменений; приложите диагностику."
+        )
+    # The official CLI normally sets executable permissions after writing the
+    # template. If its process times out in that narrow window, complete only
+    # the missing owner-execute bit and remove unsafe group/world write access.
+    safe_mode = (stat.S_IMODE(info.st_mode) & ~0o022) | stat.S_IXUSR
+    try:
+        os.chmod(path, safe_mode, follow_symlinks=False)
+    except (OSError, NotImplementedError) as exc:
+        raise CLISettingsError("Не удалось завершить права созданного route script: " + str(exc)) from exc
+    result = route_script_status(path.parents[3])
+    if not result["ready"]:
+        raise CLISettingsError("Файл CLI создан, но проверка после восстановления не пройдена: " + result["reason"])
+    result["recovered_after_timeout"] = True
+    return result
+
+
 def create_route_script(home: Path | None = None, runner=run_cli) -> dict:
     """Create the official route script using AdGuard VPN CLI's own command.
 
@@ -166,6 +207,10 @@ def create_route_script(home: Path | None = None, runner=run_cli) -> dict:
                 "Команда CLI завершилась ошибкой, а состояние route script "
                 "не удалось проверить: " + str(exc)
             ) from exc
+        if code == 124:
+            recovered = _recover_interrupted_cli_script(path)
+            recovered["cli_output"] = output or "CLI завершился по тайм-ауту после записи файла."
+            return recovered
         raise CLISettingsError(
             "CLI вернул ошибку, но файл route script уже появился; повторную "
             "команду не запускаю во избежание изменения существующего файла. "
