@@ -94,31 +94,32 @@ def _vpn_connection_state(runner=run_cli) -> str:
 
 
 def route_script_status(home: Path | None = None) -> dict:
-    """Inspect, but never create or edit, the official per-user route script."""
+    """Inspect the per-user route script through a no-follow file descriptor."""
     base = Path(home) if home is not None else Path.home()
     path = base / ".local/share/adguardvpn-cli/setup_routes.sh"
     try:
-        info = path.lstat()
-    except OSError as exc:
+        info, raw = _read_owned_regular(path)
+    except FileNotFoundError as exc:
         return {"path": str(path), "ready": False, "reason": "Файл route script не найден: " + str(exc)}
-    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
-        return {"path": str(path), "ready": False, "reason": "Route script должен быть обычным файлом, не символической ссылкой."}
-    if info.st_size == 0:
+    except (OSError, CLISettingsError) as exc:
+        return {"path": str(path), "ready": False, "reason": "Не удалось безопасно прочитать route script: " + str(exc)}
+    if info.st_size == 0 or not raw:
         return {"path": str(path), "ready": False, "reason": "Route script пуст."}
-    if not os.access(path, os.R_OK | os.X_OK):
-        return {"path": str(path), "ready": False, "reason": "Route script должен быть доступен для чтения и исполнения текущему пользователю."}
+    if not (info.st_mode & stat.S_IXUSR):
+        return {"path": str(path), "ready": False, "reason": "Route script должен иметь право исполнения для владельца."}
     try:
-        with path.open("r", encoding="utf-8") as stream:
-            first_line = stream.readline(256).strip()
+        text = raw.decode("utf-8")
+        first_line = text.splitlines()[0].strip() if text.splitlines() else ""
         if first_line not in {"#!/bin/sh", "#!/usr/bin/env sh"}:
             return {"path": str(path), "ready": False, "reason": "Route script должен использовать поддерживаемую оболочку /bin/sh."}
         check = subprocess.run(
-            ["/bin/sh", "-n", str(path)],
-            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            ["/bin/sh", "-n"],
+            input=raw, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             timeout=5, check=False,
         )
         if check.returncode:
-            return {"path": str(path), "ready": False, "reason": "Синтаксис route script не прошёл проверку /bin/sh -n: " + (check.stdout or "ошибка shell")}
+            output = check.stdout.decode("utf-8", errors="replace") if check.stdout else "ошибка shell"
+            return {"path": str(path), "ready": False, "reason": "Синтаксис route script не прошёл проверку /bin/sh -n: " + output}
     except (OSError, UnicodeError, subprocess.SubprocessError) as exc:
         return {"path": str(path), "ready": False, "reason": "Не удалось проверить route script: " + str(exc)}
     return {"path": str(path), "ready": True, "reason": ""}
