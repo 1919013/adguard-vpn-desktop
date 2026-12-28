@@ -55,3 +55,10 @@ No NetworkManager profile, `/etc/resolv.conf`, DHCP client configuration or syst
 ### Linux implementation boundary
 
 These sources describe user-facing semantics and behavior, not an implementation API. macOS uses Apple-specific networking facilities; Linux must implement equivalent semantics with its own process/cgroup, nftables and policy-routing architecture. The project must not claim parity until both modes pass live traffic tests on Debian.
+
+
+## AdGuard VPN CLI routing scripts (rechecked 2026-12-28)
+
+- https://adguard-vpn.com/kb/adguard-vpn-for-linux/features/traffic-routing-modes/ — Official Linux routing-mode guide (AUTO/SCRIPT/NONE), documents that SCRIPT executes a user-supplied script on tunnel state changes, gives the `create-route-script` command and Linux route examples. It states that the CLI-created script should have proper permissions; the user's mode-0664 file after timeout is therefore evidence that creation may have been interrupted before permission finalization.
+- https://adguard-vpn.com/kb/ru/adguard-vpn-for-linux/features/traffic-routing-modes/ — Russian version of the same guide; currently documents plural spelling `create-routes-script` in the command example, so command spelling should remain version-tested.
+- https://adguard-vpn.com/kb/adguard-vpn-for-linux/features/vpn-modes/ — Official TUN/SOCKS5 behavior and distinction between transparent packet routing and proxy configuration.
