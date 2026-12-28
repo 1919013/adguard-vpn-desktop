@@ -131,6 +131,43 @@ class MultiApplicationSplitTunnelTests(unittest.TestCase):
             self.assertEqual(runner.tables, {})
             self.assertEqual(runner.rules, [])
 
+    def test_loopback_is_allowed_before_non_tunnel_egress_drop(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cgroups = root / "cgroup"
+            cgroups.mkdir()
+            scope = "app-loopback.scope"
+            cgroup_path = self._cgroup(cgroups, scope)
+            runner = FakeRunner()
+            helper = MultiApplicationSplitTunnelHelper(
+                state_dir=root / "state", runner=runner, euid=lambda: 0,
+                owner_uid=os.getuid, caller_uid=lambda: 1000,
+                which=lambda name: "/usr/sbin/nft", cgroup_root=cgroups,
+            )
+            result = helper.apply(
+                scope=scope, level=5, table=880, cgroup_path=cgroup_path,
+                tunnel_interface="tun0", dns_servers=["46.243.231.30"],
+                mark=0xAD123456, priority=1061,
+            )
+            batch = runner.tables[result["nft_table"]]
+            loopback = batch.index('oifname "lo" accept')
+            drop = batch.index('oifname != "tun0" drop')
+            self.assertLess(loopback, drop)
+            self.assertTrue(helper.verify_active(
+                scope=scope, level=5, table=880, cgroup_path=cgroup_path,
+                tunnel_interface="tun0", dns_servers=["46.243.231.30"],
+                mark=0xAD123456, priority=1061,
+            ))
+            runner.tables[result["nft_table"]] = batch.replace(
+                f'add rule inet {result["nft_table"]} app_guard meta mark 0xad123456 oifname "lo" accept\n',
+                "",
+            )
+            self.assertFalse(helper.verify_active(
+                scope=scope, level=5, table=880, cgroup_path=cgroup_path,
+                tunnel_interface="tun0", dns_servers=["46.243.231.30"],
+                mark=0xAD123456, priority=1061,
+            ))
+
     def test_verify_rejects_broadened_fwmark_mask(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
