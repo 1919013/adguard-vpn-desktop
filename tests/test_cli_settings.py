@@ -362,5 +362,33 @@ class RoutingModeControllerTests(unittest.TestCase):
             self.assertFalse(route_script_status(home)["ready"])
 
 
+    def test_route_script_status_rejects_symlink_without_following_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            parent = home / ".local/share/adguardvpn-cli"
+            parent.mkdir(parents=True)
+            target = parent / "target.sh"
+            target.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+            target.chmod(0o700)
+            path = parent / "setup_routes.sh"
+            path.symlink_to(target)
+            result = route_script_status(home)
+            self.assertFalse(result["ready"])
+            self.assertIn("безопасно прочитать", result["reason"])
+            self.assertTrue(path.is_symlink())
+            self.assertEqual(target.read_text(encoding="utf-8"), "#!/bin/sh\\nexit 0\\n")
+
+    def test_route_script_status_rejects_fifo_without_blocking(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            parent = home / ".local/share/adguardvpn-cli"
+            parent.mkdir(parents=True)
+            path = parent / "setup_routes.sh"
+            os.mkfifo(path)
+            result = route_script_status(home)
+            self.assertFalse(result["ready"])
+            self.assertIn("обычным файлом", result["reason"])
+
+
 if __name__ == "__main__":
     unittest.main()
