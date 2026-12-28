@@ -152,3 +152,17 @@ Required manual verification on Debian 13/Cinnamon:
 
 Do not mark multi-application routing production-ready until these live tests
 pass on the target Debian installation.
+
+
+## Third-party implementation review — 2026-12-28
+
+The Linux implementation was compared with two independent projects:
+
+- `byway` (MIT): cgroup-v2 process membership, nftables marking, fwmark policy routing, proc-connector monitoring, subscribe-then-scan startup, periodic reconciliation and route monitoring.
+- `wgsplit` (GPL-2.0): privileged routing daemon separated from its UI by a Unix-socket API, with inclusive and exclusive policy concepts.
+
+For the current inclusive/selected-app mode, keep the existing transient systemd-scope approach rather than adopting a global process watcher: the app is placed in its cgroup before its first network operation, and descendants inherit the scope. Moving a process after observing an exec event can leak its initial packets before the move. The byway proc-connector/reconciler techniques are candidates for the future inverse policy, but that policy needs a separate design because it must classify ordinary processes by default and handle system services, session services, D-Bus activation, process races and daemon restarts.
+
+Reliability items derived from the review: reconcile only explicitly owned nftables/policy objects; detect route changes; recover from missed process events if a watcher is introduced; verify exact live state before releasing a process; and test cleanup/recovery after app exit, helper crash, VPN reconnect and reboot. Never copy fixed interface/table/mark assumptions from examples: discover AdGuard's active TUN and route table each time. No third-party source code or daemon is currently incorporated; the MIT and GPL-2.0 licensing distinction is recorded in `docs/REFERENCE_SOURCES.md`.
+
+This review does not change the runtime acceptance status. The mode remains unverified on the target Debian 13 machine until real IPv4, IPv6, DNS and UDP/QUIC traffic tests pass.
