@@ -8,6 +8,7 @@ from services.cli_settings import (
     CLISettingsError,
     RoutingModeController,
     route_script_status,
+    prepare_selected_app_route_script,
 )
 
 
@@ -59,6 +60,59 @@ class RoutingModeControllerTests(unittest.TestCase):
         path.chmod(0o700)
         return path
 
+    def test_prepare_selected_app_script_backs_up_stock_template_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+            path.parent.mkdir(parents=True)
+            stock = (
+                "#!/bin/sh\\n\\nip route add 0.0.0.0/1 dev $1\\n"
+                "ip route add 128.0.0.0/1 dev $1\\n"
+                "ip -6 route add 2000::/3 dev $1 || true\\n"
+            )
+            path.write_text(stock, encoding="utf-8")
+            path.chmod(0o664)
+
+            result = prepare_selected_app_route_script(home)
+            backup = Path(result["backup_path"])
+            self.assertTrue(result["ready"])
+            self.assertTrue(result["adapted_for_selected_apps"])
+            self.assertEqual(backup.read_text(encoding="utf-8"), stock)
+            self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o755)
+            self.assertIn("selected-app-only routing", path.read_text(encoding="utf-8"))
+            self.assertEqual(path.read_text(encoding="utf-8").splitlines()[-1], "exit 0")
+
+            second = prepare_selected_app_route_script(home)
+            self.assertTrue(second["ready"])
+            self.assertEqual(backup.read_text(encoding="utf-8"), stock)
+
+    def test_prepare_selected_app_script_refuses_custom_script_without_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+            path.parent.mkdir(parents=True)
+            custom = "#!/bin/sh\\nip route add 10.0.0.0/8 dev $1\\n"
+            path.write_text(custom, encoding="utf-8")
+            path.chmod(0o755)
+            with self.assertRaises(CLISettingsError):
+                prepare_selected_app_route_script(home)
+            self.assertEqual(path.read_text(encoding="utf-8"), custom)
+            self.assertFalse(path.with_name(path.name + ".adguard-vpn-desktop.bak").exists())
+
+    def test_prepare_selected_app_script_refuses_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+            path.parent.mkdir(parents=True)
+            target = path.parent / "target.sh"
+            target.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+            path.symlink_to(target)
+            with self.assertRaises((CLISettingsError, OSError)):
+                prepare_selected_app_route_script(home)
+            self.assertTrue(path.is_symlink())
+            self.assertEqual(target.read_text(encoding="utf-8"), "#!/bin/sh\\nexit 0\\n")
+
     def test_reads_current_mode_and_script_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
@@ -91,6 +145,9 @@ class RoutingModeControllerTests(unittest.TestCase):
             self.assertTrue(result["preparation"]["disconnected_vpn"])
             self.assertTrue(result["preparation"]["created_route_script"])
             self.assertTrue(result["preparation"]["enabled_change_system_dns"])
+            self.assertTrue(result["preparation"]["adapted_route_script"])
+            self.assertTrue(Path(result["preparation"]["route_script_backup"]).is_file())
+            self.assertIn("selected-app-only routing", (home / ".local/share/adguardvpn-cli/setup_routes.sh").read_text())
             self.assertLess(cli.calls.index(["disconnect"]), cli.calls.index(["config", "set-change-system-dns", "on"]))
             self.assertLess(cli.calls.index(["config", "set-change-system-dns", "on"]), cli.calls.index(["config", "set-tun-routing-mode", "SCRIPT"]))
 
