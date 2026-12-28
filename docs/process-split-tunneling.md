@@ -54,20 +54,21 @@ main routing table retains direct IPv4 and IPv6 default routes and contains no
 route through the AdGuard TUN at all. This is intentionally stricter than only
 rejecting broad routes such as 0.0.0.0/1, 128.0.0.0/1 or 2000::/3: even a narrow
 main-table route through TUN would send some destinations from unselected
-applications into the VPN. A missing direct default is also refused rather
-than silently assuming a safe path. If the route script captures ordinary
-traffic through TUN, the launch is refused rather than misreporting that
-unselected applications are direct. A local DNS-stub/forwarder is refused by
-the current DNS preflight because its upstream requests would originate
-outside the app's cgroup and could not be attributed safely to the selected
-application.
+applications into the VPN. A global, unmarked policy rule targeting the
+AdGuard VPN table is also rejected. IPv4 requires a verified direct default
+(or an explicit unreachable/blackhole default). For IPv6, a verified direct
+default is accepted; an explicit unreachable/blackhole default is accepted;
+and a completely absent main-table IPv6 default is also safe because
+unselected IPv6 has no fallback route. Selected applications still use the
+separately verified VPN-table IPv6 default via their per-app fwmark rule.
+This does not create or modify any system route. A local DNS-stub/forwarder is
+refused by the current DNS preflight because its upstream requests would
+originate outside the app's cgroup and could not be attributed safely to the
+selected application.
 
 This strictness follows the include/exclude distinction documented by other
 Linux clients: the route policy must define the fate of all unselected traffic,
-not merely the presence of a protected application's route. The current
-planner does not silently create an IPv6 physical fallback when the host has
-no IPv6 default route; that case remains blocked pending a deliberate
-unreachable-route design and Debian acceptance.
+not merely the presence of a protected application's route.
 
 ## System-wide AUTO versus selected-app SCRIPT
 
