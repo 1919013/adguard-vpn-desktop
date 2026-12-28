@@ -1898,3 +1898,15 @@ CLI diagnostics, logs and multi-line output.
 
 Acceptance criterion: the user can copy the exact full diagnostic text from any
 program message without retyping or taking a screenshot; secrets remain redacted.
+
+
+## macOS distribution research correction — GitHub Releases (2026-12-28)
+
+- [x] Review the official AdGuardTeam/AdGuardVPNForMac GitHub Releases page, not only the knowledge base and product website.
+- [x] Record the three release-page download channels: standalone release, TestFlight beta, standalone beta.
+- [x] Correct terminology: official docs describe two product editions (standalone and Mac App Store); GitHub Releases is an additional acquisition/release channel that offers stable standalone and beta links, not a third independent networking architecture.
+- [ ] When comparing feature behavior, review stable and beta release notes, including current 2.11.x security/stability updates and historical exclusions improvements; distinguish released behavior from beta-only changes.
+- [ ] Verify app exclusions can represent background/system/command-line executables and reflect supported identifier semantics in the Linux catalog design.
+- [ ] Keep Linux implementation independent of macOS networking APIs and validate every claimed behavior on Debian.
+
+Source: https://github.com/AdguardTeam/AdGuardVPNForMac/releases
