@@ -1960,6 +1960,15 @@ Source: https://github.com/AdguardTeam/AdGuardVPNForMac/releases
 Audit note: the route-script status check previously used lstat followed by a separate path.open and path-based shell syntax check. The sequence could follow a symlink or inspect a different file after the initial lstat. This follow-up removes that path race. It does not validate the live routing semantics of the script and does not implement backup restoration.
 
 
+## Loopback and runtime DNS health (2026-12-28)
+
+- [x] Preserve loopback TCP/UDP for protected applications so local IPC/services are not broken by the non-TUN egress guard.
+- [x] Keep loopback exception before the non-TUN drop rule and require the helper to verify its presence and ordering.
+- [x] Re-run DNS preflight while each protected application is active; cancel the protected scope if resolver state becomes unsafe or changes to a local stub.
+- [x] Add tests for loopback rule ordering/verification and DNS health failure cancellation.
+- [ ] Confirm tests pass in CI on Python 3.11 and 3.13.
+- [ ] Test local loopback services and DNS changes during a live selected-app session on Debian 13.
+
 ## Secondary TUN table policy audit (2026-12-28)
 
 - [x] Inspect every IPv4/IPv6 route table containing an AdGuard TUN route, not only the table with its default route.
