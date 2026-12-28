@@ -1,8 +1,12 @@
-"""Read-only DNS leak preflight for process-aware VPN routing.
+"""Read-only DNS preflight for process-aware VPN routing.
 
-Split tunneling is refused unless the active system resolver uses exactly the
-upstream servers supplied by AdGuard VPN CLI and each server routes through
-the currently active TUN interface. This check never edits resolver settings.
+The system resolver must use the DNS upstream configured by AdGuard VPN CLI,
+and local forwarding stubs are refused because their upstream requests would
+originate outside the application's cgroup. A selected application's DNS
+packets are marked with the rest of its cgroup traffic; the privileged helper
+routes those packets through the VPN table and drops them if they leave via a
+non-TUN interface. The global main-table route to a DNS server is therefore
+not a valid test of the selected application's marked route.
 """
 from __future__ import annotations
 
@@ -73,20 +77,11 @@ class DNSLeakGuard:
         if set(active_servers) != set(cli_servers):
             reasons.append("Системные DNS-серверы не совпадают с DNS-серверами AdGuard VPN CLI.")
 
-        for server in cli_servers:
-            family = "-6" if ":" in server else "-4"
-            code, output = self.runner(["ip", "-j", family, "route", "get", server])
-            if code:
-                reasons.append(f"Не удалось проверить маршрут до DNS-сервера {server}: {output}")
-                continue
-            try:
-                import json
-                routes = json.loads(output or "[]")
-                devs = {item.get("dev") for item in routes if isinstance(item, dict)}
-            except (ValueError, TypeError):
-                devs = set()
-            if devs != {tunnel_interface}:
-                reasons.append(f"DNS-сервер {server} не подтверждён через {tunnel_interface} (маршрут: {', '.join(sorted(str(x) for x in devs)) or 'неизвестен'}).")
+        # Do not require the system-wide route to the DNS upstream to use TUN:
+        # unselected applications must retain the direct main-table route.
+        # The per-app nftables cgroup mark + fwmark policy rule routes selected
+        # applications' DNS packets through the VPN table, while app_guard drops
+        # any marked packet whose actual output interface is not the active TUN.
 
         return {
             "ready": not reasons,
