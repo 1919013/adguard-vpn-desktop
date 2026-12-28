@@ -69,15 +69,20 @@ user-defined routing. They are different routing models:
   system traffic is handled. The desktop wrapper adds marked policy rules for
   selected app scopes.
 
-The Applications tab now provides explicit, confirmed AUTO and SCRIPT controls.
+The Applications tab provides explicit, confirmed AUTO and SCRIPT controls.
 The wrapper never changes modes automatically as a side effect of launching an
-application. Before setting SCRIPT it requires the configured VPN mode to be TUN,
-`Change system DNS: on`, and an existing non-empty executable
-`~/.local/share/adguardvpn-cli/setup_routes.sh` with a supported /bin/sh shebang
-and valid shell syntax. It inspects the script without executing, creating or
-editing it. Mode changes are refused while the VPN is connected or a protected
-application session remains active; after a confirmed change the user reconnects
-manually. Returning to AUTO is also explicit and confirmed.
+application. The explicit **Prepare SCRIPT** action requires TUN and
+`Change system DNS: on`, disconnects the VPN, and prepares the route script.
+If the file exactly matches the known stock CLI template, the wrapper first
+creates an exclusive mode-0600 backup
+`setup_routes.sh.adguard-vpn-desktop.bak`, then atomically replaces the stock
+full-tunnel route commands with a small no-op script. This leaves the main route
+table direct; the cgroup/nftables policy sends only selected application traffic
+through the AdGuard VPN route table. Unknown/custom scripts are never rewritten.
+If CLI creation times out, the file is left untouched; a later explicit
+preparation can adapt it only if it exactly matches the known stock template.
+Mode changes are refused while a protected application session remains active;
+after preparation the user reconnects manually. Returning to AUTO is also explicit and confirmed.
 
 AUTO already routes all apps, so adding per-app marks on top of it would not
 provide selected-app-only behavior. The user must deliberately choose SCRIPT
