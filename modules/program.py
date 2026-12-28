@@ -1,6 +1,8 @@
 """GTK tab for checking, updating, backing up and rolling back AdGuard VPN CLI."""
 from __future__ import annotations
 
+from services.copyable_messages import make_messages_copyable
+
 import json
 import threading
 
