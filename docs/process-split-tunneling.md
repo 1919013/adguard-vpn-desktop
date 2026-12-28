@@ -43,7 +43,12 @@ app exits, its exact policy is cleaned up. A failed cleanup retains the state
 needed for a safe retry rather than deleting an uncertain record.
 
 The per-application DNS check is read-only. The cgroup mark covers packets
-created by the protected process, including its direct DNS traffic. A local
+created by the protected process, including its direct DNS traffic. For the
+"VPN only for selected apps" policy, the planner also verifies that the main
+routing table retains direct IPv4 and IPv6 default routes and contains no broad
+TUN routes (such as 0.0.0.0/1, 128.0.0.0/1 or 2000::/3). If the route script
+captures ordinary traffic through TUN, the launch is refused rather than
+misreporting that unselected applications are direct. A local
 DNS-stub/forwarder is refused by the current DNS preflight because its upstream
 requests would originate outside the app's cgroup and could not be attributed
 safely to the selected application.
