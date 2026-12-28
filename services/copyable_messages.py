@@ -38,7 +38,13 @@ def make_messages_copyable(root):
             menu.popup_at_pointer(event)
         return True
 
+    seen = set()
+
     def visit(widget):
+        identity = hash(widget)
+        if identity in seen:
+            return
+        seen.add(identity)
         if isinstance(widget, Gtk.Label):
             widget.set_selectable(True)
             widget.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
@@ -47,7 +53,7 @@ def make_messages_copyable(root):
             widget.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
             widget.connect("button-press-event", popup)
         if isinstance(widget, Gtk.Container):
+            widget.connect("add", lambda _container, child: visit(child))
             for child in widget.get_children():
                 visit(child)
-
     visit(root)
