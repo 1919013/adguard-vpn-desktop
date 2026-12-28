@@ -1970,6 +1970,15 @@ Audit note: the route-script status check previously used lstat followed by a se
 - [x] Confirm tests pass in CI on Python 3.11 and 3.13 (run 52338799319; both jobs passed).
 - [ ] Test local loopback services and DNS changes during a live selected-app session on Debian 13.
 
+## macOS parity gaps to keep explicit
+
+- [x] Document that current Linux mode is app-inclusive routing launched from the GUI, not automatic routing of already-running applications.
+- [x] Document D-Bus activation, independent website-mode, and inverse app-exclusion limitations.
+- [ ] Decide whether selected-app launch should be integrated into per-user desktop entries so normal menu launches use the protected cgroup without a GUI handoff.
+- [ ] Design D-Bus activation support without moving an already-running process after its first packet.
+- [ ] Design a separate inverse "VPN for all except selected apps" policy and test it independently.
+- [ ] Decide whether website rules should be independent of application rules, matching macOS's app/site policy matrix.
+
 ## Secondary TUN table policy audit (2026-12-28)
 
 - [x] Inspect every IPv4/IPv6 route table containing an AdGuard TUN route, not only the table with its default route.
