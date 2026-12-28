@@ -1,6 +1,8 @@
 """GTK application catalog with concurrent per-application VPN routing."""
 from __future__ import annotations
 
+from services.copyable_messages import make_messages_copyable
+
 import threading
 
 from services.application_selection import load_selection, save_selection
