@@ -62,3 +62,15 @@ These sources describe user-facing semantics and behavior, not an implementation
 - https://adguard-vpn.com/kb/adguard-vpn-for-linux/features/traffic-routing-modes/ — Official Linux routing-mode guide (AUTO/SCRIPT/NONE), documents that SCRIPT executes a user-supplied script on tunnel state changes, gives the `create-route-script` command and Linux route examples. It states that the CLI-created script should have proper permissions; the user's mode-0664 file after timeout is therefore evidence that creation may have been interrupted before permission finalization.
 - https://adguard-vpn.com/kb/ru/adguard-vpn-for-linux/features/traffic-routing-modes/ — Russian version of the same guide; currently documents plural spelling `create-routes-script` in the command example, so command spelling should remain version-tested.
 - https://adguard-vpn.com/kb/adguard-vpn-for-linux/features/vpn-modes/ — Official TUN/SOCKS5 behavior and distinction between transparent packet routing and proxy configuration.
+
+
+## AdGuard VPN for macOS — GitHub Releases channel (checked 2026-12-28)
+
+- https://github.com/AdguardTeam/AdGuardVPNForMac/releases — official AdGuardTeam GitHub Releases page. The release entries provide three download paths: standalone stable/release channel, TestFlight beta, and standalone beta channel. This is an additional release/distribution channel for the standalone macOS product, not evidence of a third independent networking architecture or product edition.
+- The official release page identifies the project as closed-source and says GitHub is used as a public issue tracker and to show development progress. Release notes are nevertheless useful primary evidence of shipped user-facing behavior.
+- Release 2.11 (7 Dec 2026) describes independent app/site exclusions, pagination of long exclusion lists (50 domains per page), protected settings, and shared-core stability work. Releases 2.11.1/2.11.2 add security/stability fixes. Treat these as product UX and maintenance references; do not copy macOS implementation details into Linux.
+- Older release notes (2.9.1) should be reviewed for adding system/background/command-line executables to app exclusions before finalizing the Linux app-catalog requirements.
+
+### Distribution terminology
+
+The official product documentation distinguishes the Mac App Store edition from the standalone edition. The GitHub Releases page is a third practical way to obtain builds, including the standalone beta; it is not a third separately engineered edition. Keep these distinctions explicit in future research and user-facing explanations.
