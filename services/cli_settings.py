@@ -5,6 +5,7 @@ import os
 import re
 import stat
 import subprocess
+import tempfile
 from pathlib import Path
 
 from core.commands import run_cli
@@ -121,6 +122,148 @@ def route_script_status(home: Path | None = None) -> dict:
     except (OSError, UnicodeError, subprocess.SubprocessError) as exc:
         return {"path": str(path), "ready": False, "reason": "Не удалось проверить route script: " + str(exc)}
     return {"path": str(path), "ready": True, "reason": ""}
+
+
+
+_OFFICIAL_DEFAULT_ROUTE_SCRIPT = (
+    "#!/bin/sh",
+    "ip route add 0.0.0.0/1 dev $1",
+    "ip route add 128.0.0.0/1 dev $1",
+    "ip -6 route add 2000::/3 dev $1 || true",
+)
+_SELECTED_APPS_ROUTE_SCRIPT = (
+    "#!/bin/sh",
+    "# Managed by ADGuard VPN Desktop: selected-app-only routing.",
+    "# Keep the main routing table direct; cgroup policy routes selected apps.",
+    "exit 0",
+)
+_SELECTED_APPS_ROUTE_BYTES = ("\\n".join(_SELECTED_APPS_ROUTE_SCRIPT) + "\\n").encode("utf-8")
+
+
+def _read_owned_regular(path: Path, *, limit: int = 16384) -> tuple[os.stat_result, bytes]:
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise CLISettingsError(f"Файл {path} должен быть обычным файлом, не ссылкой.")
+        if info.st_uid != os.getuid():
+            raise CLISettingsError(f"Файл {path} принадлежит не текущему пользователю.")
+        if info.st_size > limit:
+            raise CLISettingsError(f"Файл {path} слишком велик для безопасной проверки.")
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            content = stream.read(limit + 1)
+        if len(content) > limit:
+            raise CLISettingsError(f"Файл {path} превышает допустимый размер.")
+        return info, content
+    finally:
+        os.close(fd)
+
+
+def prepare_selected_app_route_script(home: Path | None = None) -> dict:
+    """Back up the exact stock CLI full-tunnel template and replace it with a no-op.
+
+    This is called only by the user's explicit Prepare SCRIPT action. Unknown
+    custom scripts are never rewritten. The backup is exclusive, user-owned
+    and mode 0600; replacement is atomic and executable.
+    """
+    base = Path(home) if home is not None else Path.home()
+    path = base / ".local/share/adguardvpn-cli/setup_routes.sh"
+    parent = path.parent
+    backup = parent / "setup_routes.sh.adguard-vpn-desktop.bak"
+    try:
+        parent_info = parent.lstat()
+    except OSError as exc:
+        raise CLISettingsError("Каталог route script недоступен: " + str(exc)) from exc
+    if (not stat.S_ISDIR(parent_info.st_mode) or stat.S_ISLNK(parent_info.st_mode)
+            or parent_info.st_uid != os.getuid() or parent_info.st_mode & 0o022):
+        raise CLISettingsError("Каталог route script не принадлежит пользователю или имеет небезопасные права.")
+
+    try:
+        info, raw = _read_owned_regular(path)
+    except FileNotFoundError as exc:
+        raise CLISettingsError("Route script не найден; сначала создайте его штатной командой AdGuard VPN CLI.") from exc
+    lines = tuple(line.strip() for line in raw.decode("utf-8").splitlines() if line.strip())
+
+    if lines == _SELECTED_APPS_ROUTE_SCRIPT:
+        try:
+            backup_info, backup_raw = _read_owned_regular(backup)
+        except OSError as exc:
+            raise CLISettingsError("Скрипт оболочки уже установлен, но резервная копия не найдена или недоступна: " + str(exc)) from exc
+        original_lines = tuple(line.strip() for line in backup_raw.decode("utf-8").splitlines() if line.strip())
+        if (original_lines != _OFFICIAL_DEFAULT_ROUTE_SCRIPT
+                or stat.S_IMODE(backup_info.st_mode) != 0o600):
+            raise CLISettingsError("Резервная копия route script не прошла проверку; файл не изменён.")
+        result = route_script_status(base)
+        if not result["ready"]:
+            raise CLISettingsError("Подготовленный route script не прошёл проверку: " + result["reason"])
+        result["adapted_for_selected_apps"] = True
+        result["backup_path"] = str(backup)
+        return result
+
+    if lines != _OFFICIAL_DEFAULT_ROUTE_SCRIPT:
+        raise CLISettingsError(
+            "Существующий route script не совпадает с известным шаблоном AdGuard VPN CLI. "
+            "Он оставлен без изменений. Автоматически менять пользовательский скрипт небезопасно."
+        )
+
+    # Create or verify the private backup without ever overwriting an existing file.
+    try:
+        backup_fd = os.open(
+            backup,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL
+            | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+        )
+    except FileExistsError:
+        backup_info, backup_raw = _read_owned_regular(backup)
+        if backup_raw != raw or stat.S_IMODE(backup_info.st_mode) != 0o600:
+            raise CLISettingsError("Резервная копия уже существует, но не совпадает с исходным скриптом; ничего не изменено.")
+    else:
+        try:
+            os.fchmod(backup_fd, 0o600)
+            with os.fdopen(backup_fd, "wb") as stream:
+                stream.write(raw)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except Exception:
+            try:
+                backup.unlink()
+            except OSError:
+                pass
+            raise
+
+    # Refuse to replace a file that changed while its contents were inspected.
+    latest = path.lstat()
+    if latest.st_dev != info.st_dev or latest.st_ino != info.st_ino:
+        raise CLISettingsError("Route script изменился во время проверки; замена отменена.")
+
+    fd, temporary_name = tempfile.mkstemp(prefix=".setup_routes.", dir=parent)
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            os.fchmod(stream.fileno(), 0o755)
+            stream.write(_SELECTED_APPS_ROUTE_BYTES)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        directory_fd = os.open(parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+
+    result = route_script_status(base)
+    if not result["ready"]:
+        raise CLISettingsError("Подготовленный route script не прошёл проверку: " + result["reason"])
+    result["adapted_for_selected_apps"] = True
+    result["backup_path"] = str(backup)
+    return result
 
 
 def create_route_script(home: Path | None = None, runner=run_cli) -> dict:
