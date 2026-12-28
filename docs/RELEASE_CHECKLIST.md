@@ -1963,6 +1963,7 @@ Audit note: the route-script status check previously used lstat followed by a se
 ## Loopback and runtime DNS health (2026-12-28)
 
 - [x] Preserve loopback TCP/UDP for protected applications so local IPC/services are not broken by the non-TUN egress guard.
+- [x] Block loopback UDP/TCP DNS and DoT/DoQ ports (53/853) before allowing other loopback traffic, preventing common local DNS stubs from forwarding outside the app cgroup.
 - [x] Keep loopback exception before the non-TUN drop rule and require the helper to verify its presence and ordering.
 - [x] Re-run DNS preflight while each protected application is active; cancel the protected scope if resolver state becomes unsafe or changes to a local stub.
 - [x] Add tests for loopback rule ordering/verification and DNS health failure cancellation.
