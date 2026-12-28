@@ -123,6 +123,15 @@ def build_split_tunnel_plan(
                 f"В таблице VPN {table} не найден IPv6 default route через интерфейс {tunnel}."
             )
 
+    if table is not None:
+        for rule in snapshot.rules:
+            target_table = rule.get("table", rule.get("lookup"))
+            if str(target_table) == str(table) and rule.get("fwmark") is None:
+                reasons.append(
+                    f"Обнаружено немаркированное ip rule для таблицы VPN {table}; "
+                    "оно может отправлять трафик невыбранных приложений в VPN."
+                )
+
     if tunnel:
         for family, routes in ((4, snapshot.ipv4_routes), (6, snapshot.ipv6_routes)):
             tunnel_routes = [
@@ -140,17 +149,30 @@ def build_split_tunnel_plan(
                     "«VPN только для выбранных приложений» маршруты через TUN в основной "
                     "таблице запрещены."
                 )
+            main_defaults = [
+                route for route in routes
+                if _is_main_table(route) and _is_default_route(route, family)
+            ]
             direct_default = any(
-                _is_main_table(route)
-                and _is_default_route(route, family)
-                and bool(route.get("dev"))
-                and route.get("dev") != tunnel
-                for route in routes
+                bool(route.get("dev")) and route.get("dev") != tunnel
+                for route in main_defaults
             )
-            if not direct_default:
+            blocked_default = any(
+                str(route.get("type", "")).casefold() in {"unreachable", "blackhole", "prohibit"}
+                for route in main_defaults
+            )
+            # On hosts without a physical IPv6 default, leaving the main table
+            # without an IPv6 default is fail-closed: unselected IPv6 cannot
+            # fall through to the VPN table because unmarked VPN-table rules
+            # are rejected above. Selected apps still use the verified VPN v6
+            # default via their private fwmark rule.
+            no_ipv6_default = family == 6 and not main_defaults
+            if not (direct_default or blocked_default or no_ipv6_default):
                 reasons.append(
-                    f"Не подтверждён прямой IPv{family} маршрут по умолчанию в основной "
-                    "таблице; нельзя гарантировать, что остальные приложения останутся вне VPN."
+                    f"Не подтверждён безопасный IPv{family} маршрут по умолчанию в основной "
+                    "таблице: нужен прямой маршрут, явный unreachable/blackhole либо "
+                    "для IPv6 — отсутствие default route. Невыбранный трафик не должен "
+                    "попадать в VPN."
                 )
 
     if not dns_policy_ready:
