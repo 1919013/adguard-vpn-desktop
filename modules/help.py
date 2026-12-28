@@ -113,6 +113,7 @@ def build_help_tab():
                 buttons=Gtk.ButtonsType.OK,
                 text="Файл полной справки не найден",
             )
+            make_messages_copyable(dialog)
             dialog.format_secondary_text("Краткая справка доступна во вкладке. Проверьте установку пакета.")
             dialog.run()
             dialog.destroy()
