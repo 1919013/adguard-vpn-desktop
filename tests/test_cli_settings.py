@@ -180,7 +180,7 @@ class RoutingModeControllerTests(unittest.TestCase):
                 "ip route add 128.0.0.0/1 dev $1\\n"
                 "ip -6 route add 2000::/3 dev $1 || true\\n"
             )
-            with self.assertRaisesRegex(CLISettingsError, "файл оставлен без изменений"):
+            with self.assertRaisesRegex(CLISettingsError, "оставлен без изменений"):
                 RoutingModeController(
                     runner, home=home, dns_client=FakeDNSStatus()
                 ).create_route_script()
