@@ -95,10 +95,59 @@ def _vpn_connection_state(runner=run_cli) -> str:
     return "unknown"
 
 
+def _validate_cli_data_directory(home: Path) -> Path:
+    """Read-only safety preflight for the official CLI data directory.
+
+    Never chmod/chown the user's home, XDG directories or AdGuard CLI data
+    directory. The vendor CLI refuses group/other-writable data directories;
+    fail before invoking it and explain the exact offending component.
+    """
+    base = Path(home)
+    components = (base, base / ".local", base / ".local/share",
+                  base / ".local/share/adguardvpn-cli")
+    for directory in components:
+        try:
+            info = directory.lstat()
+        except OSError as exc:
+            raise CLISettingsError(
+                f"Не удалось проверить каталог данных AdGuard VPN {directory}: {exc}. "
+                "Права и владельца оболочка не изменяла."
+            ) from exc
+        mode = stat.S_IMODE(info.st_mode)
+        if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
+            raise CLISettingsError(
+                f"Путь данных AdGuard VPN не является обычным каталогом: {directory}. "
+                "Права и владельца оболочка не изменяла."
+            )
+        if info.st_uid != os.getuid():
+            raise CLISettingsError(
+                f"Каталог {directory} принадлежит UID {info.st_uid}, "
+                f"а текущий пользователь имеет UID {os.getuid()}. "
+                "Автоматический chown запрещён; ничего не изменено."
+            )
+        if mode & 0o022:
+            raise CLISettingsError(
+                f"Каталог {directory} имеет небезопасные права {mode:04o}: "
+                "группе или остальным разрешена запись. Официальный AdGuard VPN CLI "
+                "может отказаться работать с таким каталогом. Оболочка не выполняет "
+                "chmod/chown и не меняет каталог."
+            )
+        if not (mode & stat.S_IWUSR and mode & stat.S_IXUSR):
+            raise CLISettingsError(
+                f"Владелец не имеет права записи и входа в каталог {directory} "
+                f"(права {mode:04o}). Оболочка не меняет права автоматически."
+            )
+    return components[-1]
+
+
 def route_script_status(home: Path | None = None) -> dict:
     """Inspect the per-user route script through a no-follow file descriptor."""
     base = Path(home) if home is not None else Path.home()
     path = base / ".local/share/adguardvpn-cli/setup_routes.sh"
+    try:
+        _validate_cli_data_directory(base)
+    except CLISettingsError as exc:
+        return {"path": str(path), "ready": False, "reason": str(exc)}
     try:
         info, raw = _read_owned_regular(path)
     except FileNotFoundError as exc:
@@ -232,13 +281,7 @@ def prepare_selected_app_route_script(home: Path | None = None) -> dict:
     path = base / ".local/share/adguardvpn-cli/setup_routes.sh"
     parent = path.parent
     backup = parent / "setup_routes.sh.adguard-vpn-desktop.bak"
-    try:
-        parent_info = parent.lstat()
-    except OSError as exc:
-        raise CLISettingsError("Каталог route script недоступен: " + str(exc)) from exc
-    if (not stat.S_ISDIR(parent_info.st_mode) or stat.S_ISLNK(parent_info.st_mode)
-            or parent_info.st_uid != os.getuid() or parent_info.st_mode & 0o022):
-        raise CLISettingsError("Каталог route script не принадлежит пользователю или имеет небезопасные права.")
+    _validate_cli_data_directory(base)
     try:
         info, raw = _read_owned_regular(path)
     except FileNotFoundError as exc:
@@ -447,6 +490,9 @@ def create_route_script(home: Path | None = None, runner=run_cli) -> dict:
     """
     base = Path(home) if home is not None else Path.home()
     path = base / ".local/share/adguardvpn-cli/setup_routes.sh"
+    # Check every user-owned directory before calling the vendor CLI. This is
+    # read-only: never repair permissions or ownership behind the user's back.
+    _validate_cli_data_directory(base)
     try:
         path.lstat()
     except FileNotFoundError:
