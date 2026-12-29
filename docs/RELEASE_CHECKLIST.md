@@ -331,3 +331,23 @@ remain unsupported and must be rejected clearly.
 - [ ] No implementation or Debian runtime test is considered complete until
   helper, polkit client/policy/package integration, session, launch gate,
   runtime, UI, and tests are updated together.
+
+
+### Implementation progress — draft PR #24 (2026-12-29)
+
+Implemented on branch `feature/concurrent-split-tunnel` for review; not merged or released.
+
+- [x] Helper state format v2 with `scopes[]`, v1 single-scope state read compatibility, shared mark/table/priority, and helper CLI operations `add-scope` / `remove-scope`.
+- [x] Cross-process helper serialization with `flock`; caller UID is read from `PKEXEC_UID` and checked against the requested cgroup path for mutating operations.
+- [x] Scope removal rebuilds the owned output chain transactionally and restores common DNS-marking rules; final-scope removal tears down the shared policy rule and owned nftables table.
+- [x] Added `services/split_tunnel_session.py` with independent app records and stop events.
+- [x] Launch gate uses per-unit duplicate protection rather than a process-lifetime global launch lock; readiness callback follows independent rule verification.
+- [x] Runtime and Applications tab now track per-app launch/active/stop state; already-running and D-Bus-activatable app limitations remain explicit.
+- [x] Added helper multi-scope, session lifecycle, and launch-gate readiness tests.
+- [x] GitHub Actions Python test matrix passed on Python 3.11 and 3.13 for the draft branch.
+- [ ] Review all transaction/recovery edge cases and run static checks against the final PR head.
+- [ ] Build and install a Debian 13 package; verify polkit helper installation and permissions.
+- [ ] Perform real-host two-application tests, independent stop, normal exit, VPN disconnect, DNS/IPv4/IPv6/UDP/QUIC behavior, and cleanup retry.
+- [ ] Only after the above results should this change be considered release-ready.
+
+Draft review: https://github.com/1919013/adguard-vpn-desktop/pull/24
