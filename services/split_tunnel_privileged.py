@@ -374,7 +374,11 @@ class SplitTunnelPrivilegedHelper:
             # ownership-checked remove path. Never discard the recovery record
             # unless both the policy rule and nftables table are verified gone.
             try:
-                self.remove()
+                # The launch gate has not released the target application yet;
+                # its bootstrap worker may still occupy the scope. Roll back
+                # this exact, newly-created session without waiting for that
+                # worker to exit.
+                self._remove_session_objects(state, allow_processes=True)
             except Exception as cleanup_exc:
                 raise HelperError(
                     "Не удалось завершить транзакцию и полностью выполнить откат. "
