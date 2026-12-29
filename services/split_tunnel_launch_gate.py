@@ -26,12 +26,14 @@ class LaunchGateError(RuntimeError):
 
 def _apply_verify_release(cgroup: str, apply_rules: Callable,
                           verify_rules: Callable, release: Callable,
-                          abort: Callable) -> None:
+                          abort: Callable, on_ready: Callable | None = None) -> None:
     """Enforce the security ordering; a failed gate is never released."""
     try:
         apply_rules(cgroup)
         if verify_rules(cgroup) is not True:
             raise LaunchGateError("Правила nftables/ip rule не прошли независимую проверку.")
+        if on_ready is not None:
+            on_ready()
         release()
     except Exception:
         try:
@@ -59,7 +61,8 @@ class SplitTunnelLaunchGate:
         self.cgroup_reader = cgroup_reader
         self.scope_stopper = scope_stopper or self._stop_scope
         self.poll_interval = poll_interval
-        self._lock = threading.Lock()
+        self._units_lock = threading.Lock()
+        self._active_units: set[str] = set()
 
     @staticmethod
     def _stop_scope(unit: str) -> None:
@@ -92,6 +95,7 @@ class SplitTunnelLaunchGate:
             remove_rules: Callable[[], None],
             cancel_event=None, stop_routing_event=None,
             routing_stopped_event=None, routing_stop_error=None,
+            on_ready: Callable | None = None,
             handshake_timeout: float = 15.0) -> int:
         if isinstance(command, (str, bytes)) or not command:
             raise LaunchGateError("Команда приложения пуста или задана строкой.")
@@ -99,9 +103,11 @@ class SplitTunnelLaunchGate:
             raise LaunchGateError("Команда приложения содержит пустой аргумент.")
         if cancel_event is None:
             raise LaunchGateError("Нельзя запускать приложение без наблюдателя отключения VPN.")
-        if not self._lock.acquire(blocking=False):
-            raise LaunchGateError("Другой процесс уже использует общий набор правил маршрутизации.")
         unit = _safe_unit_name(app_id)
+        with self._units_lock:
+            if unit in self._active_units:
+                raise LaunchGateError("Для этого приложения уже выполняется защищённый запуск.")
+            self._active_units.add(unit)
         listener = None
         connection = None
         process = None
@@ -172,7 +178,7 @@ class SplitTunnelLaunchGate:
             # Mark that cleanup is required before attempting the transaction:
             # a privileged helper may fail after a partial kernel change.
             applied = True
-            _apply_verify_release(cgroup, apply_rules, verify_rules, release, abort)
+            _apply_verify_release(cgroup, apply_rules, verify_rules, release, abort, on_ready)
             stream.close()
             connection.close()
             connection = None
@@ -201,7 +207,8 @@ class SplitTunnelLaunchGate:
                             raise LaunchGateError(
                                 f"Не удалось отключить маршрутизацию приложения: {exc}"
                             ) from exc
-                        routing_stop_error.append(str(exc))
+                        if str(exc) not in routing_stop_error:
+                            routing_stop_error.append(str(exc))
                     else:
                         applied = False
                     finally:
@@ -257,7 +264,8 @@ class SplitTunnelLaunchGate:
                         except OSError:
                             pass
                 finally:
-                    self._lock.release()
+                    with self._units_lock:
+                        self._active_units.discard(unit)
             if cleanup_error is not None:
                 raise LaunchGateError(
                     f"Не удалось очистить правила маршрутизации: {cleanup_error}"

@@ -1,6 +1,5 @@
 """Tests for CLI configuration parsing and VPN status monitoring."""
 import unittest
-import threading
 
 from services.split_tunnel_runtime import read_cli_split_tunnel_config, SplitTunnelRuntimeError
 from services.vpn_status_watcher import VPNStatusWatcher
@@ -36,22 +35,17 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
         self.assertIsNone(parser(0, "Disconnected"))
         self.assertIsNone(parser(1, "Connected to Riga running on tun0"))
 
-    def test_stop_routing_waits_for_confirmation_without_process_action(self):
+    def test_stop_routing_delegates_to_the_named_application(self):
         from services.split_tunnel_runtime import SplitTunnelRuntime
         runtime = SplitTunnelRuntime.__new__(SplitTunnelRuntime)
-        runtime._stop_routing_request = threading.Event()
-        runtime._routing_stopped_event = threading.Event()
-        runtime._routing_stop_error = []
-
-        def helper():
-            self.assertTrue(runtime._stop_routing_request.wait(1))
-            runtime._routing_stopped_event.set()
-
-        worker = threading.Thread(target=helper)
-        worker.start()
-        self.assertTrue(runtime.stop_routing(timeout=1))
-        worker.join(timeout=1)
-        self.assertFalse(worker.is_alive())
+        calls = []
+        class Session:
+            def request_stop(self, desktop_id, timeout):
+                calls.append((desktop_id, timeout))
+                return True
+        runtime.session = Session()
+        self.assertTrue(runtime.stop_routing("org.example.App.desktop", timeout=1))
+        self.assertEqual(calls, [("org.example.App.desktop", 1)])
 
 
 if __name__ == "__main__":
