@@ -71,6 +71,26 @@ class PolkitSplitTunnelClient:
         result = self._call("verify", *args)
         return result.get("ready") is True
 
+    def add_scope(self, *, scope: str, level: int, cgroup_path: str,
+                  tunnel: str, dns_servers: tuple[str, ...]) -> dict:
+        if not SCOPE_RE.fullmatch(scope):
+            raise PolkitSplitTunnelError("Недопустимое имя systemd scope.")
+        if not 1 <= int(level) <= 32:
+            raise PolkitSplitTunnelError("Недопустимый уровень cgroup v2.")
+        if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,15}", tunnel) or not dns_servers:
+            raise PolkitSplitTunnelError("Не заданы проверенные TUN и DNS-серверы.")
+        args = ["--scope", scope, "--level", str(level), "--cgroup", cgroup_path, "--tunnel", tunnel]
+        for server in dns_servers:
+            args.extend(["--dns-server", server])
+        return self._call("add-scope", *args)
+
+    def remove_scope(self, *, scope: str, level: int, cgroup_path: str) -> dict:
+        if not SCOPE_RE.fullmatch(scope):
+            raise PolkitSplitTunnelError("Недопустимое имя systemd scope.")
+        if not 1 <= int(level) <= 32:
+            raise PolkitSplitTunnelError("Недопустимый уровень cgroup v2.")
+        return self._call("remove-scope", "--scope", scope, "--level", str(level), "--cgroup", cgroup_path)
+
     def remove(self, *, scope: str, allow_running: bool = False) -> dict:
         if not SCOPE_RE.fullmatch(scope):
             raise PolkitSplitTunnelError("Недопустимое имя systemd scope.")
