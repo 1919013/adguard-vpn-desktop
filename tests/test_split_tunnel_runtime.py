@@ -103,6 +103,59 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
         runtime.runner.assert_called_once()
         self.assertEqual(runtime._sessions, {})
 
+    def test_existing_instance_detected_when_desktop_exec_is_symlink(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from services.split_tunnel_runtime import SplitTunnelRuntime
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            real_binary = root / "opt/telegram/Telegram"
+            alias = root / "bin/telegram-desktop"
+            real_binary.parent.mkdir(parents=True)
+            alias.parent.mkdir(parents=True)
+            real_binary.write_text("#!/bin/sh\n", encoding="utf-8")
+            alias.symlink_to(real_binary)
+            proc = root / "proc/987654"
+            proc.mkdir(parents=True)
+            (proc / "cmdline").write_bytes(
+                (str(real_binary) + "\0--workdir\0").encode("utf-8")
+            )
+            (proc / "comm").write_text("Telegram\n", encoding="utf-8")
+            (proc / "exe").symlink_to(real_binary)
+
+            app = SimpleNamespace(
+                exec_argv=(str(alias), "--"),
+                desktop_id="org.telegram.desktop",
+                flatpak=False,
+                name="Telegram",
+            )
+            self.assertTrue(SplitTunnelRuntime._already_running(
+                app, proc_root=root / "proc"
+            ))
+
+    def test_existing_instance_check_still_allows_closed_app(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from services.split_tunnel_runtime import SplitTunnelRuntime
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            binary = root / "bin/example-app"
+            binary.parent.mkdir()
+            binary.write_text("#!/bin/sh\n", encoding="utf-8")
+            app = SimpleNamespace(
+                exec_argv=(str(binary),),
+                desktop_id="org.example.App.desktop",
+                flatpak=False,
+                name="Example App",
+            )
+            self.assertFalse(SplitTunnelRuntime._already_running(
+                app, proc_root=root / "empty-proc"
+            ))
+
     def test_dns_health_failure_cancels_protected_launch(self):
         watcher = VPNStatusWatcher(
             runner=lambda args, timeout=8: (0, "Connected to Riga running on tun0"),
