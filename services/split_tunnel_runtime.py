@@ -262,7 +262,16 @@ class SplitTunnelRuntime:
             )
 
         candidate = argv[0]
-        executable = Path(candidate).name
+        executable = Path(candidate).name.casefold()
+        if executable in {
+            "sh", "bash", "dash", "zsh", "fish", "python", "python2",
+            "python3", "perl", "ruby", "node", "java", "gtk-launch",
+        }:
+            raise SplitTunnelRuntimeError(
+                f"Запуск через wrapper или интерпретатор {executable} не поддерживается: "
+                "невозможно надёжно определить уже работающий экземпляр. "
+                "Для защиты от обхода VPN запуск заблокирован."
+            )
         if os.path.isabs(candidate):
             expected_paths = {os.path.realpath(candidate)}
         elif "/" in candidate:
