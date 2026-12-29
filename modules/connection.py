@@ -107,7 +107,10 @@ def build_connection_tab():
                 result = (1, str(error))
             GLib.idle_add(callback, result)
 
-        threading.Thread(target=worker, daemon=True).start()
+        try:
+            threading.Thread(target=worker, daemon=True).start()
+        except Exception as error:
+            callback((1, "Не удалось запустить фоновую операцию: " + str(error)))
 
     def display_favorites():
         favorites_combo.remove_all()
@@ -290,6 +293,9 @@ def build_connection_tab():
     refresh_button = Gtk.Button(label="Обновить статус")
     refresh_button.connect("clicked", lambda *_: refresh_status())
     controls.pack_start(refresh_button, False, False, 0)
+    # A status refresh started during connect/disconnect could overwrite the
+    # operation feedback with stale data; keep it in the same UI busy group.
+    vpn_action_buttons.append(refresh_button)
 
     hint = Gtk.Label(
         label="Последний успешно полученный список серверов показывается сразу; "
