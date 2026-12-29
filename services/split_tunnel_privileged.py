@@ -711,7 +711,7 @@ def main(argv=None) -> int:
         except ValueError:
             print(json.dumps({"error": "Некорректный PKEXEC_UID."}, ensure_ascii=False))
             return 1
-    elif args.operation in ("apply", "add-scope", "remove-scope", "remove"):
+    elif args.operation in ("apply", "verify", "add-scope", "remove-scope", "remove"):
         print(json.dumps({"error": "Helper должен запускаться через pkexec с проверенным PKEXEC_UID."}, ensure_ascii=False))
         return 1
     try:
