@@ -11,22 +11,26 @@ class FakeHelper:
         self.calls = []
         self.scopes = set()
 
-    def apply(self, **kwargs):
-        self.calls.append(("apply", kwargs["scope"]))
-        self.scopes.add(kwargs["scope"])
-        return {"active": True}
+    def apply(self, *, scope, level, table, cgroup_path, tunnel, dns_servers, mark, priority):
+        self.calls.append(("apply", scope, mark, priority))
+        self.scopes.add(scope)
+        return {"active": True, "mark": hex(mark), "priority": priority}
 
-    def add_scope(self, **kwargs):
-        self.calls.append(("add", kwargs["scope"]))
-        self.scopes.add(kwargs["scope"])
+    def add_scope(self, *, scope, level, cgroup_path, tunnel, dns_servers):
+        self.calls.append(("add", scope))
+        self.scopes.add(scope)
         return {"added": True}
 
-    def verify(self, **kwargs):
-        return kwargs["scope"] in self.scopes
+    def verify(self, *, scope, level, table, cgroup_path, tunnel, dns_servers, mark, priority):
+        return scope in self.scopes and mark == 0xAD000001
 
-    def remove_scope(self, **kwargs):
-        self.calls.append(("remove", kwargs["scope"]))
-        self.scopes.discard(kwargs["scope"])
+    def remove_scope(self, *, scope, level, cgroup_path):
+        self.calls.append(("remove", scope))
+        self.scopes.discard(scope)
+        return {"removed": True}
+
+    def remove(self):
+        self.scopes.clear()
         return {"removed": True}
 
 
@@ -50,7 +54,7 @@ class SplitTunnelSessionTests(unittest.TestCase):
         self.assertEqual([call[0] for call in helper.calls], ["apply", "add"])
         self.assertEqual(session.policy, {
             "tunnel": "tun0", "dns_servers": ("46.243.231.30",),
-            "table": 880, "priority": 1061,
+            "table": 880, "priority": 1061, "mark": 0xAD000001,
         })
         self.assertTrue(session.verify_app("firefox.desktop"))
         self.assertTrue(session.end_app("firefox.desktop"))
@@ -69,7 +73,7 @@ class SplitTunnelSessionTests(unittest.TestCase):
                 desktop_id="chrome.desktop", name="chrome", scope="chrome.scope",
                 level=5,
                 cgroup_path="/user.slice/user-1000.slice/user@1000.service/app.slice/chrome.scope",
-                tunnel="tun1", dns_servers=("46.243.231.30",), table=880, priority=1061,
+                tunnel="tun1", dns_servers=("46.243.231.30",), table=880, mark=0xAD000001, priority=1061,
             )
         self.assertEqual(session.count(), 1)
 
