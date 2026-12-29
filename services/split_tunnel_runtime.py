@@ -356,4 +356,6 @@ class SplitTunnelRuntime:
         except (LaunchGateError, SplitTunnelSessionError) as exc:
             raise SplitTunnelRuntimeError(str(exc)) from exc
         finally:
+            if policy_for_app.get("registered"):
+                self.session.mark_gate_finished(application.desktop_id)
             watch.stop()
