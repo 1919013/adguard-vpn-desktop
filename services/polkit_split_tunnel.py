@@ -64,7 +64,7 @@ class PolkitSplitTunnelClient:
     def verify(self, *, scope: str, level: int, table: int, cgroup_path: str,
                tunnel: str, dns_servers: tuple[str, ...], priority: int = 1061) -> bool:
         args = ["--scope", scope, "--level", str(level), "--table", str(table),
-                "--cgroup", cgroup_path, "--tunnel", tunnel, "--mark", hex(mark),
+                "--cgroup", cgroup_path, "--tunnel", tunnel,
                 "--priority", str(priority)]
         for server in dns_servers:
             args.extend(["--dns-server", server])
@@ -91,10 +91,5 @@ class PolkitSplitTunnelClient:
             raise PolkitSplitTunnelError("Недопустимый уровень cgroup v2.")
         return self._call("remove-scope", "--scope", scope, "--level", str(level), "--cgroup", cgroup_path)
 
-    def remove(self, *, scope: str, allow_running: bool = False) -> dict:
-        if not SCOPE_RE.fullmatch(scope):
-            raise PolkitSplitTunnelError("Недопустимое имя systemd scope.")
-        args = ["--scope", scope]
-        if allow_running:
-            args.append("--allow-running")
-        return self._call("remove", *args)
+    def remove(self) -> dict:
+        return self._call("remove")
