@@ -582,6 +582,9 @@ def build_applications_tab():
 
     def render(*_):
         launch_controls.clear()
+        cleanup_pending_any = any(
+            item.get("state") == "cleanup_pending" for item in active_apps.values()
+        )
         for child in rows.get_children():
             rows.remove(child)
         visible = filter_applications(applications, search.get_text())
@@ -596,12 +599,17 @@ def build_applications_tab():
             line.pack_start(check, True, True, 0)
             launch_button = Gtk.Button(label="Запустить через VPN")
             launch_button.connect("clicked", lambda _button, item=app: launch_application(item))
-            launch_button.set_sensitive(app.desktop_id in selected and app.desktop_id not in active_apps and not app.dbus_activatable and not mode_change_pending)
+            launch_button.set_sensitive(
+                app.desktop_id in selected and app.desktop_id not in active_apps
+                and not app.dbus_activatable and not mode_change_pending and not cleanup_pending_any
+            )
             if app.dbus_activatable:
                 launch_button.set_tooltip_text("D-Bus activation пока не поддерживается")
             stop_button = Gtk.Button(label="Остановить маршрутизацию")
             stop_button.set_tooltip_text(
-                "Удалить правила VPN-маршрутизации, не завершая работу приложения"
+                "Повторить очистку оставшихся правил"
+                if active_apps.get(app.desktop_id, {}).get("state") == "cleanup_pending"
+                else "Удалить правила VPN-маршрутизации, не завершая работу приложения"
             )
             stop_button.connect(
                 "clicked", lambda _button, item=app: stop_application_routing(item)
