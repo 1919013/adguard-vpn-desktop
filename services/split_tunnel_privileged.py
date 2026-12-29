@@ -8,6 +8,7 @@ cgroup/state primitives; do not wire its single-scope main() back into the GUI.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import ipaddress
 import json
 import os
@@ -16,6 +17,9 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import threading
+from contextlib import contextmanager
+from functools import wraps
 from pathlib import Path
 from typing import Callable
 
@@ -94,6 +98,47 @@ def _validate(scope: str, level: int, table: int, mark: int, priority: int) -> N
         raise HelperError("Недопустимый приоритет ip rule.")
 
 
+
+
+def _serialized(method):
+    """Serialize helper operations across threads and separate pkexec processes."""
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._operation_lock():
+            return method(self, *args, **kwargs)
+    return wrapped
+
+
+def _normalise_state(state: dict) -> dict:
+    """Read both v1 single-scope state and the v2 multi-scope format."""
+    if not isinstance(state, dict) or state.get("owner") != "adguard-vpn-desktop":
+        raise HelperError("Файл состояния не принадлежит ADGuard VPN Desktop.")
+    if state.get("version") == 2:
+        scopes = state.get("scopes")
+        if not isinstance(scopes, list) or not scopes:
+            raise HelperError("Список scopes в состоянии повреждён или пуст.")
+        seen = set()
+        for item in scopes:
+            if not isinstance(item, dict):
+                raise HelperError("Запись scope в состоянии имеет неверный формат.")
+            _validate(item.get("scope"), item.get("level"), state.get("table"), state.get("mark"), state.get("priority"))
+            _validate_cgroup_path(item.get("cgroup_path"), item["scope"], item["level"])
+            if item["scope"] in seen:
+                raise HelperError("В состоянии обнаружены повторяющиеся scopes.")
+            seen.add(item["scope"])
+        return state
+    legacy = dict(state)
+    scope, level, cgroup_path = legacy.get("scope"), legacy.get("level"), legacy.get("cgroup_path")
+    _validate(scope, level, legacy.get("table"), legacy.get("mark"), legacy.get("priority"))
+    _validate_cgroup_path(cgroup_path, scope, level)
+    legacy["version"] = 2
+    legacy["scopes"] = [{"scope": scope, "level": level, "cgroup_path": cgroup_path}]
+    legacy.pop("scope", None)
+    legacy.pop("level", None)
+    legacy.pop("cgroup_path", None)
+    return legacy
+
+
 class SplitTunnelPrivilegedHelper:
     """Apply/remove only helper-owned objects, with rollback on partial failure."""
 
@@ -106,6 +151,80 @@ class SplitTunnelPrivilegedHelper:
         self.euid = euid
         self.which = which
         self.cgroup_root = Path(cgroup_root)
+        self.expected_uid: int | None = None
+        self._mutex = threading.RLock()
+        self._lock_local = threading.local()
+
+
+    @contextmanager
+    def _operation_lock(self):
+        """Use flock as the cross-process lock; RLock makes nested helper calls safe."""
+        with self._mutex:
+            depth = getattr(self._lock_local, "depth", 0)
+            if depth:
+                self._lock_local.depth = depth + 1
+                try:
+                    yield
+                finally:
+                    self._lock_local.depth -= 1
+                return
+            self.state_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            try:
+                parent_info = self.state_file.parent.lstat()
+            except OSError as exc:
+                raise HelperError(f"Не удалось проверить каталог блокировки: {exc}") from exc
+            if not stat.S_ISDIR(parent_info.st_mode) or stat.S_ISLNK(parent_info.st_mode) or parent_info.st_mode & 0o077:
+                raise HelperError("Каталог блокировки должен быть обычным закрытым каталогом с правами 0700.")
+            if self.expected_uid is not None and os.geteuid() == 0 and parent_info.st_uid != 0:
+                raise HelperError("Каталог состояния должен принадлежать root.")
+            lock_path = self.state_file.with_name(self.state_file.name + ".lock")
+            flags = os.O_CREAT | os.O_RDWR
+            if hasattr(os, "O_NOFOLLOW"):
+                flags |= os.O_NOFOLLOW
+            try:
+                fd = os.open(lock_path, flags, 0o600)
+                lock_info = os.fstat(fd)
+                if not stat.S_ISREG(lock_info.st_mode):
+                    raise HelperError("Файл блокировки имеет небезопасный тип.")
+                os.fchmod(fd, 0o600)
+                fcntl.flock(fd, fcntl.LOCK_EX)
+            except OSError as exc:
+                raise HelperError(f"Не удалось заблокировать состояние маршрутизации: {exc}") from exc
+            self._lock_local.depth = 1
+            try:
+                yield
+            finally:
+                self._lock_local.depth = 0
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                finally:
+                    os.close(fd)
+
+    def _validate_requested_owner(self, cgroup_path: str, *, require_exists: bool = True) -> None:
+        """Bind pkexec requests to the invoking user's systemd cgroup tree."""
+        if self.expected_uid is None:
+            return
+        uid = str(self.expected_uid)
+        parts = _validate_cgroup_path(cgroup_path, Path(cgroup_path).name, len([p for p in cgroup_path.split("/") if p]))
+        if f"user-{uid}.slice" not in parts or f"user@{uid}.service" not in parts:
+            raise HelperError("Запрошенный cgroup не принадлежит пользовательской сессии, запросившей действие.")
+        target = self.cgroup_root.joinpath(*parts)
+        current = self.cgroup_root
+        try:
+            for part in parts:
+                current = current / part
+                try:
+                    info = current.lstat()
+                except FileNotFoundError:
+                    if require_exists:
+                        raise HelperError("Запрошенный cgroup scope больше не существует.")
+                    return
+                if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+                    raise HelperError("Путь cgroup содержит небезопасный компонент.")
+        except OSError as exc:
+            raise HelperError(f"Не удалось проверить cgroup пользовательской сессии: {exc}") from exc
+        if require_exists and not target.exists():
+            raise HelperError("Запрошенный cgroup scope больше не существует.")
 
     def _exec(self, argv: list[str], input_text: str | None = None) -> None:
         code, output = _run(argv, input_text=input_text, runner=self.runner)
@@ -157,6 +276,7 @@ class SplitTunnelPrivilegedHelper:
             except FileNotFoundError:
                 pass
 
+    @_serialized
     def apply(self, *, scope: str, level: int, table: int, cgroup_path: str,
               tunnel_interface: str, dns_servers: list[str] | tuple[str, ...],
               mark: int = DEFAULT_MARK, priority: int = 1061) -> dict:
@@ -164,6 +284,7 @@ class SplitTunnelPrivilegedHelper:
             raise HelperError("Для изменения nftables и ip rule нужны права root.")
         _validate(scope, level, table, mark, priority)
         _validate_cgroup_path(cgroup_path, scope, level)
+        self._validate_requested_owner(cgroup_path)
         if not isinstance(tunnel_interface, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,15}", tunnel_interface):
             raise HelperError("Недопустимое имя TUN-интерфейса.")
         try:
@@ -231,12 +352,13 @@ class SplitTunnelPrivilegedHelper:
         # Record intent first. If the process is interrupted, remove can still
         # clean only this exact table/rule, never unrelated administrator rules.
         state = {
-            "owner": "adguard-vpn-desktop", "scope": scope, "level": level,
+            "owner": "adguard-vpn-desktop", "version": 2,
+            "owner_uid": self.expected_uid,
             "table": table, "mark": mark, "priority": priority,
-            "cgroup_path": cgroup_path,
-            "cgroup_path": cgroup_path,
             "tunnel_interface": tunnel_interface, "dns_servers": dns_servers,
-            "ip_rule": ip_add, "phase": "intent",
+            "ip_rule": ip_add,
+            "scopes": [{"scope": scope, "level": level, "cgroup_path": cgroup_path}],
+            "phase": "intent",
         }
         self._write_state(state)
         try:
@@ -253,7 +375,11 @@ class SplitTunnelPrivilegedHelper:
             # ownership-checked remove path. Never discard the recovery record
             # unless both the policy rule and nftables table are verified gone.
             try:
-                self.remove()
+                # The launch gate has not released the target application yet;
+                # its bootstrap worker may still occupy the scope. Roll back
+                # this exact, newly-created session without waiting for that
+                # worker to exit.
+                self._remove_session_objects(state, allow_processes=True)
             except Exception as cleanup_exc:
                 raise HelperError(
                     "Не удалось завершить транзакцию и полностью выполнить откат. "
@@ -265,6 +391,7 @@ class SplitTunnelPrivilegedHelper:
         return {"active": True, "scope": scope, "table": table, "mark": hex(mark), "priority": priority}
 
 
+    @_serialized
     def verify_active(self, *, scope: str, level: int, table: int, cgroup_path: str,
                       tunnel_interface: str, dns_servers: list[str] | tuple[str, ...],
                       mark: int = DEFAULT_MARK, priority: int = 1061) -> bool:
@@ -278,12 +405,21 @@ class SplitTunnelPrivilegedHelper:
             dns_servers = sorted({str(ipaddress.ip_address(item)) for item in dns_servers})
         except (TypeError, ValueError):
             return False
+        if state is None:
+            return False
+        try:
+            state = _normalise_state(state)
+        except HelperError:
+            return False
+        if state.get("phase") != "active":
+            return False
         expected = {
-            "scope": scope, "level": level, "table": table,
-            "mark": mark, "priority": priority,
+            "table": table, "mark": mark, "priority": priority,
             "tunnel_interface": tunnel_interface, "dns_servers": dns_servers,
         }
-        if state is None or any(state.get(key) != value for key, value in expected.items()):
+        if any(state.get(key) != value for key, value in expected.items()):
+            return False
+        if not any(item["scope"] == scope and item["level"] == level and item["cgroup_path"] == cgroup_path for item in state["scopes"]):
             return False
 
         code, nft_text = _run(
@@ -294,11 +430,11 @@ class SplitTunnelPrivilegedHelper:
             return False
         compact_output = " ".join(nft_text.split()).replace(f'"{scope}"', scope)
         mark_pattern = rf"0x0*{mark:x}"
-        expected_rule = (
-            rf"socket cgroupv2 level {level} {re.escape(scope)} "
-            rf"meta mark set {mark_pattern}"
-        )
-        if not re.search(expected_rule, compact_output):
+        expected_rules = [
+            rf"socket cgroupv2 level {item['level']} {re.escape(item['scope'])} meta mark set {mark_pattern}"
+            for item in state["scopes"]
+        ]
+        if any(not re.search(pattern, compact_output) for pattern in expected_rules):
             return False
         for server in dns_servers:
             family = "ip6" if ":" in server else "ip"
@@ -363,26 +499,29 @@ class SplitTunnelPrivilegedHelper:
                 continue
         return False
 
-    def remove(self) -> dict:
-        if self.euid() != 0:
-            raise HelperError("Для изменения nftables и ip rule нужны права root.")
-        state = self._read_state()
-        if state is None:
-            return {"active": False, "removed": False}
-        # Reconstruct commands from validated stored values; never execute a
-        # command array read from disk.
-        _validate(state.get("scope"), state.get("level"), state.get("table"),
-                  state.get("mark"), state.get("priority"))
-        cgroup_path = state.get("cgroup_path")
-        _validate_cgroup_path(cgroup_path, state["scope"], state["level"])
-        if _cgroup_has_processes(cgroup_path, self.cgroup_root):
-            raise HelperError(
-                "Защищённый scope ещё содержит процессы; правила оставлены для предотвращения утечки."
-            )
-        ip_delete = ["ip", "rule", "del", "priority", str(state["priority"]),
-                     "fwmark", hex(state["mark"]), "lookup", str(state["table"])]
-        # Inspect policy rules first. Never discard state while an owned rule
-        # may remain installed: that would make a later cleanup ambiguous.
+
+    def _reconcile_state(self, state: dict) -> dict:
+        """Complete an interrupted scope-chain transaction from durable intent."""
+        state = _normalise_state(state)
+        if state.get("phase") == "updating":
+            self._exec(["nft", "-f", "-"], self._render_output_chain(state, state["scopes"]))
+            state["phase"] = "active"
+            self._write_state(state)
+        return state
+
+    def _render_output_chain(self, state: dict, scopes: list[dict]) -> str:
+        lines = [f"flush chain inet {NFT_TABLE} {NFT_CHAIN}"]
+        mark = hex(state["mark"])
+        for server in state["dns_servers"]:
+            family = "ip6" if ":" in server else "ip"
+            for protocol in ("udp", "tcp"):
+                lines.append(f"add rule inet {NFT_TABLE} {NFT_CHAIN} {family} daddr {server} {protocol} dport 53 meta mark set {mark}")
+        for item in scopes:
+            lines.append(f"add rule inet {NFT_TABLE} {NFT_CHAIN} socket cgroupv2 level {item['level']} {item['scope']} meta mark set {mark}")
+        return "\n".join(lines) + "\n"
+
+    def _delete_policy_rule(self, state: dict) -> None:
+        priority, mark, table = state["priority"], state["mark"], state["table"]
         code, rules_text = _run(["ip", "-j", "rule", "show"], runner=self.runner)
         if code:
             raise HelperError("Не удалось проверить ip rule перед удалением: " + (rules_text or "ошибка ip"))
@@ -392,25 +531,18 @@ class SplitTunnelPrivilegedHelper:
             raise HelperError("ip rule вернул некорректный JSON при удалении.") from exc
         if not isinstance(rules, list) or any(not isinstance(item, dict) for item in rules):
             raise HelperError("Неожиданный формат ip rule при удалении.")
-
-        def is_our_rule(rule: dict) -> bool:
+        def ours(rule):
             try:
-                raw_mark = str(rule.get("fwmark", ""))
-                mark_text, _, mask_text = raw_mark.partition("/")
-                parsed_mark = int(mark_text, 0)
-                parsed_mask = int(mask_text, 0) if mask_text else 0xFFFFFFFF
-                table_value = str(rule.get("table", rule.get("lookup", "")))
-                return (
-                    str(rule.get("priority", "")) == str(state["priority"])
-                    and parsed_mark == state["mark"]
-                    and parsed_mask == 0xFFFFFFFF
-                    and table_value == str(state["table"])
-                )
+                raw = str(rule.get("fwmark", ""))
+                mark_text, _, mask_text = raw.partition("/")
+                return (str(rule.get("priority")) == str(priority)
+                        and int(mark_text, 0) == mark
+                        and (int(mask_text, 0) if mask_text else 0xFFFFFFFF) == 0xFFFFFFFF
+                        and str(rule.get("table", rule.get("lookup", ""))) == str(table))
             except (TypeError, ValueError):
                 return False
-
-        if any(is_our_rule(rule) for rule in rules):
-            self._exec(ip_delete)
+        if any(ours(rule) for rule in rules):
+            self._exec(["ip", "rule", "del", "priority", str(priority), "fwmark", hex(mark), "lookup", str(table)])
             code, verify_text = _run(["ip", "-j", "rule", "show"], runner=self.runner)
             if code:
                 raise HelperError("Не удалось проверить удаление ip rule: " + (verify_text or "ошибка ip"))
@@ -418,12 +550,16 @@ class SplitTunnelPrivilegedHelper:
                 remaining = json.loads(verify_text or "[]")
             except json.JSONDecodeError as exc:
                 raise HelperError("ip rule вернул некорректный JSON после удаления.") from exc
-            if not isinstance(remaining, list) or any(not isinstance(item, dict) for item in remaining):
-                raise HelperError("Неожиданный формат ip rule после удаления.")
-            if any(is_our_rule(rule) for rule in remaining):
+            if not isinstance(remaining, list) or any(not isinstance(item, dict) for item in remaining) or any(ours(rule) for rule in remaining):
                 raise HelperError("Правило ip rule осталось в системе; состояние сохранено для повторной очистки.")
 
-        # The table name is exclusively owned because apply refuses preexistence.
+    def _remove_session_objects(self, state: dict, *, allow_processes: bool) -> dict:
+        state = _normalise_state(state)
+        if not allow_processes:
+            for item in state["scopes"]:
+                if _cgroup_has_processes(item["cgroup_path"], self.cgroup_root):
+                    raise HelperError("Защищённый scope ещё содержит процессы; полная очистка отменена.")
+        self._delete_policy_rule(state)
         code, table_text = _run(["nft", "list", "table", "inet", NFT_TABLE], runner=self.runner)
         if code == 0:
             if 'comment "Owned by ADGuard VPN Desktop"' not in table_text:
@@ -431,8 +567,115 @@ class SplitTunnelPrivilegedHelper:
             self._exec(["nft", "delete", "table", "inet", NFT_TABLE])
         elif "No such file" not in table_text and "does not exist" not in table_text:
             raise HelperError("Не удалось проверить таблицу nftables перед удалением: " + (table_text or "ошибка nft"))
+        code, verify_table = _run(["nft", "list", "table", "inet", NFT_TABLE], runner=self.runner)
+        if code == 0 or ("No such file" not in verify_table and "does not exist" not in verify_table):
+            raise HelperError("Таблица nftables не подтверждена как удалённая; состояние сохранено.")
         self.state_file.unlink(missing_ok=True)
-        return {"active": False, "removed": True}
+        return {"active": False, "removed": True, "count": 0}
+
+    @_serialized
+    def add_scope(self, *, scope: str, level: int, cgroup_path: str,
+                  tunnel_interface: str, dns_servers: list[str] | tuple[str, ...]) -> dict:
+        if self.euid() != 0:
+            raise HelperError("Для изменения nftables нужны права root.")
+        state_raw = self._read_state()
+        if state_raw is None:
+            raise HelperError("Общая split-tunnel сессия ещё не создана.")
+        state = self._reconcile_state(state_raw)
+        if state.get("phase") != "active":
+            raise HelperError("Общая split-tunnel сессия находится в незавершённом состоянии.")
+        _validate(scope, level, state["table"], state["mark"], state["priority"])
+        _validate_cgroup_path(cgroup_path, scope, level)
+        self._validate_requested_owner(cgroup_path)
+        try:
+            canonical_dns = sorted({str(ipaddress.ip_address(item)) for item in dns_servers})
+        except (TypeError, ValueError) as exc:
+            raise HelperError("Список DNS-серверов содержит некорректный IP-адрес.") from exc
+        if state["tunnel_interface"] != tunnel_interface or state["dns_servers"] != canonical_dns:
+            raise HelperError("Новый scope использует другой TUN или набор DNS-серверов.")
+        if self.expected_uid is not None:
+            if state.get("owner_uid") not in (None, self.expected_uid):
+                raise HelperError("Общая сессия принадлежит другой пользовательской сессии.")
+            if state.get("owner_uid") is None:
+                for existing in state["scopes"]:
+                    self._validate_requested_owner(existing["cgroup_path"], require_exists=False)
+                state["owner_uid"] = self.expected_uid
+        if any(item["scope"] == scope for item in state["scopes"]):
+            raise HelperError("Этот systemd scope уже зарегистрирован.")
+        new_scopes = state["scopes"] + [{"scope": scope, "level": level, "cgroup_path": cgroup_path}]
+        pending = dict(state, scopes=new_scopes, phase="updating")
+        self._write_state(pending)
+        try:
+            self._exec(["nft", "-f", "-"], self._render_output_chain(state, new_scopes))
+            pending["phase"] = "active"
+            self._write_state(pending)
+        except Exception as exc:
+            try:
+                self._exec(["nft", "-f", "-"], self._render_output_chain(state, state["scopes"]))
+                self._write_state(state)
+            except Exception as rollback_exc:
+                raise HelperError(f"Не удалось добавить scope и восстановить прежнюю цепочку; состояние сохранено: {rollback_exc}") from exc
+            raise HelperError(f"Не удалось добавить scope; прежняя маршрутизация восстановлена: {exc}") from exc
+        return {"added": True, "scope": scope, "count": len(new_scopes)}
+
+    @_serialized
+    def remove_scope(self, *, scope: str, level: int, cgroup_path: str) -> dict:
+        if self.euid() != 0:
+            raise HelperError("Для изменения nftables нужны права root.")
+        state_raw = self._read_state()
+        if state_raw is None:
+            return {"removed": False, "count": 0}
+        was_updating = state_raw.get("phase") == "updating"
+        state = self._reconcile_state(state_raw)
+        if state.get("phase") != "active":
+            raise HelperError("Нельзя менять scope: общая сессия находится в незавершённом состоянии.")
+        _validate(scope, level, state["table"], state["mark"], state["priority"])
+        _validate_cgroup_path(cgroup_path, scope, level)
+        self._validate_requested_owner(cgroup_path, require_exists=False)
+        if self.expected_uid is not None:
+            if state.get("owner_uid") not in (None, self.expected_uid):
+                raise HelperError("Состояние split-tunnel принадлежит другой пользовательской сессии.")
+            if state.get("owner_uid") is None:
+                for existing in state["scopes"]:
+                    self._validate_requested_owner(existing["cgroup_path"], require_exists=False)
+                state["owner_uid"] = self.expected_uid
+        target = next((item for item in state["scopes"] if item["scope"] == scope), None)
+        if target is None:
+            return {"removed": was_updating, "scope": scope, "count": len(state["scopes"])}
+        if target["level"] != level or target["cgroup_path"] != cgroup_path:
+            raise HelperError("Параметры удаляемого scope не совпадают с сохранённым состоянием.")
+        remaining = [item for item in state["scopes"] if item["scope"] != scope]
+        if not remaining:
+            return dict(self._remove_session_objects(state, allow_processes=True), scope=scope)
+        pending = dict(state, scopes=remaining, phase="updating")
+        self._write_state(pending)
+        try:
+            self._exec(["nft", "-f", "-"], self._render_output_chain(state, remaining))
+            pending["phase"] = "active"
+            self._write_state(pending)
+        except Exception as exc:
+            try:
+                self._exec(["nft", "-f", "-"], self._render_output_chain(state, state["scopes"]))
+                self._write_state(state)
+            except Exception as rollback_exc:
+                raise HelperError(f"Не удалось удалить scope и восстановить прежнюю цепочку; состояние сохранено: {rollback_exc}") from exc
+            raise HelperError(f"Не удалось удалить scope; прежняя маршрутизация восстановлена: {exc}") from exc
+        return {"removed": True, "scope": scope, "count": len(remaining)}
+
+    @_serialized
+    def remove(self) -> dict:
+        if self.euid() != 0:
+            raise HelperError("Для изменения nftables и ip rule нужны права root.")
+        state = self._read_state()
+        if state is None:
+            return {"active": False, "removed": False}
+        state = _normalise_state(state)
+        if self.expected_uid is not None:
+            if state.get("owner_uid") not in (None, self.expected_uid):
+                raise HelperError("Состояние split-tunnel принадлежит другой пользовательской сессии.")
+            for item in state["scopes"]:
+                self._validate_requested_owner(item["cgroup_path"], require_exists=False)
+        return self._remove_session_objects(state, allow_processes=False)
 
 
 def main(argv=None) -> int:
@@ -448,9 +691,29 @@ def main(argv=None) -> int:
         command.add_argument("--tunnel", required=True)
         command.add_argument("--dns-server", action="append", required=True)
         command.add_argument("--priority", type=int, default=1061)
+    add = sub.add_parser("add-scope")
+    add.add_argument("--scope", required=True)
+    add.add_argument("--level", required=True, type=int)
+    add.add_argument("--cgroup", required=True)
+    add.add_argument("--tunnel", required=True)
+    add.add_argument("--dns-server", action="append", required=True)
+    remove_scope = sub.add_parser("remove-scope")
+    remove_scope.add_argument("--scope", required=True)
+    remove_scope.add_argument("--level", required=True, type=int)
+    remove_scope.add_argument("--cgroup", required=True)
     sub.add_parser("remove")
     args = parser.parse_args(argv)
     helper = SplitTunnelPrivilegedHelper()
+    pkexec_uid = os.environ.get("PKEXEC_UID")
+    if pkexec_uid is not None:
+        try:
+            helper.expected_uid = int(pkexec_uid)
+        except ValueError:
+            print(json.dumps({"error": "Некорректный PKEXEC_UID."}, ensure_ascii=False))
+            return 1
+    elif args.operation in ("apply", "add-scope", "remove-scope", "remove"):
+        print(json.dumps({"error": "Helper должен запускаться через pkexec с проверенным PKEXEC_UID."}, ensure_ascii=False))
+        return 1
     try:
         if args.operation == "apply":
             result = helper.apply(
@@ -466,6 +729,13 @@ def main(argv=None) -> int:
                     priority=args.priority,
                 )
             }
+        elif args.operation == "add-scope":
+            result = helper.add_scope(
+                scope=args.scope, level=args.level, cgroup_path=args.cgroup,
+                tunnel_interface=args.tunnel, dns_servers=args.dns_server,
+            )
+        elif args.operation == "remove-scope":
+            result = helper.remove_scope(scope=args.scope, level=args.level, cgroup_path=args.cgroup)
         else:
             result = helper.remove()
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
