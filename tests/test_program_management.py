@@ -265,7 +265,8 @@ class ProgramBackupValidationTests(unittest.TestCase):
                 binary.chmod(0o755)
 
             write_cli("1.8.3")
-            ensure_dir = lambda: backups.mkdir(parents=True, exist_ok=True)
+            def ensure_dir():
+                backups.mkdir(parents=True, exist_ok=True)
             with (
                 mock.patch.object(program_privileged, "INSTALL_DIR", install),
                 mock.patch.object(program_privileged, "BACKUP_DIR", backups),
