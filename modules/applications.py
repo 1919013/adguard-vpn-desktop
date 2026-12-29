@@ -437,6 +437,7 @@ def build_applications_tab():
         dialog.format_secondary_text(
             "Сначала VPN будет отключён и режим маршрутизации возвращён на AUTO. "
             "Затем программа атомарно восстановит исходный файл и сохранённые права доступа. "
+            "Настройка Change system DNS ON/OFF при этом не меняется. "
             "Резервная копия останется на месте. Продолжить?"
         )
         dialog.add_button("Восстановить", Gtk.ResponseType.OK)
@@ -479,7 +480,7 @@ def build_applications_tab():
         else:
             routing_status.set_text(
                 "Исходный route script восстановлен; исходные права доступа: "
-                + result["mode_octal"] + ". Режим AUTO подтверждён. VPN можно подключить снова."
+                + result["mode_octal"] + ". Режим AUTO подтверждён; Change system DNS не изменён. VPN можно подключить снова."
             )
         routing_refresh.set_sensitive(True)
         dns_on_button.set_sensitive(True)
