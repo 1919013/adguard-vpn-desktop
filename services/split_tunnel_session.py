@@ -35,6 +35,7 @@ class SplitTunnelSession:
         self._dns_servers: tuple[str, ...] = ()
         self._table: int | None = None
         self._priority: int | None = None
+        self._mark: int | None = None
 
     def count(self) -> int:
         with self._lock:
@@ -54,6 +55,7 @@ class SplitTunnelSession:
                 "dns_servers": self._dns_servers,
                 "table": self._table,
                 "priority": self._priority,
+                "mark": self._mark,
             }
 
     def active_ids(self) -> set[str]:
@@ -63,7 +65,7 @@ class SplitTunnelSession:
     def begin_app(
         self, *, desktop_id: str, name: str, scope: str, level: int,
         cgroup_path: str, tunnel: str, dns_servers: tuple[str, ...],
-        table: int, priority: int, stop_event=None, stopped_event=None,
+        table: int, mark: int, priority: int, stop_event=None, stopped_event=None,
         stop_error=None,
     ) -> ActiveApp:
         with self._lock:
@@ -73,7 +75,7 @@ class SplitTunnelSession:
             if self._apps:
                 if (
                     tunnel != self._tunnel or canonical_dns != self._dns_servers
-                    or table != self._table or priority != self._priority
+                    or table != self._table or mark != self._mark or priority != self._priority
                 ):
                     raise SplitTunnelSessionError(
                         "Нельзя присоединить приложение: TUN, DNS или параметры общей маршрутизации изменились."
@@ -91,6 +93,7 @@ class SplitTunnelSession:
                 self._dns_servers = canonical_dns
                 self._table = table
                 self._priority = priority
+                self._mark = mark
             record = ActiveApp(
                 desktop_id=desktop_id, name=name, scope=scope, level=level,
                 cgroup_path=cgroup_path,
@@ -109,7 +112,7 @@ class SplitTunnelSession:
             return self.helper.verify(
                 scope=app.scope, level=app.level, table=self._table,
                 cgroup_path=app.cgroup_path, tunnel=self._tunnel,
-                dns_servers=self._dns_servers, priority=self._priority,
+                dns_servers=self._dns_servers, mark=self._mark, priority=self._priority,
             )
 
     def end_app(self, desktop_id: str) -> bool:
@@ -136,6 +139,7 @@ class SplitTunnelSession:
                 self._dns_servers = ()
                 self._table = None
                 self._priority = None
+                self._mark = None
             return True
 
     def request_stop(self, desktop_id: str, timeout: float = 15.0) -> bool:
