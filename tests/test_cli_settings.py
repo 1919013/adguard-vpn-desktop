@@ -56,7 +56,7 @@ class FakeDNSStatus:
 class RoutingModeControllerTests(unittest.TestCase):
     def make_script(self, home):
         path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
-        path.parent.mkdir(parents=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\nip route add 128.0.0.0/1 dev $1\nip -6 route add 2000::/3 dev $1 || true\n", encoding="utf-8")
         path.chmod(0o700)
         return path
@@ -65,7 +65,7 @@ class RoutingModeControllerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
-            path.parent.mkdir(parents=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             stock = (
                 "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
                 "ip route add 128.0.0.0/1 dev $1\n"
@@ -92,7 +92,7 @@ class RoutingModeControllerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
-            path.parent.mkdir(parents=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             custom = "#!/bin/sh\nip route add 10.0.0.0/8 dev $1\n"
             path.write_text(custom, encoding="utf-8")
             path.chmod(0o755)
@@ -105,7 +105,7 @@ class RoutingModeControllerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
-            path.parent.mkdir(parents=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             target = path.parent / "target.sh"
             target.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             path.symlink_to(target)
@@ -134,7 +134,7 @@ class RoutingModeControllerTests(unittest.TestCase):
                 if args == ["config", "create-route-script"]:
                     cli.calls.append(list(args))
                     path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
-                    path.parent.mkdir(parents=True)
+                    path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text("#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\nip route add 128.0.0.0/1 dev $1\nip -6 route add 2000::/3 dev $1 || true\n", encoding="utf-8")
                     path.chmod(0o700)
                     return 0, "created"
@@ -246,7 +246,7 @@ class RoutingModeControllerTests(unittest.TestCase):
                 cli.calls.append(list(args))
                 if args == ["config", "create-route-script"]:
                     path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
-                    path.parent.mkdir(parents=True)
+                    path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text("#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\nip route add 128.0.0.0/1 dev $1\nip -6 route add 2000::/3 dev $1 || true\n", encoding="utf-8")
                     path.chmod(0o700)
                     return 0, "Route script created"
@@ -264,7 +264,7 @@ class RoutingModeControllerTests(unittest.TestCase):
             home = Path(tmp)
             calls = []
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
-            path.parent.mkdir(parents=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
 
             def runner(args, timeout=12):
                 calls.append(list(args))
@@ -394,7 +394,7 @@ class RoutingModeControllerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
-            path.parent.mkdir(parents=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("#!/bin/sh\nif then\n", encoding="utf-8")
             path.chmod(0o700)
             self.assertFalse(route_script_status(home)["ready"])
@@ -403,7 +403,7 @@ class RoutingModeControllerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
-            path.parent.mkdir(parents=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("", encoding="utf-8")
             path.chmod(0o700)
             self.assertFalse(route_script_status(home)["ready"])
@@ -444,7 +444,7 @@ class RoutingModeControllerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
-            path.parent.mkdir(parents=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             stock = (
                 "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
                 "ip route add 128.0.0.0/1 dev $1\n"
@@ -465,7 +465,7 @@ class RoutingModeControllerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
-            path.parent.mkdir(parents=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             stock = (
                 "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
                 "ip route add 128.0.0.0/1 dev $1\n"
@@ -485,7 +485,7 @@ class RoutingModeControllerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
-            path.parent.mkdir(parents=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(
                 "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
                 "ip route add 128.0.0.0/1 dev $1\n"
@@ -508,7 +508,7 @@ class RoutingModeControllerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
-            path.parent.mkdir(parents=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(
                 "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
                 "ip route add 128.0.0.0/1 dev $1\n"
