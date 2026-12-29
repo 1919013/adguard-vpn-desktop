@@ -190,34 +190,6 @@ class SplitTunnelRuntime:
         )
 
     @staticmethod
-    def _already_running(application) -> bool:
-        executable = Path(application.exec_argv[0]).name
-        flatpak_id = application.desktop_id.removesuffix(".desktop")
-        proc = Path("/proc")
-        try:
-            entries = list(proc.iterdir())
-        except OSError:
-            return True
-        for entry in entries:
-            if not entry.name.isdigit() or int(entry.name) == os.getpid():
-                continue
-            try:
-                raw = (entry / "cmdline").read_bytes()
-                argv = [part.decode("utf-8", "replace") for part in raw.split(b"\\0") if part]
-                comm = (entry / "comm").read_text(encoding="utf-8").strip()
-            except OSError:
-                continue
-            if application.flatpak:
-                name_tokens = [
-                    token.casefold() for token in re.findall(r"[A-Za-z0-9]{4,}", application.name)
-                ]
-                if flatpak_id in argv or any(token in comm.casefold() for token in name_tokens):
-                    return True
-            if not application.flatpak and (comm == executable or (argv and Path(argv[0]).name == executable)):
-                return True
-        return False
-
-    @staticmethod
     def _snapshot_uses_session(snapshot, policy: dict) -> bool:
         table = policy.get("table")
         tunnel = policy.get("tunnel")
@@ -321,7 +293,7 @@ class SplitTunnelRuntime:
         stop_event = threading.Event()
         stopped_event = threading.Event()
         stop_error: list[str] = []
-        policy_for_app = {"apply_attempted": False}
+        policy_for_app = {"registered": False}
         try:
             def apply_rules(cgroup_path: str):
                 parts = [part for part in cgroup_path.split("/") if part]
@@ -350,7 +322,7 @@ class SplitTunnelRuntime:
                     table, priority, mark = current["table"], current["priority"], current["mark"]
                 policy_for_app.update({
                     "scope": scope, "level": level, "cgroup_path": cgroup_path,
-                    "table": table, "priority": priority, "apply_attempted": True,
+                    "table": table, "priority": priority, "mark": mark,
                 })
                 self.session.begin_app(
                     desktop_id=application.desktop_id, name=application.name,
@@ -360,6 +332,7 @@ class SplitTunnelRuntime:
                     mark=mark, stop_event=stop_event, stopped_event=stopped_event,
                     stop_error=stop_error,
                 )
+                policy_for_app["registered"] = True
 
             def verify_rules(_cgroup_path: str) -> bool:
                 return self.session.verify_app(application.desktop_id)
