@@ -1,0 +1,89 @@
+"""Tests for the shared multi-application split-tunnel lifecycle."""
+import threading
+import time
+import unittest
+
+from services.split_tunnel_session import SplitTunnelSession, SplitTunnelSessionError
+
+
+class FakeHelper:
+    def __init__(self):
+        self.calls = []
+        self.scopes = set()
+
+    def apply(self, **kwargs):
+        self.calls.append(("apply", kwargs["scope"]))
+        self.scopes.add(kwargs["scope"])
+        return {"active": True}
+
+    def add_scope(self, **kwargs):
+        self.calls.append(("add", kwargs["scope"]))
+        self.scopes.add(kwargs["scope"])
+        return {"added": True}
+
+    def verify(self, **kwargs):
+        return kwargs["scope"] in self.scopes
+
+    def remove_scope(self, **kwargs):
+        self.calls.append(("remove", kwargs["scope"]))
+        self.scopes.discard(kwargs["scope"])
+        return {"removed": True}
+
+
+class SplitTunnelSessionTests(unittest.TestCase):
+    def make_app(self, session, desktop_id, scope, tunnel="tun0", dns=("46.243.231.30",)):
+        return session.begin_app(
+            desktop_id=desktop_id, name=desktop_id, scope=scope, level=5,
+            cgroup_path=f"/user.slice/user-1000.slice/user@1000.service/app.slice/{scope}",
+            tunnel=tunnel, dns_servers=dns, table=880, priority=1061,
+        )
+
+    def test_refcount_transitions_and_shared_policy(self):
+        helper = FakeHelper()
+        session = SplitTunnelSession(helper)
+        self.assertEqual(session.count(), 0)
+        self.make_app(session, "firefox.desktop", "firefox.scope")
+        self.assertEqual(session.count(), 1)
+        self.make_app(session, "chrome.desktop", "chrome.scope")
+        self.assertEqual(session.count(), 2)
+        self.assertEqual([call[0] for call in helper.calls], ["apply", "add"])
+        self.assertEqual(session.policy, {
+            "tunnel": "tun0", "dns_servers": ("46.243.231.30",),
+            "table": 880, "priority": 1061,
+        })
+        self.assertTrue(session.verify_app("firefox.desktop"))
+        self.assertTrue(session.end_app("firefox.desktop"))
+        self.assertEqual(session.count(), 1)
+        self.assertTrue(session.verify_app("chrome.desktop"))
+        self.assertTrue(session.end_app("chrome.desktop"))
+        self.assertEqual(session.count(), 0)
+        self.assertIsNone(session.policy)
+        self.assertEqual(helper.scopes, set())
+
+    def test_rejects_mismatched_tunnel_dns_or_table(self):
+        session = SplitTunnelSession(FakeHelper())
+        self.make_app(session, "firefox.desktop", "firefox.scope")
+        with self.assertRaises(SplitTunnelSessionError):
+            session.begin_app(
+                desktop_id="chrome.desktop", name="chrome", scope="chrome.scope",
+                level=5,
+                cgroup_path="/user.slice/user-1000.slice/user@1000.service/app.slice/chrome.scope",
+                tunnel="tun1", dns_servers=("46.243.231.30",), table=880, priority=1061,
+            )
+        self.assertEqual(session.count(), 1)
+
+    def test_request_stop_waits_for_scope_removal(self):
+        session = SplitTunnelSession(FakeHelper())
+        app = self.make_app(session, "firefox.desktop", "firefox.scope")
+        worker = threading.Thread(target=lambda: (
+            app.stop_event.wait(1), session.end_app("firefox.desktop")
+        ))
+        worker.start()
+        self.assertTrue(session.request_stop("firefox.desktop", timeout=2))
+        worker.join(timeout=1)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(session.count(), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
