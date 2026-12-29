@@ -239,13 +239,12 @@ def prepare_selected_app_route_script(home: Path | None = None) -> dict:
     if (not stat.S_ISDIR(parent_info.st_mode) or stat.S_ISLNK(parent_info.st_mode)
             or parent_info.st_uid != os.getuid() or parent_info.st_mode & 0o022):
         raise CLISettingsError("Каталог route script не принадлежит пользователю или имеет небезопасные права.")
-    if info.st_mode & 0o7000:
-        raise CLISettingsError("Route script с setuid/setgid/sticky-битами не будет автоматически изменён.")
-
     try:
         info, raw = _read_owned_regular(path)
     except FileNotFoundError as exc:
         raise CLISettingsError("Route script не найден; сначала создайте его штатной командой AdGuard VPN CLI.") from exc
+    if info.st_mode & 0o7000:
+        raise CLISettingsError("Route script с setuid/setgid/sticky-битами не будет автоматически изменён.")
     lines = tuple(line.strip() for line in raw.decode("utf-8").splitlines() if line.strip())
 
     if lines == _SELECTED_APPS_ROUTE_SCRIPT:
@@ -291,7 +290,6 @@ def prepare_selected_app_route_script(home: Path | None = None) -> dict:
     # Create or verify a private content backup and a separate, checksummed
     # record of the original permission bits. Legacy content-only backups are
     # upgraded only while the original stock script is still present.
-    created_backup = False
     try:
         backup_fd = os.open(
             backup,
