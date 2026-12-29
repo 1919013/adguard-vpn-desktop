@@ -269,7 +269,6 @@ def _list_backup_metadata() -> dict:
                 continue
             archive = BACKUP_DIR / archive_name
             try:
-                archive_stat = archive.lstat()
                 available = _backup_path_is_safe(archive, directory=False)
             except FileNotFoundError:
                 available = False
