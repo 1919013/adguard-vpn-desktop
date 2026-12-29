@@ -1950,7 +1950,9 @@ Source: https://github.com/AdguardTeam/AdGuardVPNForMac/releases
 - [x] Run `/bin/sh -n` against the bytes already read from the verified descriptor, avoiding a second path lookup and symlink/replace race.
 - [x] Open candidate files non-blocking before fstat so a FIFO or other non-regular object cannot hang the GUI during inspection.
 - [x] Add regression tests proving symlinks are rejected without following or changing their targets and FIFOs are rejected without blocking.
-- [ ] Add the user-facing original route-script restore action. Preserve and validate original permission metadata; refuse legacy backups when original metadata cannot be established safely; verify atomic restore and failure behavior.
+- [x] Add a user-facing «Восстановить исходный route script» action on the Applications tab. The action stops VPN, returns routing mode to AUTO, then atomically restores the exact stock script and its recorded original permission bits; it refuses custom scripts, corrupted metadata and legacy content-only backups whose original mode is unknown.
+- [x] Store private checksummed mode metadata beside the content backup (both mode 0600); validate owner, type, permissions, size, hash, UID and mode range before restore; fsync the restored file and containing directory.
+- [x] Add regression tests for exact mode/content restoration, legacy-backup refusal, tampered metadata refusal, idempotent preparation and safe AUTO/disconnect ordering. CI verification is running; live Debian 13 GUI acceptance remains pending.
 - [ ] Complete the timeout test matrix: empty/truncated file, unsafe owner/permissions, non-zero exit, success and partial object; verify no mutation after timeout.
 - [ ] Verify the official AdGuard VPN CLI 1.9.4 script invocation contract and actual route argument/interface behavior on Debian 13.
 - [ ] Finish the two independent app-routing policies (VPN only for listed apps; VPN for all except listed apps). Do not expose the inverse mode before its process/cgroup/nftables/policy-routing design and live traffic tests are complete.
