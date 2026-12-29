@@ -2372,3 +2372,40 @@ The proposal adds a local `set_busy()` helper and routes Connect/Disconnect thro
 - [ ] Automated tests and live Debian 13 verification pass before release.
 
 **Disposition:** the proposal's direction is sound, but it is largely already present in the current `modules/connection.py`. Do not paste it as a replacement. Tighten the existing implementation around cleanup edge cases, result semantics, refresh ordering and complete action coverage, while preserving the shared lifecycle lock in `core.commands`. This is a checklist/review entry only; no source code, Debian installation, package, PR merge or release is changed by this entry.
+
+
+## Eighth focused review: Program tab VPN lifecycle must share VPNService (2026-12-29)
+
+The proposal requires the “Запустить VPN” / “Остановить VPN” controls in `modules/program.py` to use the same `VPNService.connect()` / `VPNService.disconnect()` lifecycle as the Connection tab, rather than introducing a separate direct CLI execution path. The current branch was inspected before recording this item.
+
+### Actual current implementation (important correction to the proposal's assumption)
+
+- `modules/program.py` currently wires the start/stop buttons to `program_manager.connect` and `program_manager.disconnect` through the asynchronous `run_cli_action()` wrapper.
+- However, `services/program_manager.py` does **not** implement connect/disconnect by directly calling `_run([executable, "connect"...])`. Both functions resolve the CLI path and call `_vpn_service(executable).connect()` / `disconnect()`.
+- `_vpn_service()` constructs `VPNService(runner=runner, cli_path=executable)`; its runner closure delegates short CLI calls to `_run()`.
+- `VPNService.connect()` delegates to the shared `connect_cli_location()`, and `VPNService.disconnect()` delegates to the shared `disconnect_cli()`. These use the same module-level re-entrant lifecycle lock and the safe connect launcher/status-confirmation path in `core.commands`.
+- Thus, the connect/disconnect operations themselves do not run the long-lived `connect` process through `subprocess.run(..., stdout=PIPE)`. The program manager's `_run()` uses PIPE for bounded short-lived commands such as `status`, which is a separate and appropriate use if timeouts remain bounded.
+- The Program tab already runs these operations in a worker thread and disables its lifecycle buttons through `run_cli_action(..., lifecycle_buttons)`, restoring them in the completion callback.
+
+### Findings and required checks
+
+- [ ] **Preserve the current shared delegation.** Do not replace `program_manager.connect/disconnect` with direct `_run()` calls or direct `subprocess.run()` invocations. Keep both Program-tab operations delegated to the same `VPNService` lifecycle used by the Connection tab.
+- [ ] **Decide whether to expose VPNService directly in the UI or retain the program_manager facade.** A thin facade is acceptable if it only resolves the official CLI path, constructs the shared service, and delegates; avoid duplicate lifecycle logic in `program_manager`.
+- [ ] **Prove the connect command uses the dedicated launcher.** Add/retain tests that verify Program-tab connect reaches `connect_cli_location()` / `launch_cli_connect()`, and never executes the long-lived `connect` command via `program_manager._run()` / PIPE.
+- [ ] **Prove cross-tab serialization.** Connection and Program tabs may construct separate `VPNService` instances and runner closures, but both must reach the same process-wide lifecycle lock. Test simultaneous connect/disconnect attempts across the two paths and assert only one lifecycle operation proceeds.
+- [ ] **Preserve verified outcomes.** Program-tab success must continue to mean status-confirmed connection/disconnection, not merely a zero exit status from a launcher or CLI command. Keep timeout/indeterminate outcomes distinct.
+- [ ] **Keep UI busy-state handling aligned.** Program-tab start/stop controls must be disabled while a lifecycle operation is in flight, restored on every completion/error path, and must not imply that disabling local buttons replaces the shared lock. Check the same behavior in Connection tab and ensure both views converge on actual CLI status.
+- [ ] **Audit the generic `run_cli_action()` wrapper.** It is also used for update-check/update actions; ensure lifecycle-specific busy state and feedback do not accidentally disable or mislabel unrelated operations, and handle worker creation/callback exceptions without leaving buttons disabled.
+- [ ] **Keep GTK updates on the main context.** The worker may call the controller/service but must not read or modify GTK widgets; all callbacks and status refreshes must be scheduled on the GTK main context.
+- [ ] **Retain bounded PIPE use only for short commands.** Verify status/metadata calls have appropriate per-call timeouts and cannot make the overall lifecycle deadline unbounded; do not globally remove PIPE from ordinary short-lived CLI commands merely because connect needs a file-backed Popen launcher.
+
+### Acceptance criteria
+
+- [ ] Program-tab start/stop and Connection-tab connect/disconnect use one authoritative lifecycle implementation and one shared process-wide lock.
+- [ ] The long-lived CLI connect process is launched by the dedicated Popen/log/status-polling path, never by `subprocess.run()` with PIPE.
+- [ ] Disconnect is status-confirmed through the same shared lifecycle path.
+- [ ] Concurrent attempts from the two tabs are serialized and the losing request receives a clear “operation already in progress” result.
+- [ ] Both tabs show truthful, convergent status after success, failure, timeout, external CLI changes and GUI restart.
+- [ ] Automated cross-path tests and live Debian 13 acceptance pass before release.
+
+**Disposition:** the user's architectural requirement is correct, but the suspected direct PIPE-based connect implementation is not present in the inspected branch. The current `program_manager.connect/disconnect` functions are thin facades over `VPNService` and the shared `core.commands` lifecycle. Retain this delegation and add regression tests/complete the UI busy-state audit; do not rewrite working delegation solely to remove the facade. Checklist/review only: no source code, Debian installation, package, PR merge or release changed.
