@@ -4,6 +4,7 @@ import time
 import unittest
 
 from services.split_tunnel_session import SplitTunnelSession, SplitTunnelSessionError
+from services.split_tunnel_privileged import DEFAULT_MARK
 
 
 class FakeHelper:
@@ -11,18 +12,18 @@ class FakeHelper:
         self.calls = []
         self.scopes = set()
 
-    def apply(self, *, scope, level, table, cgroup_path, tunnel, dns_servers, mark, priority):
-        self.calls.append(("apply", scope, mark, priority))
+    def apply(self, *, scope, level, table, cgroup_path, tunnel, dns_servers, priority):
+        self.calls.append(("apply", scope, priority))
         self.scopes.add(scope)
-        return {"active": True, "mark": hex(mark), "priority": priority}
+        return {"active": True, "mark": hex(DEFAULT_MARK), "priority": priority}
 
     def add_scope(self, *, scope, level, cgroup_path, tunnel, dns_servers):
         self.calls.append(("add", scope))
         self.scopes.add(scope)
         return {"added": True}
 
-    def verify(self, *, scope, level, table, cgroup_path, tunnel, dns_servers, mark, priority):
-        return scope in self.scopes and mark == 0xAD000001
+    def verify(self, *, scope, level, table, cgroup_path, tunnel, dns_servers, priority):
+        return scope in self.scopes
 
     def remove_scope(self, *, scope, level, cgroup_path):
         self.calls.append(("remove", scope))
@@ -39,7 +40,7 @@ class SplitTunnelSessionTests(unittest.TestCase):
         return session.begin_app(
             desktop_id=desktop_id, name=desktop_id, scope=scope, level=5,
             cgroup_path=f"/user.slice/user-1000.slice/user@1000.service/app.slice/{scope}",
-            tunnel=tunnel, dns_servers=dns, table=880, mark=0xAD000001, priority=1061,
+            tunnel=tunnel, dns_servers=dns, table=880, mark=DEFAULT_MARK, priority=1061,
         )
 
     def test_refcount_transitions_and_shared_policy(self):
@@ -54,7 +55,7 @@ class SplitTunnelSessionTests(unittest.TestCase):
         self.assertEqual([call[0] for call in helper.calls], ["apply", "add"])
         self.assertEqual(session.policy, {
             "tunnel": "tun0", "dns_servers": ("46.243.231.30",),
-            "table": 880, "priority": 1061, "mark": 0xAD000001,
+            "table": 880, "priority": 1061, "mark": DEFAULT_MARK,
         })
         self.assertTrue(session.verify_app("firefox.desktop"))
         self.assertTrue(session.end_app("firefox.desktop"))
