@@ -2409,3 +2409,38 @@ The proposal requires the “Запустить VPN” / “Остановить
 - [ ] Automated cross-path tests and live Debian 13 acceptance pass before release.
 
 **Disposition:** the user's architectural requirement is correct, but the suspected direct PIPE-based connect implementation is not present in the inspected branch. The current `program_manager.connect/disconnect` functions are thin facades over `VPNService` and the shared `core.commands` lifecycle. Retain this delegation and add regression tests/complete the UI busy-state audit; do not rewrite working delegation solely to remove the facade. Checklist/review only: no source code, Debian installation, package, PR merge or release changed.
+
+
+## Ninth focused review: post-patch VPN lifecycle acceptance scenarios (2026-12-29)
+
+The proposed test matrix covers normal connect, duplicate clicks, Polkit cancellation, already-connected state, disconnect responsiveness and connect logging. Preserve all scenarios, but align expectations with the current source contracts and log path.
+
+### Scenario-by-scenario review
+
+- [ ] **Ordinary connect:** verify status becomes connected within the documented startup budget on the target Debian 13 system and GTK remains responsive throughout. “A few seconds” is a desired UX target, not a hard guarantee across networks/servers; record actual elapsed time and CLI version. Success must be based on status confirmation, not process creation or exit code alone.
+- [ ] **Repeated clicks:** verify the second conflicting lifecycle operation is rejected and no duplicate connect process is started. The current shared lifecycle lock returns `code == 1` with an “operation already in progress” message; the proposal's `code == 3` is not the current contract. Do not change the numeric code without defining and testing a stable result-code contract across both tabs and all callers. UI-level disabled buttons should normally prevent the second click; test the lock directly as well.
+- [ ] **Polkit cancellation:** verify cancellation is surfaced as a clear non-success result, the UI does not claim that VPN is connected, and all relevant buttons are restored. Confirm status afterward because a cancellation/error from the initiating command must not be confused with the actual VPN state. Test cancellation in both Connection and Program tabs.
+- [ ] **Already connected:** verify an initial status check recognizes the existing connection and avoids starting another connect process. For a requested location, verify the existing location is compared correctly; a different requested location must follow the guarded switch transaction, not be treated as “already connected” to the requested server.
+- [ ] **Disconnect:** verify the command does not hang the GTK main loop, actual disconnection is confirmed by subsequent status checks, and timeout/unknown status remains distinguishable from success. Measure elapsed time; “quick” is a UX goal, not permission to skip confirmation.
+- [ ] **Log output:** current source writes connect output to `~/.local/state/adguard-vpn-desktop/vpn-connect.log` (constant `_CONNECT_LOG` in `core/commands.py`), not the proposed `connect.log`. Verify this exact current path, file mode/ownership, safe handling of symlinks and pre-existing directory state, bounded size/rotation, and useful output on success, failure and timeout. Do not silently change the path or weaken file safety merely to match the proposal's filename. If a rename is desired, first assess compatibility with support instructions and existing diagnostics.
+- [ ] **Log path safety:** current source creates the parent directory and calls `os.chmod(parent, 0o700)`; this needs a separate security review because it mutates permissions of an existing directory. Never apply permission changes recursively or to the user's home/XDG/official CLI data directories. For the log directory, validate ownership/type/mode before use and fail safely rather than silently changing pre-existing user directory permissions.
+
+### Additional cross-tab and failure-path tests
+
+- [ ] Run the same connect, duplicate-operation, Polkit-cancel, already-connected and disconnect scenarios through both Connection and Program tabs; verify both reach the same shared lifecycle lock and status-confirmation code.
+- [ ] Test worker-thread creation failure, callback scheduling/handling failure, GUI close during operation, status command timeout, missing CLI, malformed/empty status output and an operation that reaches connected state only after several polls.
+- [ ] Verify the UI restores controls after every terminal outcome, including indeterminate timeout, and does not display stale refresh output over a newer progress/status state.
+- [ ] Verify the connect process is not killed blindly after timeout; a subsequent status check must establish actual state before any retry.
+- [ ] Capture test evidence: Debian release, desktop environment, package version, official CLI version/build ID, selected location, operation duration, result code/message, status output and relevant log excerpt. Redact account identifiers, tokens and other secrets.
+
+### Acceptance criteria
+
+- [ ] The normal connect path is non-blocking for GTK and reports success only after status confirms the requested state.
+- [ ] Duplicate lifecycle operations are prevented by the shared lock; the externally visible busy result is documented and consistent (currently code 1 unless a deliberate contract change is approved).
+- [ ] Polkit cancellation and all other failures restore UI controls and never masquerade as success.
+- [ ] Already-connected state does not spawn a redundant connect process; location switching remains transactional and verified.
+- [ ] Disconnect is asynchronous from GTK's perspective and reports success only after status confirms disconnection.
+- [ ] Connect logs are present at the current documented path, safely created/validated, bounded, and useful for support without exposing secrets.
+- [ ] Both tabs pass the same automated lifecycle tests and live Debian 13 acceptance.
+
+**Disposition:** retain the six proposed scenarios as release acceptance tests, correcting the duplicate-operation expectation from code 3 to the current code 1 unless the result-code contract is intentionally redesigned. Correct the log path to the current `vpn-connect.log`; any rename requires a separate compatibility decision. The current log-directory permission mutation is flagged for review and must not be generalized to user or official CLI data directories. Checklist/review only; no source code, Debian installation, package, PR merge or release changed.
