@@ -42,6 +42,7 @@ class PolkitSplitTunnelClientTests(unittest.TestCase):
         )
         self.assertTrue(client.apply(**args)["active"])
         self.assertTrue(client.verify(**args))
+        self.assertNotIn("--mark", calls[1])
         self.assertNotIn("--mark", calls[0])
         self.assertIn("--table", calls[0])
         self.assertIn("880", calls[0])
@@ -66,6 +67,11 @@ class PolkitSplitTunnelClientTests(unittest.TestCase):
         self.assertTrue(result["removed"])
         self.assertIn("remove-scope", calls[0])
         self.assertIn("--cgroup", calls[0])
+
+        client, calls = self.make_client({"removed": True})
+        self.assertTrue(client.remove()["removed"])
+        self.assertEqual(calls[0][2], "remove")
+        self.assertEqual(len(calls[0]), 3)
 
     def test_invalid_scope_is_rejected_before_pkexec(self):
         client, calls = self.make_client({"added": True})
