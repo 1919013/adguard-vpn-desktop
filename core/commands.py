@@ -142,10 +142,10 @@ def _tail_connect_log(limit: int = 6000) -> str:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
             return ""
-        with os.fdopen(fd, "r", encoding="utf-8", errors="replace") as stream:
+        with os.fdopen(fd, "rb") as stream:
             fd = None
             stream.seek(max(0, info.st_size - limit))
-            return stream.read(limit).strip()
+            return stream.read(limit).decode("utf-8", errors="replace").strip()
     except OSError:
         return ""
     finally:
