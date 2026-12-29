@@ -358,3 +358,29 @@ class ConnectLogSafetyTests(unittest.TestCase):
         self.assertIn("уже выполняется", result[1])
 
 
+
+
+class VPNDisconnectLifecycleTests(unittest.TestCase):
+    def tearDown(self):
+        commands._CONNECT_PROCESS = None
+
+    def test_polkit_cancellation_returns_without_full_polling_delay(self):
+        runner = mock.Mock(side_effect=[
+            (1, "Authentication was cancelled"),
+            (0, "Connected to RIGA in TUN mode, running on tun0"),
+        ])
+        with mock.patch.object(commands.time, "sleep") as sleep:
+            code, output = commands.disconnect_cli(runner=runner, timeout=1)
+        self.assertEqual(code, 1)
+        self.assertIn("VPN остаётся подключённым", output)
+        sleep.assert_not_called()
+
+    def test_already_disconnected_is_idempotent_even_if_disconnect_command_fails(self):
+        runner = mock.Mock(side_effect=[
+            (1, "Nothing to disconnect"),
+            (0, "Disconnected"),
+        ])
+        code, output = commands.disconnect_cli(runner=runner, timeout=1)
+        self.assertEqual(code, 0)
+        self.assertIn("Disconnected", output)
+
