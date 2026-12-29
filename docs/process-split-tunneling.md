@@ -10,14 +10,18 @@ desktop launcher.
 
 A second concurrent instance of the same desktop application is refused.
 Already-running applications are refused because a single-instance app could
-forward the request to a process outside the protected cgroup. For entries
+forward the request to a process outside the protected cgroup. The preflight
+checks both the command name and the canonical `/proc/PID/exe` target, so
+desktop-entry executable symlinks (for example, a launcher alias whose real
+binary has a different name) do not evade the already-running check. For entries
 marked `DBusActivatable=true`, the launcher deliberately executes the parsed
 desktop-entry `Exec` argv directly as the gated scope's child; it does not send
 an activation request to the session bus. The process is held by the gate worker
 until the per-app cgroup and routing rules have been verified, then execs the
 application in place. This avoids the session bus choosing an out-of-scope
-process. If the app's direct `Exec` itself forwards to an existing process, the
-already-running check must catch that process or the app must remain unsupported.
+process. If the app's direct `Exec` itself forwards to an existing process,
+or uses an unrecognised wrapper, the app must remain unsupported until its
+process identity can be verified safely.
 Flatpak apps are supported only when they can be started as a new scoped
 process; real Flatpak acceptance is still required.
 
