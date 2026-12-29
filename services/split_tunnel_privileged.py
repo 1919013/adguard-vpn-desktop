@@ -199,7 +199,7 @@ class SplitTunnelPrivilegedHelper:
                 finally:
                     os.close(fd)
 
-    def _validate_requested_owner(self, cgroup_path: str) -> None:
+    def _validate_requested_owner(self, cgroup_path: str, *, require_exists: bool = True) -> None:
         """Bind pkexec requests to the invoking user's systemd cgroup tree."""
         if self.expected_uid is None:
             return
@@ -212,12 +212,17 @@ class SplitTunnelPrivilegedHelper:
         try:
             for part in parts:
                 current = current / part
-                info = current.lstat()
+                try:
+                    info = current.lstat()
+                except FileNotFoundError:
+                    if require_exists:
+                        raise HelperError("Запрошенный cgroup scope больше не существует.")
+                    return
                 if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
                     raise HelperError("Путь cgroup содержит небезопасный компонент.")
         except OSError as exc:
             raise HelperError(f"Не удалось проверить cgroup пользовательской сессии: {exc}") from exc
-        if not target.exists():
+        if require_exists and not target.exists():
             raise HelperError("Запрошенный cgroup scope больше не существует.")
 
     def _exec(self, argv: list[str], input_text: str | None = None) -> None:
@@ -583,8 +588,13 @@ class SplitTunnelPrivilegedHelper:
             raise HelperError("Список DNS-серверов содержит некорректный IP-адрес.") from exc
         if state["tunnel_interface"] != tunnel_interface or state["dns_servers"] != canonical_dns:
             raise HelperError("Новый scope использует другой TUN или набор DNS-серверов.")
-        if self.expected_uid is not None and state.get("owner_uid") not in (None, self.expected_uid):
-            raise HelperError("Общая сессия принадлежит другой пользовательской сессии.")
+        if self.expected_uid is not None:
+            if state.get("owner_uid") not in (None, self.expected_uid):
+                raise HelperError("Общая сессия принадлежит другой пользовательской сессии.")
+            if state.get("owner_uid") is None:
+                for existing in state["scopes"]:
+                    self._validate_requested_owner(existing["cgroup_path"], require_exists=False)
+                state["owner_uid"] = self.expected_uid
         if any(item["scope"] == scope for item in state["scopes"]):
             raise HelperError("Этот systemd scope уже зарегистрирован.")
         new_scopes = state["scopes"] + [{"scope": scope, "level": level, "cgroup_path": cgroup_path}]
@@ -616,7 +626,14 @@ class SplitTunnelPrivilegedHelper:
             raise HelperError("Нельзя менять scope: общая сессия находится в незавершённом состоянии.")
         _validate(scope, level, state["table"], state["mark"], state["priority"])
         _validate_cgroup_path(cgroup_path, scope, level)
-        self._validate_requested_owner(cgroup_path)
+        self._validate_requested_owner(cgroup_path, require_exists=False)
+        if self.expected_uid is not None:
+            if state.get("owner_uid") not in (None, self.expected_uid):
+                raise HelperError("Состояние split-tunnel принадлежит другой пользовательской сессии.")
+            if state.get("owner_uid") is None:
+                for existing in state["scopes"]:
+                    self._validate_requested_owner(existing["cgroup_path"], require_exists=False)
+                state["owner_uid"] = self.expected_uid
         target = next((item for item in state["scopes"] if item["scope"] == scope), None)
         if target is None:
             return {"removed": was_updating, "scope": scope, "count": len(state["scopes"])}
@@ -652,7 +669,7 @@ class SplitTunnelPrivilegedHelper:
             if state.get("owner_uid") not in (None, self.expected_uid):
                 raise HelperError("Состояние split-tunnel принадлежит другой пользовательской сессии.")
             for item in state["scopes"]:
-                self._validate_requested_owner(item["cgroup_path"])
+                self._validate_requested_owner(item["cgroup_path"], require_exists=False)
         return self._remove_session_objects(state, allow_processes=False)
 
 
