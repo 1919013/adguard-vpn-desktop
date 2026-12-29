@@ -85,14 +85,19 @@ class SplitTunnelSession:
                     tunnel=tunnel, dns_servers=canonical_dns,
                 )
             else:
-                self.helper.apply(
+                applied = self.helper.apply(
                     scope=scope, level=level, table=table, cgroup_path=cgroup_path,
-                    tunnel=tunnel, dns_servers=canonical_dns, priority=priority,
+                    tunnel=tunnel, dns_servers=canonical_dns, mark=mark, priority=priority,
                 )
+                returned_mark = applied.get("mark", mark)
+                if isinstance(returned_mark, str):
+                    returned_mark = int(returned_mark, 0)
+                if returned_mark != mark:
+                    raise SplitTunnelSessionError("Привилегированный helper вернул неожиданный fwmark.")
                 self._tunnel = tunnel
                 self._dns_servers = canonical_dns
                 self._table = table
-                self._priority = priority
+                self._priority = int(applied.get("priority", priority))
                 self._mark = mark
             record = ActiveApp(
                 desktop_id=desktop_id, name=name, scope=scope, level=level,
@@ -107,7 +112,7 @@ class SplitTunnelSession:
     def verify_app(self, desktop_id: str) -> bool:
         with self._lock:
             app = self._apps.get(desktop_id)
-            if app is None or self._table is None or self._priority is None:
+            if app is None or self._table is None or self._priority is None or self._mark is None:
                 return False
             return self.helper.verify(
                 scope=app.scope, level=app.level, table=self._table,
