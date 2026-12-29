@@ -3,7 +3,7 @@
 Discovery is read-only. Desktop Exec entries are parsed into argv without a
 shell; field-code placeholders are removed because the routing launcher does
 not open a user-selected document. Applications requiring D-Bus activation
-are marked as such and must be restarted through their scoped launcher.
+are marked as such; their Exec command is launched directly inside the scoped launcher, never through desktop D-Bus activation.
 """
 from __future__ import annotations
 
@@ -166,14 +166,13 @@ def build_scoped_application_command(
 ) -> list[str]:
     """Build a safe scoped argv for an app that supports direct Exec launch.
 
-    D-Bus-activatable applications are refused for now: a desktop/session-bus
-    activation can reuse an already-running process outside the new scope.
+    The desktop-entry DBusActivatable flag is intentionally ignored here:
+    invoking Exec directly bypasses desktop-bus activation and starts the new
+    process as the child of the gated systemd scope. The runtime separately
+    rejects an already-running instance to prevent a single-instance D-Bus
+    handoff to a process outside that scope. This is not a D-Bus service
+    activation request; it is a direct Exec launch.
     """
-    if application.dbus_activatable:
-        raise SplitTunnelError(
-            "Приложение использует D-Bus activation. Его нельзя безопасно запускать "
-            "в отдельном scope, пока не реализовано управление активацией."
-        )
     return build_scoped_launch_command(
         application.exec_argv,
         application.desktop_id,
