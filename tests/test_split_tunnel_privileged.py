@@ -3,6 +3,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -108,7 +109,7 @@ class PrivilegedHelperTests(unittest.TestCase):
                 lambda: os.getuid(), lambda name: "/usr/sbin/nft",
             )
             helper.expected_uid = uid
-            with unittest.mock.patch(
+            with mock.patch(
                 "services.multi_app_split_tunnel_privileged.MultiApplicationSplitTunnelHelper",
                 FakeLegacyHelper,
             ):
