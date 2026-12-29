@@ -2174,3 +2174,85 @@ The following observations and recommendations were received from an independent
    - [ ] Build and inspect the final Debian package and verify its metadata and maintainer scripts on Debian 13.
 
 **Audit disposition:** the duplicate-key issue was already fixed and is guarded by F601, but must be rechecked at release. Backup/settings observations retain the more precise findings from the previous audit. The gettext, canonical copyright/license and packaging-tooling recommendations remain open until inspected and verified. This entry records the audit; it does not itself authorize implementation or a release.
+
+
+## Fourth independent audit: release-critical lifecycle, integration, routing and packaging (2026-12-29)
+
+This audit supplied an explicit priority order. Preserve all ten recommendations, even where current source already contains part of the implementation or the recommendation overlaps an earlier audit. A checked source implementation is not equivalent to successful Debian acceptance.
+
+### Critical before any release
+
+1. **Connect lifecycle — non-blocking launcher and no inherited PIPE**
+   - [x] Earlier source review recorded that core.commands.launch_cli_connect() starts the CLI with stdout/stderr redirected to a dedicated log file, then uses bounded status polling rather than waiting for PIPE EOF.
+   - [ ] Re-open checklist §8 and the exact release-candidate source; verify the connect worker cannot inherit a PIPE that remains open in the child process tree and cannot block GTK waiting for EOF.
+   - [ ] Verify bounded startup/status polling, timeout handling, process cleanup and recovery after partial/failed connection on a real Debian 13 system.
+   - [ ] Treat the auditor's report as a critical release gate until the exact candidate and live behavior are verified; do not mark complete solely from the earlier code review.
+
+2. **In-flight guard / button debounce**
+   - [x] A shared non-blocking lifecycle lock was previously recorded for connect, disconnect and location switching.
+   - [ ] Verify every UI entry point (Connection, Program, keyboard shortcuts and any menu action) uses the same lifecycle guard and cannot start conflicting operations.
+   - [ ] Add/complete UI-level disable/debounce and clear busy feedback while an operation is in flight; prevent double-submit without hiding lock contention or swallowing errors.
+   - [ ] Add tests for rapid repeated clicks and simultaneous connect/disconnect/location actions; assert one operation runs and UI/CLI state converges correctly.
+
+3. **Clean Debian 13 integration acceptance**
+   - [ ] Prepare a clean Debian 13 test environment and record exact OS, kernel, desktop, CLI and package versions.
+   - [ ] Install the built .deb from a clean state; verify dependencies, desktop launcher/menu, upgrade and removal behavior.
+   - [ ] Exercise Polkit authorization, denial, cancellation, timeout and helper failure paths.
+   - [ ] Test split tunneling with at least two simultaneous protected applications, plus an unselected application; verify real traffic paths, DNS, IPv4/IPv6, UDP/QUIC and isolation.
+   - [ ] Test native and Flatpak applications, including desktop-entry variants and D-Bus/single-instance behavior; unsupported cases must fail closed with actionable diagnostics.
+   - [ ] Test disconnect, VPN reconnect, application exit, helper crash, GUI crash and system reboot; verify cleanup and no stale nftables, policy rules, cgroups or DNS state.
+   - [ ] Attach test logs/results and exact package SHA-256 to the release record. CI and mocked unit tests do not substitute for this acceptance.
+
+4. **Backup module and restore integrity**
+   - [x] Previous audit found services/backup.py to be an empty stub, while backup/list/restore/update code exists in services/program_privileged.py and is called through program-manager/Polkit paths.
+   - [ ] Consolidate the implementation behind one clear, non-stub backup service/API or remove the misleading empty module without breaking callers.
+   - [ ] Verify backup creation, listing, metadata, checksum/hash verification, restore, rollback-on-failure and recovery from interrupted operations.
+   - [ ] Retain and test path-traversal, symlink-escape, unexpected-file-type, corrupt-archive and archive-size protections in the privileged helper.
+   - [ ] Ensure restore is restricted to the validated installation root, does not overwrite user CLI configuration/credentials, and preserves a rollback point until the restored CLI passes validation.
+   - [ ] Complete end-to-end create/list/verify/restore/rollback tests on Debian 13 and verify the GUI displays the resulting backups correctly.
+
+5. **Settings tab completeness**
+   - [x] Earlier audit found working persisted preferences for startup status refresh, location refresh and location-cache behavior; the tab is limited, not wholly empty.
+   - [ ] Define and document the intended Settings scope and distinguish implemented controls from placeholders.
+   - [ ] Implement or explicitly defer each required setting; remove inert controls and ensure every visible control saves, validates, applies and reports errors.
+   - [ ] Verify persistence across application restart, reboot and package upgrade, including malformed/unwritable configuration handling without destructive permission repair.
+   - [ ] Add automated tests and complete GTK acceptance on Debian 13 at 1366x768 and smaller supported window sizes.
+
+### Important
+
+6. **Multiple simultaneous protected applications — shared session/refcount**
+   - [x] Existing source review recorded independent per-application nftables tables, fwmarks, policy rules and state, with unit coverage for two independent policies.
+   - [ ] Audit whether common routing infrastructure (VPN session, shared nftables chains/base rules, route monitors, DNS guard and helper lifecycle) is shared safely across concurrent scopes.
+   - [ ] Introduce or verify reference counting/ownership for shared routing resources: starting another protected app must not duplicate or replace shared state; stopping one app must not tear down resources still needed by another.
+   - [ ] Define behavior for concurrent start/stop, partial setup failure, app crash, VPN disconnect/reconnect and stale-state reconciliation.
+   - [ ] Add deterministic concurrency/failure-injection tests and live-test at least two applications simultaneously on Debian 13.
+
+7. **systemd-resolved compatibility**
+   - [ ] Review the current resolver preflight and identify exactly which systemd-resolved configurations are rejected and why.
+   - [ ] Design safe support for systemd-resolved where the resolver topology and ownership can be verified; do not bypass DNS-leak protection or overwrite administrator-managed settings.
+   - [ ] Handle stub resolvers, per-link DNS, split DNS, routing domains, DNSSEC and resolved's symlink-managed resolv.conf modes explicitly; support only configurations whose behavior can be validated.
+   - [ ] Preserve the current fail-closed behavior for unknown/unsafe resolver topologies and explain the specific incompatibility to the user.
+   - [ ] Add tests using fake resolver state plus Debian 13 integration tests for supported and unsupported systemd-resolved configurations, rollback and VPN disconnect.
+
+8. **GPL-3.0-or-later text and Debian Maintainer metadata**
+   - [ ] Complete the canonical GPL-3.0-or-later licensing text/reference in debian/copyright using valid DEP-5 format and verify all source/third-party attributions.
+   - [ ] Review Debian Maintainer metadata and set a valid project-maintained Maintainer field/contact rather than leaving placeholder or inaccurate metadata; do not invent an address.
+   - [ ] Keep project license statements consistent across package metadata, README, Help and source headers.
+   - [ ] Run lintian and license checks against the final source and binary packages; inspect the installed copyright file.
+
+### Desirable
+
+9. **gettext instead of hardcoded Russian UI/error strings**
+   - [ ] Continue the previous audit's full inventory of user-visible strings and migrate them to gettext message catalogs.
+   - [ ] Include errors from core/services, dialogs, validation, notifications, status labels and Help; do not translate protocol constants, CLI output or developer-only log identifiers blindly.
+   - [ ] Add extraction/update instructions, Russian and fallback catalogs, formatting/fallback tests, and packaged-catalog tests.
+   - [ ] Verify runtime language switching and missing-translation behavior on Debian 13/Cinnamon.
+
+10. **More integration tests with fake runners**
+   - [ ] Inventory subprocess/CLI/systemd/ip/nft/Polkit boundaries and identify which already use injectable runners/fakes.
+   - [ ] Extend fake-runner tests for command ordering, arguments, stdout/stderr, exit codes, timeouts, process lifecycle, partial failure and cleanup.
+   - [ ] Add deterministic tests for backup/restore, DNS/resolver state, routing refcounts, concurrent lifecycle operations and privileged-helper responses.
+   - [ ] Keep fake-runner tests separate from real Debian integration acceptance; both are required for confidence.
+   - [ ] Avoid tests that merely assert mocks were called; assert externally observable state transitions, safety invariants and absence of unintended mutations.
+
+**Priority disposition:** items 1–5 are release-blocking acceptance gates; items 6–8 are important engineering/package requirements; items 9–10 are desirable quality improvements. Existing implementation notes from prior audits are retained, but no item is considered release-complete without its listed verification. Recording this audit does not itself authorize code changes, merging or publication.
