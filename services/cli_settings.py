@@ -533,6 +533,19 @@ class RoutingModeController:
             script = route_script_status()
         else:
             script = route_script_status(self.home)
+        backup = Path(script["path"]).with_name("setup_routes.sh.adguard-vpn-desktop.bak")
+        script["backup_available"] = False
+        if backup.exists() or backup.is_symlink():
+            try:
+                backup_raw, backup_metadata = _load_route_script_backup(backup)
+                backup_lines = tuple(
+                    line.strip() for line in backup_raw.decode("utf-8").splitlines() if line.strip()
+                )
+                script["backup_available"] = backup_lines == _OFFICIAL_DEFAULT_ROUTE_SCRIPT
+                if script["backup_available"]:
+                    script["original_mode"] = backup_metadata["original_mode"]
+            except (OSError, CLISettingsError) as exc:
+                script["backup_warning"] = str(exc)
         result["route_script"] = script
         result["vpn_connection"] = _vpn_connection_state(self.runner)
         try:
