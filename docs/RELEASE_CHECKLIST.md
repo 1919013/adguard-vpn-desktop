@@ -2009,3 +2009,33 @@ Audit note: the route-script status check previously used lstat followed by a se
 - [ ] Design and validate the inverse “VPN for all except selected apps” policy separately; process discovery must not allow initial packets to escape before policy placement.
 
 Research is documented in `docs/REFERENCE_SOURCES.md` and `docs/process-split-tunneling.md`. No third-party daemon or runtime dependency has been added. CI/unit tests do not constitute Debian live-traffic acceptance.
+
+
+## Route-script directory permission safety regression (2026-12-29)
+
+- [x] Add a read-only preflight for the complete user-owned path
+  `~/.local/share/adguardvpn-cli` before invoking the official
+  `adguardvpn-cli config create-route-script` command.
+- [x] Reject symlink/non-directory path components, unexpected owners,
+  group/other-writable directories, and directories without owner write/search
+  permissions; report the exact path and mode.
+- [x] Never run `chmod`, `chown`, recursive permission changes, or automatic
+  permission repair on the user's home, XDG directories, or official CLI data.
+- [x] Add regression tests proving an unsafe directory is left byte-for-byte
+  and permission-for-permission unchanged and the official CLI command is not run.
+- [ ] Run the complete Python test suite and compile checks in CI on Python 3.11
+  and 3.13.
+- [ ] Verify on Debian 13 that the preflight reports the exact offending
+  directory without changing it and that the official CLI remains independently
+  usable.
+- [ ] Verify selected-app routing with at least two concurrent applications,
+  direct traffic from an unselected application, DNS, IPv4/IPv6, UDP/QUIC,
+  D-Bus limitations, VPN disconnect/reconnect and cleanup.
+- [ ] Do not deliver a Debian package until the above checks and all existing
+  release gates pass.
+
+Safety note: the user's previously reported `~/.local/share/adguardvpn-cli`
+was owned by the correct user but had mode `0775`; the group-write bit was
+reported as rejected by the official CLI. The GUI must diagnose this state,
+not silently repair it. The owner/group and permissions must remain untouched
+unless the user performs a separately explained manual repair.
