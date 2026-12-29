@@ -154,7 +154,7 @@ class PrivilegedHelperTests(unittest.TestCase):
             def __call__(self, argv, **kwargs):
                 if argv[:3] == ["nft", "list", "tables"]:
                     return SimpleNamespace(
-                        returncode=0, stdout="table inet adguard_app_deadbeef\\n",
+                        returncode=0, stdout="table inet adguard_app_deadbeef\n",
                     )
                 return super().__call__(argv, **kwargs)
 
