@@ -77,6 +77,16 @@ class SplitTunnelSessionTests(unittest.TestCase):
             )
         self.assertEqual(session.count(), 1)
 
+    def test_duplicate_app_registration_does_not_remove_existing_scope(self):
+        helper = FakeHelper()
+        session = SplitTunnelSession(helper)
+        self.make_app(session, "firefox.desktop", "firefox.scope")
+        with self.assertRaises(SplitTunnelSessionError):
+            self.make_app(session, "firefox.desktop", "firefox-duplicate.scope")
+        self.assertEqual(session.count(), 1)
+        self.assertEqual(helper.scopes, {"firefox.scope"})
+        self.assertEqual([call[0] for call in helper.calls], ["apply"])
+
     def test_request_stop_waits_for_scope_removal(self):
         session = SplitTunnelSession(FakeHelper())
         app = self.make_app(session, "firefox.desktop", "firefox.scope")
