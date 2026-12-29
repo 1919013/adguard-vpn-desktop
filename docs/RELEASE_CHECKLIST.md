@@ -2444,3 +2444,31 @@ The proposed test matrix covers normal connect, duplicate clicks, Polkit cancell
 - [ ] Both tabs pass the same automated lifecycle tests and live Debian 13 acceptance.
 
 **Disposition:** retain the six proposed scenarios as release acceptance tests, correcting the duplicate-operation expectation from code 3 to the current code 1 unless the result-code contract is intentionally redesigned. Correct the log path to the current `vpn-connect.log`; any rename requires a separate compatibility decision. The current log-directory permission mutation is flagged for review and must not be generalized to user or official CLI data directories. Checklist/review only; no source code, Debian installation, package, PR merge or release changed.
+
+
+## Implementation record: VPN lifecycle and connect-log hardening (2026-12-29)
+
+Implemented on the existing PR branch after the ninth focused review. This section records the actual source changes and the remaining acceptance gates.
+
+### Changes made
+
+- [x] Keep Program tab connect/disconnect routed through the existing shared `VPNService`; no duplicate lifecycle implementation was introduced.
+- [x] Replace unconditional `chmod(0o700)` / `fchmod(0o600)` in connect-log creation with descriptor-based path validation. Directory traversal uses directory file descriptors and `O_NOFOLLOW`; existing path components are checked for directory type, ownership where under the user's home, and unsafe write permissions. The private application log directory must already be private; missing directories are created restrictively.
+- [x] Validate the log file as a regular file owned by the current user with no group/other permissions before truncating it. Existing unsafe files, symlinks, and unsafe directories are rejected; their permissions and contents are not silently repaired or overwritten.
+- [x] Read failure log excerpts through the same no-follow validation path.
+- [x] Preserve the current log path `~/.local/state/adguard-vpn-desktop/vpn-connect.log`; no support-path rename was made.
+- [x] On a failed disconnect command, query status once. If disconnected is confirmed, treat the operation as idempotently complete; otherwise return the command failure immediately instead of consuming the full 20-second polling budget after a rejected/failed command.
+- [x] Keep the shared process-wide lifecycle lock and current busy result code `1`; do not change it to the proposed but undocumented `3`.
+- [x] In Connection tab, invalidate stale status refresh callbacks when a connect/disconnect starts; disable the status refresh button during the operation; restore all lifecycle controls on completion and on worker-thread startup failure.
+- [x] In Program tab, invalidate stale VPN status callbacks during lifecycle operations and restore lifecycle controls on worker-thread startup failure. Preserve callback result shapes for installation and backup-list refresh paths so startup/worker exceptions do not crash their callbacks.
+- [x] Add regression coverage for unsafe parent permissions remaining unchanged, unsafe existing log file remaining unmodified, symlink log rejection, connect cancellation, duplicate-operation busy code, fast Polkit/rejected-disconnect handling, and idempotent disconnect.
+
+### Verification status
+
+- [x] GitHub Actions Ruff lint, Python compilation and full unit-test job passed on the updated PR branch.
+- [x] Python unit-test matrix passed on Python 3.11 and 3.13.
+- [ ] Debian package build on the final source commit must complete successfully; CI package build is pending at the time this checklist entry is written.
+- [ ] Live Debian 13/Cinnamon verification remains required: ordinary connect timing and GUI responsiveness; real Polkit cancellation; already-connected behavior; disconnect timing; log path/mode/ownership and log contents; Connection and Program tabs; repeat-click and cross-tab contention.
+- [ ] Verify on the user's actual account whether the existing `~/.local/state/adguard-vpn-desktop` directory is already private (mode 700). If it is not, the new code will refuse to write the log and explain that it did not alter permissions. Any manual permission correction remains a separate user-approved action.
+
+**Safety boundary:** no changes were made to Debian, the official AdGuard VPN CLI, user data directories or system permissions. No package was installed, no release was published, and PR #23 remains unmerged.
