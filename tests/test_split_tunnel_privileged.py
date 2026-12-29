@@ -149,6 +149,23 @@ class PrivilegedHelperTests(unittest.TestCase):
                 with self.assertRaisesRegex(HelperError, "Закройте соответствующее приложение"):
                     helper._cleanup_legacy_scopes()
 
+    def test_orphan_legacy_table_without_state_blocks_shared_policy(self):
+        class OrphanRunner(FakeRunner):
+            def __call__(self, argv, **kwargs):
+                if argv[:3] == ["nft", "list", "tables"]:
+                    return SimpleNamespace(
+                        returncode=0, stdout="table inet adguard_app_deadbeef\\n",
+                    )
+                return super().__call__(argv, **kwargs)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            helper = SplitTunnelPrivilegedHelper(
+                Path(tmp) / "shared-state.json", OrphanRunner(),
+                lambda: os.getuid(), lambda name: "/usr/sbin/nft",
+            )
+            with self.assertRaisesRegex(HelperError, "без проверенного файла состояния"):
+                helper._cleanup_legacy_scopes()
+
     def test_apply_creates_only_fixed_nft_and_ip_objects(self):
         with tempfile.TemporaryDirectory() as tmp:
             runner = FakeRunner()
