@@ -82,7 +82,7 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
         with self.assertRaises(SplitTunnelRuntimeError):
             read_cli_split_tunnel_config(lambda args, timeout=12: (0, "connected"))
 
-    def test_refuses_dbus_activated_app_before_any_vpn_policy_is_applied(self):
+    def test_dbus_activatable_app_uses_direct_exec_preflight_not_activation_block(self):
         from types import SimpleNamespace
         from unittest import mock
         from services.split_tunnel_runtime import SplitTunnelRuntime
@@ -91,14 +91,16 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
         runtime._sessions = {}
         runtime._sessions_lock = threading.Lock()
         runtime._already_running = mock.Mock(return_value=False)
+        runtime.runner = mock.Mock(return_value=(1, "controlled test failure"))
         app = SimpleNamespace(
             desktop_id="org.telegram.desktop",
             dbus_activatable=True,
         )
         with self.assertRaises(SplitTunnelRuntimeError) as raised:
             runtime.launch(app)
-        self.assertIn("D-Bus activation", str(raised.exception))
+        self.assertIn("Не удалось прочитать конфигурацию AdGuard VPN CLI", str(raised.exception))
         runtime._already_running.assert_called_once_with(app)
+        runtime.runner.assert_called_once()
         self.assertEqual(runtime._sessions, {})
 
     def test_dns_health_failure_cancels_protected_launch(self):
