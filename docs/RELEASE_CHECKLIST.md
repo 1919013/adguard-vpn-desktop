@@ -1784,3 +1784,72 @@ Acceptance criterion: the application opens normally on Debian 13/Cinnamon; buil
 - [ ] Install and launch the exact package on Debian 13/Cinnamon; verify no startup traceback and that Polkit appears only for privileged actions.
 - [ ] Complete the remaining real-system acceptance items in this checklist. CI and package inspection do not prove DNS, routing, split-tunnel, backup/restore or desktop integration behavior.
 - [ ] Do not merge PR #21 or create a release tag without separate explicit approval.
+
+
+## 0.2.31 — full-checklist audit and concurrent split-tunnel integration (2026-12-29)
+
+### Baseline correction and branch integrity
+
+- [x] Read the complete 0.2.29 release checklist before integration: 1,787 lines, 325 checked items and 396 unchecked items at the time of audit. Historical checkboxes were not silently rewritten; the open items remain visible for reconciliation.
+- [x] Confirm that PR #24 / `feature/concurrent-split-tunnel` was based on stale `main`, not the latest 0.2.29 feature baseline. It omitted user-facing features already present in the 0.2.29 line.
+- [x] Create `feature/concurrent-split-tunnel-0.2.29-integration` from `fix/0.2.12-launcher-cli-metadata-parser` at base commit `8058e9f51a1bd1bfecc3fd19e57a84a4677fce46`.
+- [x] Keep PR #24 unmerged and unreleased. Do not use its old-base package as an upgrade.
+- [x] Record 0.2.30 as a superseded, unapproved preview from the stale branch. Its previously recorded SHA-256 is `1d644c29050bf25d52bb4333209fa60c95e3eb9f0b74f1af1331ff54e51a903f`; do not install or distribute it.
+- [x] Set the next development package version to 0.2.31, preserving the consumed 0.2.30 number.
+
+### Full-baseline feature comparison — source presence, not live acceptance
+
+- [x] Preserve the nine-tab application structure, including Connection, Applications, Network Interfaces, DNS & Protection, Program, Info, Help, Settings and Language.
+- [x] Preserve the DNS provider catalog and selector: AdGuard DNS, Google Public DNS, Cloudflare, Quad9, OpenDNS, custom DNS and restore-system-DNS option.
+- [x] Preserve per-user persistent VPN favorites and their unavailable-from-live-list labeling.
+- [x] Preserve Settings, Info/About, Help, the partial English language option and centralized tab-purpose descriptions.
+- [x] Preserve the Program tab's CLI detection, update, backup creation, privileged metadata listing and restore workflow.
+- [x] Preserve one-page AUTO/SCRIPT preparation and explicit Change system DNS ON/OFF controls.
+- [x] Preserve native CLI domain-exclusion controls and domain-zone wildcard support; actual matching behavior for broad suffixes remains a manual CLI acceptance item.
+- [x] Preserve read-only NetworkManager interface discovery and the existing DNS ownership/rollback implementation.
+- [ ] Manually verify all preserved features on the target Debian 13.7/Cinnamon 6.4.10 system; source presence and unit tests do not prove GTK or network behavior.
+
+### Concurrent split-tunnel integration
+
+- [x] Use one shared helper-owned nftables table, fwmark, policy-routing rule and root-owned state file for the active session.
+- [x] Give each protected application its own systemd scope/cgroup; add and remove scopes independently while rebuilding the shared output chain.
+- [x] Keep the shared table and rule until the final application scope is removed.
+- [x] Wire the installed `tools/adguard-vpn-desktop-helper` entry point to `services.split_tunnel_privileged.main`, not the legacy independent-table helper.
+- [x] Align Polkit apply, verify, add-scope, remove-scope and global-remove calls with the actual installed helper CLI and its fixed shared fwmark.
+- [x] Validate the shared fwmark returned by the helper against the planner's fixed `DEFAULT_MARK`.
+- [x] Reject duplicate application registration without allowing its failed cleanup path to remove an already-active application's scope.
+- [x] Keep failed initial setup or scope removal as retryable session state; expose a retry action in Applications and block new launches until cleanup is confirmed.
+- [x] Preserve fail-closed behavior for already-running processes and D-Bus-activatable applications.
+- [x] Add tests for the installed helper entry point, Polkit command contract, shared session/refcount, duplicate registration, helper rollback and cleanup retry.
+- [x] Python CI passed on Python 3.11 and 3.13: 255 tests, workflow run `52558518304`, head `ffe3209c3b82cadab9e587b441bdcd9bb0dd5fdd`. Later changes in this section after that run were documentation/version metadata only; rerun CI on the final head before package build.
+- [ ] Build the exact 0.2.31 Debian package from this integration branch; record artifact ID, package metadata and SHA-256.
+- [ ] Inspect the exact .deb: installed helper entry point, helper permissions, Polkit action, all new service modules, desktop launcher, version consistency and Python compilation.
+- [ ] Install and launch the exact package on Debian 13.7/Cinnamon 6.4.10; verify startup, menu launcher and password-dialog behavior.
+
+### Mandatory real-system acceptance — still open
+
+- [ ] Run two or more different applications concurrently; verify each has its own scope and all use the same live TUN, DNS set, table, mark and priority.
+- [ ] Stop routing for one app while another remains protected; verify the first app continues directly and the second remains protected.
+- [ ] Verify normal process exit removes only its scope and the shared objects are removed only after the last app exits.
+- [ ] Simulate VPN disconnect, CLI status becoming unknown, CLI crash and TUN interface change; verify every affected app is stopped fail-closed and no stale routing is left.
+- [ ] Exercise partial nftables/ip-rule failure and failed cleanup; verify state remains recoverable and the UI retry action succeeds without touching another app.
+- [ ] Verify IPv4 and IPv6 default routes, DNS UDP/TCP 53, UDP/QUIC application traffic, DNS response resolution and absence of traffic bypass/leaks with packet capture.
+- [ ] Verify the behavior when a second launch races the first; one shared policy must be used or the second launch must fail closed.
+- [ ] Verify an already-running app is refused and D-Bus activation remains clearly refused; Telegram is still an unsupported case until a safe non-D-Bus launch path is proven.
+- [ ] Verify AUTO-to-SCRIPT and SCRIPT-to-AUTO one-action workflows, including VPN disconnect/reconnect and DNS ownership transfer.
+- [ ] Verify AdGuard/Google/Cloudflare/Quad9/OpenDNS selection, custom DNS, restore, NetworkManager DHCP/IPv6 RA, Ethernet/Wi-Fi separately and together, VPN loss and reboot.
+- [ ] Verify favorites survive app restart and system reboot, including when the live CLI location list is unavailable.
+- [ ] Verify backup create/list/restore and rollback on the actual root-owned backup directory.
+- [ ] Verify domain exclusions against the installed CLI version, including exact hosts, subdomains, `*.ru`, IDN/punycode zones and General/Selective modes.
+- [ ] Verify all tabs, language selection, messages, scrolling, password dialogs and 1366×768 layout; also test smaller work areas.
+- [ ] Complete package install/upgrade/rollback/purge and Cinnamon launcher migration checks.
+
+### Known architecture limits — do not hide or bypass
+
+- Already-running processes cannot be adopted into the protected scope.
+- D-Bus-activatable applications are refused; this includes the currently observed Telegram case until a safe implementation is validated.
+- All protected apps share one fwmark, route table, priority, TUN and DNS policy; per-app routing policies are not supported.
+- Split tunneling requires TUN, SCRIPT, Change system DNS: on and the planner's verified IPv4/IPv6 VPN routes. AUTO remains whole-system VPN routing.
+- The old `services.multi_app_split_tunnel_privileged` independent-table helper remains only as legacy code/tests; the installed pkexec entry point must use the shared helper in `services.split_tunnel_privileged`.
+
+**Release decision:** 0.2.31 is an integration preview only. CI is necessary but not sufficient. Do not merge, tag, publish or ask the user to install until the exact package passes inspection and the mandatory Debian 13 real-system acceptance above is complete.
