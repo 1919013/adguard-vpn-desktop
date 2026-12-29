@@ -174,6 +174,8 @@ class SplitTunnelPrivilegedHelper:
                 raise HelperError(f"Не удалось проверить каталог блокировки: {exc}") from exc
             if not stat.S_ISDIR(parent_info.st_mode) or stat.S_ISLNK(parent_info.st_mode) or parent_info.st_mode & 0o077:
                 raise HelperError("Каталог блокировки должен быть обычным закрытым каталогом с правами 0700.")
+            if self.expected_uid is not None and parent_info.st_uid != 0:
+                raise HelperError("Каталог состояния должен принадлежать root.")
             lock_path = self.state_file.with_name(self.state_file.name + ".lock")
             flags = os.O_CREAT | os.O_RDWR
             if hasattr(os, "O_NOFOLLOW"):
@@ -610,6 +612,8 @@ class SplitTunnelPrivilegedHelper:
             return {"removed": False, "count": 0}
         was_updating = state_raw.get("phase") == "updating"
         state = self._reconcile_state(state_raw)
+        if state.get("phase") != "active":
+            raise HelperError("Нельзя менять scope: общая сессия находится в незавершённом состоянии.")
         _validate(scope, level, state["table"], state["mark"], state["priority"])
         _validate_cgroup_path(cgroup_path, scope, level)
         self._validate_requested_owner(cgroup_path)
@@ -643,7 +647,13 @@ class SplitTunnelPrivilegedHelper:
         state = self._read_state()
         if state is None:
             return {"active": False, "removed": False}
-        return self._remove_session_objects(_normalise_state(state), allow_processes=False)
+        state = _normalise_state(state)
+        if self.expected_uid is not None:
+            if state.get("owner_uid") not in (None, self.expected_uid):
+                raise HelperError("Состояние split-tunnel принадлежит другой пользовательской сессии.")
+            for item in state["scopes"]:
+                self._validate_requested_owner(item["cgroup_path"])
+        return self._remove_session_objects(state, allow_processes=False)
 
 
 def main(argv=None) -> int:
@@ -679,7 +689,7 @@ def main(argv=None) -> int:
         except ValueError:
             print(json.dumps({"error": "Некорректный PKEXEC_UID."}, ensure_ascii=False))
             return 1
-    elif args.operation in ("apply", "add-scope", "remove-scope"):
+    elif args.operation in ("apply", "add-scope", "remove-scope", "remove"):
         print(json.dumps({"error": "Helper должен запускаться через pkexec с проверенным PKEXEC_UID."}, ensure_ascii=False))
         return 1
     try:
