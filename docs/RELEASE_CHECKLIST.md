@@ -427,3 +427,33 @@ Draft review: https://github.com/1919013/adguard-vpn-desktop/pull/24
 - [ ] Ensure listing errors are visible and distinguish “no backups” from “permission denied”; verify refresh after creating a backup and after restarting the app.
 - [ ] Test create/list/restore and permissions on Debian 13 with the actual installed package and pkexec helper.
 - Status: reported 2026-12-29. Code inspection confirms list UI exists; likely permissions mismatch, not yet confirmed against the user's current machine. Not fixed.
+
+
+
+### DNS tab — DNS providers and provider selector disappeared (2026-12-29)
+
+- [ ] Restore the DNS provider list and the provider-selection control in the
+  DNS & Protection tab; the user reports that both have disappeared.
+- [ ] Preserve the supported provider choices and their correct IPv4/IPv6
+  resolver addresses; do not replace the chooser with a hard-coded AdGuard
+  address or a test-only profile list.
+- [ ] Trace the regression across tab construction, DNS manager/provider
+  definitions, settings persistence, and package contents. Determine whether
+  the UI was replaced by an experimental read-only/test-profile workflow.
+- [ ] Restore the normal user-facing DNS selection workflow without weakening
+  the existing safety protections for NetworkManager, DHCP/RA, active
+  connections, rollback, or DNS leak prevention.
+- [ ] Ensure the selected provider is displayed, saved persistently, restored
+  after restart/upgrade, and applied only through a verified safe operation.
+- [ ] Add tests for provider enumeration, selection, persistence, IPv4/IPv6
+  values, and safe apply/restore; verify the actual GTK tab on Debian 13 at
+  1366×768.
+- Code inspection of `modules/dns.py` on branch
+  `feature/concurrent-split-tunnel` (2026-12-29): the current tab contains a
+  hard-coded “DNS AdGuard: 46.243.231.30, 46.243.231.31” label and actions for
+  test NetworkManager profiles. It exposes no provider list or provider
+  selector. This confirms the reported UI omission in the inspected branch;
+  the cause of the regression and the fate of prior provider settings still
+  require tracing.
+- Status: confirmed missing in branch source; not fixed. No DNS settings on
+  the user's PC have been changed.
