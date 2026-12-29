@@ -2256,3 +2256,42 @@ This audit supplied an explicit priority order. Preserve all ten recommendations
    - [ ] Avoid tests that merely assert mocks were called; assert externally observable state transitions, safety invariants and absence of unintended mutations.
 
 **Priority disposition:** items 1–5 are release-blocking acceptance gates; items 6–8 are important engineering/package requirements; items 9–10 are desirable quality improvements. Existing implementation notes from prior audits are retained, but no item is considered release-complete without its listed verification. Recording this audit does not itself authorize code changes, merging or publication.
+
+
+## Fifth focused review: connect hang, process lifecycle and shared UI controls (2026-12-29)
+
+The following proposal explains a specific failure mode and proposes a safer connect lifecycle. Preserve it as a separate review entry even though earlier audits already recorded a partial non-blocking implementation. Do not treat prior source notes as proof that every requirement is satisfied.
+
+### Root cause reported by the review
+
+The review identifies `core/commands.py` → `run_cli()` as a potential source of hangs when it invokes a long-lived/forking `adguardvpn-cli connect` command through `subprocess.run()` with `stdout=PIPE`, `stderr=STDOUT` and a long timeout. If the CLI forks and a child inherits the pipe's write end, the parent can continue waiting for EOF even after the VPN has connected. The resulting timeout does not prove that the VPN connection failed.
+
+- [ ] Inspect the exact current release-candidate implementation of `run_cli()` and every call site; identify whether any connect path still uses `subprocess.run()`/PIPE or otherwise waits for inherited pipe EOF.
+- [ ] Keep ordinary CLI commands on the normal bounded capture path where appropriate; isolate long-lived/forking connect behavior in a dedicated launcher rather than globally changing all command execution.
+- [ ] Verify the dedicated connect launcher uses `subprocess.Popen`, `stdin=DEVNULL`, and redirects stdout/stderr to a dedicated log file (not PIPE); it must not wait for the forked/long-lived process to exit.
+- [ ] Verify the launcher reports only that process creation was initiated; process creation or a successful Popen return must never be treated as proof that VPN is connected.
+- [ ] Determine success/failure only through short, bounded CLI `status` polls, with a documented polling interval and overall startup deadline.
+- [ ] Distinguish connecting, connected, failed, and indeterminate/timed-out states. After a timeout, re-check actual CLI status where safe; do not infer disconnected solely from the timeout and do not blindly issue a duplicate connect.
+- [ ] Ensure log creation, permissions, rotation/size limits and write failures are handled safely; logging failure must not cause the GTK main loop to block.
+- [ ] Verify partial startup, child exit, CLI error, status-command timeout, GUI closure during connection and recovery/retry behavior without orphaning or misreporting processes.
+
+### Shared in-flight lifecycle and UI behavior
+
+- [x] Earlier source reviews recorded a shared non-blocking lifecycle lock for connect, disconnect and location switching in `core.commands`; retain this implementation note.
+- [ ] Verify the same lifecycle guard covers every entry point: Connection tab, “Программа AdGuard” tab, keyboard shortcuts, menus and any other connect/disconnect/server-switch action.
+- [ ] Ensure the guard is held for the complete state-changing operation, including server-switch transactions, but is released after the operation reaches a terminal or explicitly indeterminate state; it must not remain held for the entire time the VPN is connected.
+- [ ] Add/verify UI-level in-flight state: disable or debounce conflicting controls, show clear busy/progress feedback, and restore controls on every success, failure, cancellation and exception path.
+- [ ] Ensure lock contention is reported to the user as an operation already in progress, not silently swallowed or misreported as a CLI failure.
+- [ ] Add tests for rapid repeated clicks and simultaneous operations from both tabs and other entry points; assert only one conflicting lifecycle operation runs and all UI surfaces converge on the same actual CLI state.
+- [ ] Verify both tabs display consistent connection state after success, timeout, failure, external CLI disconnect and GUI restart.
+
+### Acceptance criteria
+
+- [ ] Connect never blocks the GTK main loop waiting for EOF from a pipe inherited by a forked CLI child.
+- [ ] Connect initiation is non-blocking; actual success is determined only by bounded status checks.
+- [ ] Timeout is represented as an unknown/indeterminate outcome unless a subsequent status check establishes the real state; no unsafe duplicate connect is triggered.
+- [ ] Connect/disconnect/location changes are mutually guarded across all UI entry points, with visible busy feedback and reliable cleanup of the in-flight state.
+- [ ] “Подключение” and “Программа AdGuard” use the same lifecycle implementation and show the same actual VPN state.
+- [ ] Complete automated tests and live Debian 13 acceptance before release; record CLI/package versions and diagnostic logs.
+
+**Disposition:** the reported PIPE/fork mechanism is technically plausible and the earlier source review already recorded a Popen/log-file/status-polling implementation. This entry therefore requires verification against the exact candidate source and real Debian 13 behavior, not an assumption that the implementation is absent or complete. It supplements (does not replace) the earlier lifecycle findings in the second and fourth audits. Recording this review does not authorize code changes, merging or publication.
