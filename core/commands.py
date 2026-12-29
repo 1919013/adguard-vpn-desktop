@@ -403,7 +403,23 @@ def disconnect_cli(
                         pass
                     if _CONNECT_PROCESS.poll() is not None:
                         _CONNECT_PROCESS = None
-                return 0, "\n".join(part for part in (output, "Проверка состояния: " + status) if part)
+                return 0, "\\n".join(part for part in (output, "Проверка состояния: " + status) if part)
+
+            # A rejected command (most commonly a cancelled Polkit prompt) must
+            # not leave the UI waiting through the full polling budget when
+            # status already proves that the tunnel is still connected.
+            if code != 0 and status_code == 0 and _is_connected(status):
+                return code, "\\n".join(
+                    part for part in (
+                        output,
+                        "Отключение не выполнено: VPN остаётся подключённым.",
+                        status,
+                    ) if part
+                )
+            if code != 0 and status_code != 0:
+                return code, "\\n".join(
+                    part for part in (output, "Не удалось проверить состояние VPN.", status) if part
+                )
             time.sleep(2)
         detail = last_status or "CLI не вернул состояние VPN."
         return (code if code else 124), "\n".join(part for part in (output, "Не удалось подтвердить отключение: " + detail) if part)
