@@ -1819,6 +1819,8 @@ Acceptance criterion: the application opens normally on Debian 13/Cinnamon; buil
 - [x] Validate the shared fwmark returned by the helper against the planner's fixed `DEFAULT_MARK`.
 - [x] Reject duplicate application registration without allowing its failed cleanup path to remove an already-active application's scope.
 - [x] Keep failed initial setup or scope removal as retryable session state; expose a retry action in Applications and block new launches until cleanup is confirmed.
+- [x] Before first shared apply, safely retire stale 0.2.29 per-app helper state after checking root ownership, PKEXEC_UID and scope ownership; refuse active legacy scopes.
+- [x] Refuse orphan legacy `adguard_app_*` nftables tables when their verified state files are missing; do not delete unknown administrator-owned objects.
 - [x] Preserve fail-closed behavior for already-running processes and D-Bus-activatable applications.
 - [x] Add tests for the installed helper entry point, Polkit command contract, shared session/refcount, duplicate registration, helper rollback and cleanup retry.
 - [x] Python CI passed on Python 3.11 and 3.13: 258 tests, workflow run `52560484482`, code head `28c1f2beb4c0583d21ddebf27193af308ae298eb` (both matrix jobs successful).
