@@ -162,7 +162,7 @@ def _write_route_script_backup_metadata(
     fd = os.open(_route_script_backup_metadata_path(backup), flags, 0o600)
     try:
         os.fchmod(fd, 0o600)
-        payload = (json.dumps(metadata, sort_keys=True) + "\\n").encode("utf-8")
+        payload = (json.dumps(metadata, sort_keys=True) + "\n").encode("utf-8")
         with os.fdopen(fd, "wb", closefd=False) as stream:
             stream.write(payload)
             stream.flush()
