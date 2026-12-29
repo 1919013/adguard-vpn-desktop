@@ -366,4 +366,9 @@ Draft review: https://github.com/1919013/adguard-vpn-desktop/pull/24
   does not disappear when the Connection tab is rebuilt or VPN status changes.
 - [ ] Add a regression test for favorites loading/rendering where practical and
   record a real Debian 13 GUI check before marking this item complete.
-- Status: reported by user on 2026-12-29; not yet investigated or fixed.
+- Code inspection on 2026-12-29: `modules/connection.py` currently builds
+  only the server-location combo, status and connect/disconnect controls; no
+  favorites widget or favorites loading/rendering path is present in
+  `build_connection_tab()`. The location cache is not a substitute for the
+  user's favorites list.
+- Status: confirmed omission in the PR branch; not yet fixed.
