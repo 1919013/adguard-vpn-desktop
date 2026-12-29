@@ -64,6 +64,31 @@ class SplitTunnelSession:
         with self._lock:
             return set(self._apps)
 
+    def _remember_pending_cleanup(
+        self, *, desktop_id: str, name: str, scope: str, level: int,
+        cgroup_path: str, tunnel: str, dns_servers: tuple[str, ...],
+        table: int, mark: int, priority: int, stop_event=None,
+        stopped_event=None, stop_error=None, error: str,
+    ) -> None:
+        canonical_dns = tuple(sorted(set(dns_servers)))
+        if self._tunnel is None:
+            self._tunnel = tunnel
+            self._dns_servers = canonical_dns
+            self._table = table
+            self._priority = priority
+            self._mark = mark
+        record = ActiveApp(
+            desktop_id=desktop_id, name=name, scope=scope, level=level,
+            cgroup_path=cgroup_path,
+            stop_event=stop_event or threading.Event(),
+            stopped_event=stopped_event or threading.Event(),
+            stop_error=stop_error if stop_error is not None else [],
+            gate_running=False,
+        )
+        record.stop_error.append(error)
+        record.stopped_event.set()
+        self._apps[desktop_id] = record
+
     def begin_app(
         self, *, desktop_id: str, name: str, scope: str, level: int,
         cgroup_path: str, tunnel: str, dns_servers: tuple[str, ...],
@@ -84,12 +109,33 @@ class SplitTunnelSession:
                     raise SplitTunnelSessionError(
                         "Нельзя присоединить приложение: TUN, DNS или параметры общей маршрутизации изменились."
                     )
-                added = self.helper.add_scope(
-                    scope=scope, level=level, cgroup_path=cgroup_path,
-                    tunnel=tunnel, dns_servers=canonical_dns,
-                )
-                if not isinstance(added, dict) or added.get("added") is not True:
-                    raise SplitTunnelSessionError("Helper не подтвердил добавление scope.")
+                try:
+                    added = self.helper.add_scope(
+                        scope=scope, level=level, cgroup_path=cgroup_path,
+                        tunnel=tunnel, dns_servers=canonical_dns,
+                    )
+                    if not isinstance(added, dict) or added.get("added") is not True:
+                        raise SplitTunnelSessionError("Helper не подтвердил добавление scope.")
+                except Exception as add_error:
+                    try:
+                        rollback = self.helper.remove_scope(
+                            scope=scope, level=level, cgroup_path=cgroup_path,
+                        )
+                        if not isinstance(rollback, dict) or rollback.get("removed") not in (True, False):
+                            raise SplitTunnelSessionError("Helper не подтвердил откат scope.")
+                    except Exception as cleanup_error:
+                        self._remember_pending_cleanup(
+                            desktop_id=desktop_id, name=name, scope=scope, level=level,
+                            cgroup_path=cgroup_path, tunnel=tunnel, dns_servers=canonical_dns,
+                            table=table, mark=mark, priority=priority, stop_event=stop_event,
+                            stopped_event=stopped_event, stop_error=stop_error,
+                            error=str(cleanup_error),
+                        )
+                        raise SplitTunnelSessionError(
+                            "Добавление scope не подтверждено; состояние сохранено для повторной очистки: "
+                            + str(cleanup_error)
+                        ) from add_error
+                    raise
             else:
                 try:
                     applied = self.helper.apply(
@@ -103,16 +149,23 @@ class SplitTunnelSession:
                         returned_mark = int(returned_mark, 0)
                     if returned_mark != mark:
                         raise SplitTunnelSessionError("Привилегированный helper вернул неожиданный fwmark.")
-                except Exception:
+                except Exception as apply_error:
                     # No app record exists yet, so this is the first scope.
                     # Roll back only our helper-owned session objects.
                     try:
                         self.helper.remove()
                     except Exception as cleanup_error:
-                        raise SplitTunnelSessionError(
-                            "Первичная настройка не подтверждена; очистка helper также завершилась ошибкой: "
-                            + str(cleanup_error)
+                        self._remember_pending_cleanup(
+                            desktop_id=desktop_id, name=name, scope=scope, level=level,
+                            cgroup_path=cgroup_path, tunnel=tunnel, dns_servers=canonical_dns,
+                            table=table, mark=mark, priority=priority, stop_event=stop_event,
+                            stopped_event=stopped_event, stop_error=stop_error,
+                            error=str(cleanup_error),
                         )
+                        raise SplitTunnelSessionError(
+                            "Первичная настройка не подтверждена; состояние сохранено для повторной очистки: "
+                            + str(cleanup_error)
+                        ) from apply_error
                     raise
                 self._tunnel = tunnel
                 self._dns_servers = canonical_dns
