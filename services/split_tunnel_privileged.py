@@ -174,7 +174,7 @@ class SplitTunnelPrivilegedHelper:
                 raise HelperError(f"Не удалось проверить каталог блокировки: {exc}") from exc
             if not stat.S_ISDIR(parent_info.st_mode) or stat.S_ISLNK(parent_info.st_mode) or parent_info.st_mode & 0o077:
                 raise HelperError("Каталог блокировки должен быть обычным закрытым каталогом с правами 0700.")
-            if self.expected_uid is not None and parent_info.st_uid != 0:
+            if self.expected_uid is not None and os.geteuid() == 0 and parent_info.st_uid != 0:
                 raise HelperError("Каталог состояния должен принадлежать root.")
             lock_path = self.state_file.with_name(self.state_file.name + ".lock")
             flags = os.O_CREAT | os.O_RDWR
