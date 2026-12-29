@@ -144,13 +144,22 @@ def build_program_tab():
     lifecycle_buttons = []
 
     def run_cli_action(label, operation, heading, controls=None):
+        nonlocal vpn_refresh_generation, vpn_lifecycle_busy
         controls = controls or []
+        is_lifecycle_operation = controls is lifecycle_buttons and bool(controls)
+        if is_lifecycle_operation:
+            vpn_lifecycle_busy = True
+            vpn_refresh_generation += 1
         for control in controls:
             control.set_sensitive(False)
 
         def done(result):
+            nonlocal vpn_refresh_generation, vpn_lifecycle_busy
             for control in controls:
                 control.set_sensitive(True)
+            if is_lifecycle_operation:
+                vpn_lifecycle_busy = False
+                vpn_refresh_generation += 1
             code, output = result
             feedback.set_text("Операция завершена." if code == 0 else "Операция завершилась с ошибкой.")
             show_message(heading, output or ("Команда выполнена." if code == 0 else f"Код ошибки: {code}"))
