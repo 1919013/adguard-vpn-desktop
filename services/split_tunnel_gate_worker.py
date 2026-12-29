@@ -5,7 +5,6 @@ import argparse
 import json
 import os
 import socket
-import sys
 
 
 def main(argv=None) -> int:
