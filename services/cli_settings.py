@@ -270,21 +270,6 @@ def prepare_selected_app_route_script(home: Path | None = None) -> dict:
         except (OSError, CLISettingsError) as exc:
             raise CLISettingsError("Метаданные резервной копии не прошли проверку; скрипт не изменён: " + str(exc)) from exc
         original_lines = tuple(line.strip() for line in backup_raw.decode("utf-8").splitlines() if line.strip())
-            backup_info, backup_raw = _read_owned_regular(backup)
-            original_lines = tuple(line.strip() for line in backup_raw.decode("utf-8").splitlines() if line.strip())
-            if original_lines != _OFFICIAL_DEFAULT_ROUTE_SCRIPT or stat.S_IMODE(backup_info.st_mode) != 0o600:
-                raise CLISettingsError("Резервная копия route script не прошла проверку; файл не изменён.") from exc
-            result = route_script_status(base)
-            if not result["ready"]:
-                raise CLISettingsError("Подготовленный route script не прошёл проверку: " + result["reason"])
-            result.update({
-                "adapted_for_selected_apps": True,
-                "backup_path": str(backup),
-                "restore_available": False,
-                "backup_warning": "Старая резервная копия не содержит исходные права доступа; безопасное восстановление невозможно.",
-            })
-            return result
-        original_lines = tuple(line.strip() for line in backup_raw.decode("utf-8").splitlines() if line.strip())
         if original_lines != _OFFICIAL_DEFAULT_ROUTE_SCRIPT:
             raise CLISettingsError("Резервная копия route script не прошла проверку; файл не изменён.")
         result = route_script_status(base)
