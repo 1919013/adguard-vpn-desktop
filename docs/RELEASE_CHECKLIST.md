@@ -1823,9 +1823,13 @@ Acceptance criterion: the application opens normally on Debian 13/Cinnamon; buil
 - [x] Refuse orphan legacy `adguard_app_*` nftables tables when their verified state files are missing; do not delete unknown administrator-owned objects.
 - [x] Preserve fail-closed behavior for already-running processes and D-Bus-activatable applications.
 - [x] Add tests for the installed helper entry point, Polkit command contract, shared session/refcount, duplicate registration, helper rollback and cleanup retry.
-- [x] Python CI passed on Python 3.11 and 3.13: 258 tests, workflow run `52560732514`, exact branch head `33c9c585628b2bf8dbf27fd9c97322b14e5ae3d2` (both matrix jobs successful).
-- [ ] Build the exact 0.2.31 Debian package from this integration branch; record artifact ID, package metadata and SHA-256.
-- [ ] Inspect the exact .deb: installed helper entry point, helper permissions, Polkit action, all new service modules, desktop launcher, version consistency and Python compilation.
+- [x] Python CI passed on Python 3.11 and 3.13: 258 tests on PR #25 head `bf8a79e127a6d987aad2e7a19009f352ce65045e`, workflow run `52560919320` (both matrix jobs successful); Python compile/check workflow `52560919299` also passed.
+- [x] Build the exact 0.2.31 Debian package for PR #25 head `bf8a79e127a6d987aad2e7a19009f352ce65045e`: workflow run `52560919295`, artifact ID `18162505343`, artifact ZIP SHA-256 `8ff08398f4cc4011fed27b2bdb185d4dd495194373ac6869681ae716efcb109b`.
+- [x] Inspect .deb metadata: package `adguard-vpn-desktop`, version `0.2.31`, architecture `all`, expected GTK/NetworkManager/nftables/systemd/Polkit dependencies; .deb SHA-256 `4c086abf882a7721ec5c98f6aea5e86f5d66fd7ac416db53fba11805cdb83796`.
+- [x] Inspect package contents: all nine tab modules, DNS catalog/favorites, Program manager, shared session/helper modules and cleanup UI are present; `services/split_tunnel_session.py` is packaged.
+- [x] Verify installed `/usr/libexec/adguard-vpn-desktop-helper` is mode 0755, imports `services.split_tunnel_privileged.main`, and its `--help` exposes `apply`, `verify`, `add-scope`, `remove-scope`, `remove`.
+- [x] Verify Polkit action points to `/usr/libexec/adguard-vpn-desktop-helper`; `/usr/bin/adguard-vpn-desktop` is executable; desktop entry has `Terminal=false` and `DBusActivatable=false`.
+- [x] Extracted package Python tree passes `python3 -m compileall`.
 - [ ] Install and launch the exact package on Debian 13.7/Cinnamon 6.4.10; verify startup, menu launcher and password-dialog behavior.
 
 ### Mandatory real-system acceptance — still open
