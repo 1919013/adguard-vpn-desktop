@@ -295,7 +295,8 @@ class ProgramBackupValidationTests(unittest.TestCase):
             binary.write_text('#!/bin/sh\necho "AdGuard VPN CLI v1.8.3"\n', encoding="utf-8")
             binary.chmod(0o755)
             backups = root / "var" / "program-backups"
-            ensure_dir = lambda: backups.mkdir(parents=True, exist_ok=True)
+            def ensure_dir():
+                backups.mkdir(parents=True, exist_ok=True)
             with (
                 mock.patch.object(program_privileged, "INSTALL_DIR", install),
                 mock.patch.object(program_privileged, "BACKUP_DIR", backups),
@@ -321,7 +322,8 @@ class ProgramBackupValidationTests(unittest.TestCase):
             binary.write_text('#!/bin/sh\necho "AdGuard VPN CLI v1.8.3"\n', encoding="utf-8")
             binary.chmod(0o755)
             backups = root / "var" / "program-backups"
-            ensure_dir = lambda: backups.mkdir(parents=True, exist_ok=True)
+            def ensure_dir():
+                backups.mkdir(parents=True, exist_ok=True)
             with (
                 mock.patch.object(program_privileged, "INSTALL_DIR", install),
                 mock.patch.object(program_privileged, "BACKUP_DIR", backups),
