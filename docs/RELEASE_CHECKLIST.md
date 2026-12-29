@@ -2467,8 +2467,21 @@ Implemented on the existing PR branch after the ninth focused review. This secti
 
 - [x] GitHub Actions Ruff lint, Python compilation and full unit-test job passed on the updated PR branch.
 - [x] Python unit-test matrix passed on Python 3.11 and 3.13.
-- [ ] Debian package build on the final source commit must complete successfully; CI package build is pending at the time this checklist entry is written.
+- [x] Debian package build completed successfully on source commit `47311c302f6af327d90a9a3a7896931404884189`; GitHub Actions uploaded the `adguard-vpn-desktop-deb` artifact.
 - [ ] Live Debian 13/Cinnamon verification remains required: ordinary connect timing and GUI responsiveness; real Polkit cancellation; already-connected behavior; disconnect timing; log path/mode/ownership and log contents; Connection and Program tabs; repeat-click and cross-tab contention.
 - [ ] Verify on the user's actual account whether the existing `~/.local/state/adguard-vpn-desktop` directory is already private (mode 700). If it is not, the new code will refuse to write the log and explain that it did not alter permissions. Any manual permission correction remains a separate user-approved action.
 
 **Safety boundary:** no changes were made to Debian, the official AdGuard VPN CLI, user data directories or system permissions. No package was installed, no release was published, and PR #23 remains unmerged.
+
+### Final CI/package verification (2026-12-29)
+
+- [x] Ruff lint, compileall and the complete `tests.yml` job passed on source commit `47311c302f6af327d90a9a3a7896931404884189`.
+- [x] Python test matrix passed on Python 3.11 and 3.13.
+- [x] Debian package build and artifact upload passed on the same source commit.
+- [x] Downloaded and inspected the CI artifact without installing it. It contains `adguard-vpn-desktop_0.2.29_all.deb`; package metadata reports version `0.2.29`, architecture `all`, package `adguard-vpn-desktop`.
+- [x] Package archive contains 100 filesystem entries; expected executable launcher and helper files are executable. `dpkg-deb -I` and `dpkg-deb -c` completed successfully.
+- [x] Artifact SHA-256 (GitHub artifact ZIP): `f253847051e8ebf90fd746eb020214f09fa5bb7dd7cf1d83d308d58a72d2efed`.
+- [x] Extracted package SHA-256: `262ae497858fd151fe126d53cc2eecacf48cb4620339dc9651010d524527354c`.
+- [ ] Live installation and operation on the user's Debian 13/Cinnamon machine remains untested and must be performed only after the user chooses to install/test the package.
+
+**Important:** a successful package build and metadata inspection do not prove runtime behavior on Debian. The artifact has not been installed, and no system or user directories were modified.
