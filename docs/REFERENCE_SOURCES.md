@@ -32,6 +32,7 @@ This file is a project research bibliography. It is intentionally **not included
 - https://adguard-vpn.com/en/support/vpn_for_mac/app_works_question/app_exception.html — Official step-by-step guide for excluding a Mac application from VPN; excluding a browser bypasses every site opened in that browser.
 - https://adguard-vpn.com/kb/general/vpn-modes-exclusions/ — Official explanation of General and Selective modes, independent app and website modes, and the four combinations of app/site routing behavior.
 - https://github.com/AdguardTeam/AdGuardVPNForMac/releases — Official macOS release history. Release notes are product UX/behavior evidence, not source code or a Linux implementation API.
+- https://github.com/AdguardTeam/AdGuardVPNForMac/releases/tag/v2.11.3 — The GitHub release published 2026-12-28 exposes the official `AdGuardVPN-2.11.3.dmg` asset (SHA-256 `171e44d26a1bc961617642f40ae85a530507dbcd0f9f489bbb64ed30a1892703`). Its release text also links the standalone release channel, TestFlight beta and standalone beta. This is a third official download location alongside the website and Mac App Store, but the DMG is the standalone macOS build—not evidence of a third independent feature edition. The repository README explicitly says the app is closed-source and GitHub is used as a public bug tracker.
 
 ## Third-party Linux split-tunneling research (reviewed 2026-12-28)
 
