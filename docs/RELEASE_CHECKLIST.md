@@ -2074,3 +2074,22 @@ unless the user performs a separately explained manual repair.
 Acceptance criterion: a repeated literal key such as `"cgroup_path"` in one
 dictionary causes the GitHub Actions lint job to fail; the check remains active
 for future changes.
+
+## D-Bus launcher wrapper fail-closed handling (2026-12-29)
+
+- [x] Resolve common GNU `env` desktop-entry prefixes before checking the
+  canonical executable, including environment assignments and ordinary PATH lookup.
+- [x] Compare script path arguments as well as `/proc/PID/exe`, so executable
+  scripts launched through a shebang interpreter can be recognized.
+- [x] Reject shell/interpreter/launcher wrappers whose real application identity
+  cannot be established safely; explain that protected launch is unsupported
+  instead of treating the wrapper as the application.
+- [x] Add regression tests for an existing app launched through `env` and for
+  fail-closed rejection of a shell wrapper.
+- [ ] Confirm latest CI passes Ruff, compile checks, all unit tests on Python
+  3.11/3.13, and Debian package build.
+- [ ] On Debian 13/Cinnamon, test real desktop entries using `env`, shell
+  wrappers, scripts and D-Bus activation; confirm supported direct launches
+  enter the protected scope and unsupported forms are clearly refused.
+- [ ] Verify Telegram and at least one other single-instance application both
+  when fully closed and already running; no activation may escape the scope.
