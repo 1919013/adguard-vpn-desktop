@@ -1477,44 +1477,20 @@ This is a development package, not a production release. PR #21 remains open,
 unmerged, and untagged; the package has not been installed on the user's PC.
 
 
-### Applications tab — D-Bus-activated applications are not yet supported safely (Telegram observed; broader compatibility to investigate, 2026-12-23)
+### Applications tab — D-Bus-capable applications: direct Exec launch (Telegram observed; manual acceptance pending)
 
-The user tested Telegram from the Applications tab in development version 0.2.23. Do not treat this as a Telegram-only defect: other native, Flatpak or desktop applications may also use D-Bus activation, single-instance forwarding, desktop portals or another indirect launch mechanism.
-The wrapper displayed: “Запуск отменён. Приложение использует D-Bus activation;
-запуск в отдельной cgroup пока запрещён.” This is a deliberate fail-closed
-guard: a D-Bus-activated process may be started by the desktop/session service
-outside the transient systemd scope that carries the per-application VPN
-routing policy. Simply removing the guard could launch Telegram without the
-promised VPN routing.
+The user reported the Telegram refusal in 0.2.23. The old blanket guard has been replaced with a safer direct-launch path: entries with `DBusActivatable=true` are not activated through the session bus. Their parsed desktop-entry `Exec` argv is passed to the existing gated launcher, which starts a worker in the per-app systemd scope, applies and verifies the cgroup routing policy, and only then execs the application in place. This means the D-Bus broker does not choose the process or place it outside the scope.
 
-- [x] Record the exact Telegram launch refusal observed on Debian 13/Cinnamon.
-- [x] Confirm that the current implementation refuses this unsupported launch
-  path rather than silently starting Telegram outside the protected cgroup.
-- [x] Add a regression test proving a D-Bus-activatable application is refused
-  before any per-app VPN policy is installed and that the temporary session
-  record is cleaned up.
-- [ ] Investigate the actual Telegram desktop entry, D-Bus service activation
-  metadata and systemd user-unit integration on the target Debian 13 system.
-- [ ] Design a safe D-Bus activation path that guarantees the activated process
-  and all relevant child processes enter the intended per-app cgroup before
-  network access is possible; do not rely only on the initial client process
-  being inside the scope.
-- [ ] Check whether a supported systemd user service/scope or application-
-  specific launch override can provide that guarantee without modifying
-  vendor-owned desktop/service files or breaking normal desktop activation.
-- [ ] Preserve fail-closed behavior for applications whose D-Bus activation
-  cannot be safely contained. Never remove the guard as a workaround.
-- [ ] Add automated tests for D-Bus-activated apps, already-running instances,
-  activation races, child-process/cgroup membership and cleanup after exit.
-- [ ] Manually verify Telegram on Debian 13/Cinnamon: successful protected
-  launch, cgroup membership before network use, traffic routed through VPN,
-  stop/exit cleanup, ordinary unprotected launch and concurrent app sessions.
-- [ ] Update Help and the Applications-tab diagnostic to explain which launch
-  methods are supported and why an unsupported D-Bus activation is refused.
+- [x] Remove the blanket runtime refusal for `DBusActivatable=true` entries while retaining the existing-instance guard.
+- [x] Keep the fail-closed launch gate: the application command is not exec'd until its cgroup membership and per-app nftables/ip rule policy have been independently verified.
+- [x] Keep direct argv execution without a shell; preserve desktop-entry arguments and Flatpak launch argv.
+- [x] Add regression tests proving a D-Bus-capable desktop entry builds a scoped direct-Exec command and passes runtime preflight rather than failing on the metadata flag.
+- [x] Update in-app Help, browser Help, troubleshooting and process design documentation.
+- [ ] Inspect the actual Telegram desktop entry and its executable behavior on Debian 13/Cinnamon; verify the direct `Exec` command does not forward to an existing process outside the scope.
+- [ ] Manually verify Telegram launch, cgroup membership, traffic over VPN, normal unprotected launch, stop/exit cleanup, and concurrency with another selected app.
+- [ ] Keep apps whose `Exec` command delegates to an existing D-Bus-owned process unsupported until their complete process tree is demonstrably contained.
 
-Acceptance criterion: Telegram is reported as VPN-protected only when its
-D-Bus-activated process tree is demonstrably inside the correct per-app cgroup
-and traffic tests confirm routing. Until then, the safe refusal remains in place.
+Acceptance criterion: Telegram is reported as protected only after live Debian testing confirms the application process and relevant descendants remain inside the per-app cgroup and traffic tests confirm routing. The old blanket metadata refusal is removed, but this is not yet a claim that Telegram has passed live acceptance.
 
 ### Applications tab — message/output area too short and mouse scrolling unavailable (manual test, 2026-12-23)
 
