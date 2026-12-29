@@ -1823,7 +1823,7 @@ Acceptance criterion: the application opens normally on Debian 13/Cinnamon; buil
 - [x] Refuse orphan legacy `adguard_app_*` nftables tables when their verified state files are missing; do not delete unknown administrator-owned objects.
 - [x] Preserve fail-closed behavior for already-running processes and D-Bus-activatable applications.
 - [x] Add tests for the installed helper entry point, Polkit command contract, shared session/refcount, duplicate registration, helper rollback and cleanup retry.
-- [x] Python CI passed on Python 3.11 and 3.13: 258 tests, workflow run `52560484482`, code head `28c1f2beb4c0583d21ddebf27193af308ae298eb` (both matrix jobs successful).
+- [x] Python CI passed on Python 3.11 and 3.13: 258 tests, workflow run `52560732514`, exact branch head `33c9c585628b2bf8dbf27fd9c97322b14e5ae3d2` (both matrix jobs successful).
 - [ ] Build the exact 0.2.31 Debian package from this integration branch; record artifact ID, package metadata and SHA-256.
 - [ ] Inspect the exact .deb: installed helper entry point, helper permissions, Polkit action, all new service modules, desktop launcher, version consistency and Python compilation.
 - [ ] Install and launch the exact package on Debian 13.7/Cinnamon 6.4.10; verify startup, menu launcher and password-dialog behavior.
