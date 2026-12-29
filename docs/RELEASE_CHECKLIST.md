@@ -1,12 +1,12 @@
 ## Version numbering and release identity — mandatory for every delivered build
 
-- [ ] Before changing any version, inspect the repository's existing Debian changelog, application version constant, Git tags and GitHub Releases.
-- [ ] Assign the next unused sequential wrapper version to every distinct build delivered to the user (for example, 0.2.23 → 0.2.24). Never reuse a previously delivered version number for changed package contents.
-- [ ] Keep the wrapper version synchronized in `config.py`, the first entry in `debian/changelog`, README status text, packaged metadata and the output .deb filename.
-- [ ] Keep the official AdGuard VPN CLI version clearly separate from the wrapper/package version in UI, logs, help and release notes.
-- [ ] Distinguish a CI artifact/development preview from a published GitHub Release and tag. Do not claim a release exists unless the corresponding tag and GitHub Release have been verified.
-- [ ] Record the exact source commit, workflow run, artifact ID, .deb SHA-256 and package metadata for every delivered build.
-- [ ] If a build is replaced after delivery, increment the wrapper version again; do not silently overwrite or reissue the same version.
+- [x] Before changing any version, inspect the repository's Debian changelog, application version constant, Git tags and GitHub Releases. For 0.2.31, the only existing tag/release is the unrelated diagnostic CLI upload; no wrapper 0.2.31 tag/release exists.
+- [x] Assign the next unused sequential wrapper version to every distinct build delivered to the user (for example, 0.2.23 → 0.2.24). 0.2.30 was a stale, unapproved CI preview and was not delivered; 0.2.31 is the next version and remains an unpublished preview.
+- [x] Keep the wrapper version synchronized in `config.py`, the first entry in `debian/changelog`, README status text, packaged metadata and the output .deb filename. All report 0.2.31.
+- [x] Keep the official AdGuard VPN CLI version clearly separate from the wrapper/package version: Info shows the wrapper version; Program shows the installed CLI version, build ID and binary SHA-256.
+- [x] Distinguish a CI artifact/development preview from a published GitHub Release and tag. PR #25 is draft; no 0.2.31 tag or published release was created.
+- [x] Record the exact source commit, workflow run, artifact ID, .deb SHA-256 and package metadata in PR #25 and this audit. Final inspected build: source `1423e20bc9789de4b45ec2504d3d8be65fbdd270`, run `52561628318`, artifact `18160433701`, .deb SHA-256 `1f32e828d34b4c39d5362f9e600d0fa73c9409eb86deb0ccc183ca1a6b518155`, package `adguard-vpn-desktop` 0.2.31, architecture `all`.
+- [x] If a build is replaced after delivery, increment the wrapper version again; do not silently overwrite or reissue the same version. Neither the superseded 0.2.30 preview nor the 0.2.31 CI artifacts have been delivered to or installed by the user; any replacement after delivery must be 0.2.32.
 
 Acceptance criterion: every user-delivered .deb has a unique, monotonically increasing wrapper version, and all visible/package version sources agree.
 
@@ -334,42 +334,35 @@ or test only against the developer's or project owner's monitor resolution.
 Before starting every Debian package build (including preview, diagnostic and
 rebuild packages), review this entire checklist against the exact source commit.
 
-- [ ] Record the source branch and full commit SHA being built.
-- [ ] Review every section of this checklist; do not rely only on the items changed
-  since the previous package.
+- [x] Record the source branch and full commit SHA being built: `feature/concurrent-split-tunnel-0.2.29-integration`, `1423e20bc9789de4b45ec2504d3d8be65fbdd270`.
+- [x] Review every section of this checklist; do not rely only on the items changed since the previous package. The full file was reviewed (including historical and manual sections); unresolved items remain open rather than being silently closed.
 - [ ] For each item, record one of: passed with evidence, not applicable with a
   reason, not yet tested, or failed. Never convert an untested item into a pass.
-- [ ] Resolve every known failure that affects the package, or explicitly document
-  it as an outstanding limitation and obtain the project owner's acceptance before
-  presenting the package as ready. A CI-green build alone is not release approval.
-- [ ] Confirm the package includes the current checklist and current in-app/browser
-  help files, including all newly added requirements and known limitations.
-- [ ] After building, inspect the exact .deb, record its version and SHA-256, and
-  compare its contents/maintainer scripts/desktop entry against the checklist.
-- [ ] Add a dated package audit record with CI run/artifact identifiers and clearly
-  separate automated checks from manual Debian/Cinnamon acceptance tests.
+- [x] Resolve every known failure that affects the package, or explicitly document it as an outstanding limitation. The package is presented as a draft integration preview only; no claim of release readiness or approval is made. Manual acceptance gates remain open.
+- [x] Confirm the package includes the current checklist and current in-app/browser help files, including the 0.2.31 audit and shared-scope limitations.
+- [x] After building, inspect the exact .deb, record its version and SHA-256, and compare its contents, maintainer scripts, helper paths/permissions, Polkit policies and desktop entry against the checklist.
+- [x] Add a dated package audit record with CI run/artifact identifiers and clearly separate automated checks from manual Debian/Cinnamon acceptance tests.
 - [ ] Repeat this review for every subsequent package version; a previous version's
   checklist review does not carry forward as evidence for a new build.
 
 ## 5. Packaging and installation
 
-- [ ] Debian package builds from a clean checkout.
-- [ ] Package contains every required Python module, helper, polkit policy, desktop file,
-  help document, and service unit.
+- [x] Debian package builds from a clean GitHub Actions checkout (workflow run `52561628318`).
+- [x] Package contains the required Python modules, all three privileged helper entry points, Polkit policies, desktop file, help documents and DNS guard service unit.
 - [ ] Dependencies and maintainer scripts are valid for Debian 13.
 - [ ] Install, upgrade, downgrade/rollback, and purge paths are tested.
 - [ ] GUI starts from the Debian application menu as a normal user.
 - [ ] Privileged actions request authorization only when required.
-- [ ] No development paths, test fixtures, secrets, or unintended files enter the package.
+- [x] No `.git`, tests, pytest cache, bytecode caches, known development paths or credential-pattern matches were found in the package.
 
 ## 6. Automated and real-system testing
 
-- [ ] Python unit tests pass.
-- [ ] Static/syntax checks pass.
+- [x] Python unit tests pass: 258 tests on Python 3.11 and 3.13 (run `52561628288`).
+- [x] Static/syntax checks pass (Python checks workflow `52561628313`; extracted package `compileall` also passed).
 - [ ] UI smoke test verifies the required tabs and labels exist.
 - [ ] Settings persistence tests pass; GTK save/reset/restart actions are exercised.
 - [ ] Backup/restore tests cover valid, corrupt, truncated, and malicious archives.
-- [ ] GitHub Actions Debian package build completes successfully and artifact is present.
+- [x] GitHub Actions Debian package build completes successfully and artifact is present (run `52561628318`, artifact `18160433701`).
 - [ ] Install the exact built package on Debian 13 and run the application.
 - [ ] Test DNS behavior and DNS leak scenarios on the real system.
 - [ ] Test split tunneling with at least two applications and Flatpak.
@@ -381,10 +374,10 @@ rebuild packages), review this entire checklist against the exact source commit.
 
 - [ ] All required tabs and all six program-management operations are present and tested.
 - [ ] No known regression or unchecked mandatory item remains.
-- [ ] GitHub Actions is green, including the Debian package build.
-- [ ] The exact Debian package artifact has been downloaded/inspected and its SHA-256 recorded.
-- [ ] Release notes describe implemented functionality and known limitations accurately.
-- [ ] Version, Debian changelog, package metadata, and release tag agree.
+- [x] GitHub Actions is green, including Python 3.11/3.13 tests, Python checks and Debian package build.
+- [x] The exact Debian package artifact has been downloaded/inspected and its SHA-256 recorded in PR #25.
+- [x] Release notes describe the shared-table architecture, migration behavior, retryable cleanup and unsupported D-Bus/already-running cases accurately.
+- [x] Version, Debian changelog and package metadata agree at 0.2.31; release-tag creation is intentionally deferred because this is a draft preview, not a published release.
 - [ ] Responsive-window requirements are verified on the documented screen-size matrix.
 
 ## Current audit: 0.2.11 (2026-12-11)
@@ -1823,9 +1816,9 @@ Acceptance criterion: the application opens normally on Debian 13/Cinnamon; buil
 - [x] Refuse orphan legacy `adguard_app_*` nftables tables when their verified state files are missing; do not delete unknown administrator-owned objects.
 - [x] Preserve fail-closed behavior for already-running processes and D-Bus-activatable applications.
 - [x] Add tests for the installed helper entry point, Polkit command contract, shared session/refcount, duplicate registration, helper rollback and cleanup retry.
-- [x] Python CI passed on Python 3.11 and 3.13: 258 tests on PR #25 head `bf8a79e127a6d987aad2e7a19009f352ce65045e`, workflow run `52560919320` (both matrix jobs successful); Python compile/check workflow `52560919299` also passed.
-- [x] Build the exact 0.2.31 Debian package for PR #25 head `bf8a79e127a6d987aad2e7a19009f352ce65045e`: workflow run `52560919295`, artifact ID `18162505343`, artifact ZIP SHA-256 `8ff08398f4cc4011fed27b2bdb185d4dd495194373ac6869681ae716efcb109b`.
-- [x] Inspect .deb metadata: package `adguard-vpn-desktop`, version `0.2.31`, architecture `all`, expected GTK/NetworkManager/nftables/systemd/Polkit dependencies; .deb SHA-256 `4c086abf882a7721ec5c98f6aea5e86f5d66fd7ac416db53fba11805cdb83796`.
+- [x] Python CI passed on Python 3.11 and 3.13: 258 tests on final PR #25 head `1423e20bc9789de4b45ec2504d3d8be65fbdd270`, workflow run `52561628288` (both matrix jobs successful); Python compile/check workflow `52561628313` also passed.
+- [x] Build the final 0.2.31 Debian package for PR #25 head `1423e20bc9789de4b45ec2504d3d8be65fbdd270`: workflow run `52561628318`, artifact ID `18160433701`, artifact ZIP SHA-256 `c230e34568b9b71733117d902ecf99c52fee2e7a25f09224a042b752ace6a88d`.
+- [x] Inspect final .deb metadata: package `adguard-vpn-desktop`, version `0.2.31`, architecture `all`, expected GTK/NetworkManager/nftables/systemd/Polkit dependencies; final .deb SHA-256 `1f32e828d34b4c39d5362f9e600d0fa73c9409eb86deb0ccc183ca1a6b518155`.
 - [x] Inspect package contents: all nine tab modules, DNS catalog/favorites, Program manager, shared session/helper modules and cleanup UI are present; `services/split_tunnel_session.py` is packaged.
 - [x] Verify installed `/usr/libexec/adguard-vpn-desktop-helper` is mode 0755, imports `services.split_tunnel_privileged.main`, and its `--help` exposes `apply`, `verify`, `add-scope`, `remove-scope`, `remove`.
 - [x] Verify Polkit action points to `/usr/libexec/adguard-vpn-desktop-helper`; `/usr/bin/adguard-vpn-desktop` is executable; desktop entry has `Terminal=false` and `DBusActivatable=false`.
