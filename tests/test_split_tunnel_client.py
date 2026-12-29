@@ -38,12 +38,11 @@ class PolkitSplitTunnelClientTests(unittest.TestCase):
             scope="app-firefox.scope", level=5, table=880,
             cgroup_path="/user.slice/user-1000.slice/user@1000.service/app.slice/app-firefox.scope",
             tunnel="tun0", dns_servers=("94.140.14.14",),
-            mark=0xAD000001, priority=1061,
+            priority=1061,
         )
         self.assertTrue(client.apply(**args)["active"])
         self.assertTrue(client.verify(**args))
-        self.assertIn("--mark", calls[0])
-        self.assertIn("0xad000001", calls[0])
+        self.assertNotIn("--mark", calls[0])
         self.assertIn("--table", calls[0])
         self.assertIn("880", calls[0])
 
