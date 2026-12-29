@@ -346,7 +346,8 @@ Implemented on branch `feature/concurrent-split-tunnel` for review; not merged o
 - [x] Added helper multi-scope, session lifecycle, and launch-gate readiness tests.
 - [x] GitHub Actions Python test matrix passed on Python 3.11 and 3.13 for the draft branch.
 - [ ] Review all transaction/recovery edge cases and run static checks against the final PR head.
-- [ ] Build and install a Debian 13 package; verify polkit helper installation and permissions.
+- [x] Build the Debian binary package in GitHub Actions (artifact uploaded; workflow 52538526907).
+- [ ] Install that package on Debian 13; verify polkit helper installation, ownership, permissions, and actual pkexec behavior.
 - [ ] Perform real-host two-application tests, independent stop, normal exit, VPN disconnect, DNS/IPv4/IPv6/UDP/QUIC behavior, and cleanup retry.
 - [ ] Only after the above results should this change be considered release-ready.
 
