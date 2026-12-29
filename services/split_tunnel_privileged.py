@@ -353,7 +353,6 @@ class SplitTunnelPrivilegedHelper:
         _validate(scope, level, table, mark, priority)
         _validate_cgroup_path(cgroup_path, scope, level)
         self._validate_requested_owner(cgroup_path)
-        self._cleanup_legacy_scopes()
         if not isinstance(tunnel_interface, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,15}", tunnel_interface):
             raise HelperError("Недопустимое имя TUN-интерфейса.")
         try:
@@ -362,8 +361,15 @@ class SplitTunnelPrivilegedHelper:
             raise HelperError("Список DNS-серверов содержит некорректный IP-адрес.") from exc
         if not dns_servers:
             raise HelperError("Для DNS-защиты требуется хотя бы один проверенный DNS-сервер.")
-        if self._read_state() is not None:
-            raise HelperError("Уже существует состояние раздельной маршрутизации; сначала выполните remove.")
+        existing_state = self._read_state()
+        if existing_state is not None:
+            # Recover only stale helper-owned state. Active scopes make remove()
+            # fail closed, so a second GUI process cannot tear down live routing.
+            self.remove()
+            if self._read_state() is not None:
+                raise HelperError("Предыдущее состояние маршрутизации не удалось безопасно очистить.")
+        else:
+            self._cleanup_legacy_scopes()
         # Refuse to adopt or overwrite any pre-existing nft table.
         if not self.which("nft"):
             raise HelperError("Команда nft не установлена или недоступна.")
