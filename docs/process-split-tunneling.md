@@ -21,7 +21,11 @@ until the per-app cgroup and routing rules have been verified, then execs the
 application in place. This avoids the session bus choosing an out-of-scope
 process. If the app's direct `Exec` itself forwards to an existing process,
 or uses an unrecognised wrapper, the app must remain unsupported until its
-process identity can be verified safely.
+process identity can be verified safely. The launcher can resolve ordinary GNU
+`env` prefixes and environment assignments. Shells, language interpreters and
+activation/launcher wrappers whose child process cannot be identified
+unambiguously are refused with a diagnostic; they are not treated as ordinary
+direct executables.
 Flatpak apps are supported only when they can be started as a new scoped
 process; real Flatpak acceptance is still required.
 
