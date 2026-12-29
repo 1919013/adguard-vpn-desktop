@@ -265,3 +265,96 @@ class VPNSwitchLifecycleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ConnectLogSafetyTests(unittest.TestCase):
+    def tearDown(self):
+        commands._CONNECT_PROCESS = None
+
+    def _attempt_connect(self, log_path):
+        with (
+            mock.patch.object(commands, "_CONNECT_LOG", log_path),
+            mock.patch.object(commands, "_CONNECT_PROCESS", None),
+            mock.patch.object(commands.subprocess, "Popen") as popen,
+        ):
+            result = commands.launch_cli_connect(
+                ["connect", "-y"],
+                status_runner=lambda args, timeout=8: (0, "Disconnected"),
+                timeout=0.01,
+                poll_interval=0.001,
+            )
+        return result, popen
+
+    def test_existing_parent_permissions_are_never_changed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            parent = Path(temp)
+            parent.chmod(0o755)
+            before = stat.S_IMODE(parent.stat().st_mode)
+            result, popen = self._attempt_connect(parent / "vpn-connect.log")
+            after = stat.S_IMODE(parent.stat().st_mode)
+        self.assertNotEqual(result[0], 0)
+        self.assertIn("права автоматически не изменялись", result[1])
+        self.assertEqual(before, after)
+        popen.assert_not_called()
+
+    def test_existing_insecure_log_is_rejected_without_chmod_or_truncation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            log_path = Path(temp) / "vpn-connect.log"
+            log_path.write_text("support evidence", encoding="utf-8")
+            log_path.chmod(0o644)
+            before = stat.S_IMODE(log_path.stat().st_mode)
+            result, popen = self._attempt_connect(log_path)
+            after = stat.S_IMODE(log_path.stat().st_mode)
+            contents = log_path.read_text(encoding="utf-8")
+        self.assertNotEqual(result[0], 0)
+        self.assertIn("права автоматически не изменялись", result[1])
+        self.assertEqual(before, after)
+        self.assertEqual(contents, "support evidence")
+        popen.assert_not_called()
+
+    def test_symlink_log_is_rejected_without_touching_target(self):
+        with tempfile.TemporaryDirectory() as temp:
+            parent = Path(temp)
+            target = parent / "target.log"
+            target.write_text("do not truncate", encoding="utf-8")
+            log_path = parent / "vpn-connect.log"
+            log_path.symlink_to(target)
+            result, popen = self._attempt_connect(log_path)
+            contents = target.read_text(encoding="utf-8")
+        self.assertNotEqual(result[0], 0)
+        self.assertEqual(contents, "do not truncate")
+        popen.assert_not_called()
+
+    def test_polkit_or_cli_cancellation_is_reported_as_failure(self):
+        cancelled = FakeProcess(returncode=1)
+        with tempfile.TemporaryDirectory() as temp:
+            log_path = Path(temp) / "vpn-connect.log"
+            with (
+                mock.patch.object(commands, "_CONNECT_LOG", log_path),
+                mock.patch.object(commands, "_CONNECT_PROCESS", None),
+                mock.patch.object(commands.subprocess, "Popen", return_value=cancelled),
+            ):
+                statuses = iter([
+                    (0, "Disconnected"),
+                    (0, "Disconnected"),
+                    (0, "Disconnected"),
+                ])
+                result = commands.launch_cli_connect(
+                    ["connect", "-y"],
+                    status_runner=lambda args, timeout=8: next(statuses),
+                    timeout=0.01,
+                    poll_interval=0.001,
+                )
+        self.assertNotEqual(result[0], 0)
+        self.assertIn("не подтвердил подключение", result[1])
+
+    def test_duplicate_operation_uses_documented_busy_code(self):
+        with mock.patch.object(commands, "_VPN_OPERATION_LOCK") as lock:
+            lock.acquire.return_value = False
+            result = commands.launch_cli_connect(
+                ["connect", "-y"],
+                status_runner=lambda args, timeout=8: (0, "Disconnected"),
+            )
+        self.assertEqual(result[0], 1)
+        self.assertIn("уже выполняется", result[1])
+
+
