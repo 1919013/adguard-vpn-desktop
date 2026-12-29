@@ -416,3 +416,14 @@ Draft review: https://github.com/1919013/adguard-vpn-desktop/pull/24
 - Status: reported 2026-12-29; source confirms strict preflight parser. Earlier
   user diagnostics recorded `AUTO`; current live configuration not yet
   rechecked.
+
+
+### UI regression reported during 0.2.30 review — backup list missing in Program tab
+
+- [ ] Investigate the report that the backup list is not visible in the “Программа” tab.
+- [x] Confirm the tab contains a backup selector, refresh action, and list-loading call; the selector is populated from `program_manager.list_backups_with_status()`.
+- [ ] Check metadata-directory permissions and ownership. The unprivileged GUI reads `/var/lib/adguard-vpn-desktop/program-backups` directly; if it is `root:root` mode `0700`, the GUI cannot enumerate metadata even though privileged backup creation succeeded.
+- [ ] Provide a least-privilege listing mechanism: expose validated, non-sensitive backup metadata to the user without making archive contents or restore operations writable/readable by unprivileged users. Do not make the backup directory world-readable or weaken archive protections.
+- [ ] Ensure listing errors are visible and distinguish “no backups” from “permission denied”; verify refresh after creating a backup and after restarting the app.
+- [ ] Test create/list/restore and permissions on Debian 13 with the actual installed package and pkexec helper.
+- Status: reported 2026-12-29. Code inspection confirms list UI exists; likely permissions mismatch, not yet confirmed against the user's current machine. Not fixed.
