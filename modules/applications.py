@@ -72,6 +72,11 @@ def build_applications_tab():
     for button in (routing_refresh, routing_auto, dns_on_button, dns_off_button, routing_script):
         routing_actions.pack_start(button, False, False, 0)
     routing_content.pack_start(routing_actions, False, False, 0)
+    restore_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    routing_restore = Gtk.Button(label="Восстановить исходный route script")
+    routing_restore.set_sensitive(False)
+    restore_actions.pack_start(routing_restore, False, False, 0)
+    routing_content.pack_start(restore_actions, False, False, 0)
     root.pack_start(routing_box, False, False, 0)
 
     domain_expander = Gtk.Expander(label="Домены в обход VPN")
@@ -238,6 +243,7 @@ def build_applications_tab():
             routing_status.set_text("Не удалось прочитать режим CLI: " + error)
             routing_auto.set_sensitive(False)
             routing_script.set_sensitive(False)
+            routing_restore.set_sensitive(False)
             return False
         mode_name = data["routing_mode"]
         explanation = (
@@ -256,19 +262,31 @@ def build_applications_tab():
             "временный DNS оболочки не активен" if temporary_dns is False else
             "состояние временного DNS оболочки неизвестно"
         )
+        backup_warning = script.get("backup_warning")
+        backup_text = (
+            "Резервная копия исходного скрипта проверена; можно восстановить."
+            if script.get("backup_available") else
+            ("Резервная копия не готова к безопасному восстановлению: " + backup_warning)
+            if backup_warning else
+            "Резервная копия исходного скрипта не найдена."
+        )
         routing_status.set_text(
             f"Текущий режим: {mode_name}. {explanation}\n"
             f"VPN: {vpn_text}; VPN mode: {data['vpn_mode']}; "
-            f"Change system DNS: {dns_text}; {dns_gui_text}.\n{script_text}"
+            f"Change system DNS: {dns_text}; {dns_gui_text}.\n{script_text}\n{backup_text}"
         )
         routing_auto.set_sensitive(mode_name != "AUTO" and not mode_change_pending)
         routing_script.set_sensitive(mode_name != "SCRIPT" and not mode_change_pending)
+        routing_restore.set_sensitive(
+            bool(script.get("backup_available")) and not mode_change_pending and not active_apps
+        )
         return False
 
     def refresh_routing_mode(*_):
         routing_status.set_text("Читаю config show AdGuard VPN CLI…")
         routing_auto.set_sensitive(False)
         routing_script.set_sensitive(False)
+        routing_restore.set_sensitive(False)
         def worker():
             try:
                 data = routing_controller.status()
@@ -308,6 +326,7 @@ def build_applications_tab():
         mode_change_pending = True
         routing_auto.set_sensitive(False)
         routing_script.set_sensitive(False)
+        routing_restore.set_sensitive(False)
         for controls in launch_controls.values():
             controls[0].set_sensitive(False)
             controls[1].set_sensitive(False)
@@ -353,7 +372,7 @@ def build_applications_tab():
         if response != Gtk.ResponseType.OK:
             return
         mode_change_pending = True
-        for button in (routing_refresh, routing_auto, dns_on_button, dns_off_button, routing_script):
+        for button in (routing_refresh, routing_auto, dns_on_button, dns_off_button, routing_script, routing_restore):
             button.set_sensitive(False)
         for controls in launch_controls.values():
             controls[0].set_sensitive(False)
@@ -396,6 +415,75 @@ def build_applications_tab():
         if data is None:
             routing_auto.set_sensitive(False)
             routing_script.set_sensitive(False)
+        return False
+
+    def restore_route_script_clicked(*_):
+        nonlocal mode_change_pending
+        if mode_change_pending:
+            return
+        if active_apps:
+            routing_status.set_text(
+                "Сначала остановите защищённые приложения: восстановление route script во время их работы запрещено."
+            )
+            return
+        dialog = Gtk.MessageDialog(
+            transient_for=root.get_toplevel() if isinstance(root.get_toplevel(), Gtk.Window) else None,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.CANCEL,
+            text="Восстановить исходный route script?",
+        )
+        make_messages_copyable(dialog)
+        dialog.format_secondary_text(
+            "Сначала VPN будет отключён и режим маршрутизации возвращён на AUTO. "
+            "Затем программа атомарно восстановит исходный файл и сохранённые права доступа. "
+            "Резервная копия останется на месте. Продолжить?"
+        )
+        dialog.add_button("Восстановить", Gtk.ResponseType.OK)
+        response = dialog.run()
+        dialog.destroy()
+        if response != Gtk.ResponseType.OK:
+            return
+        mode_change_pending = True
+        for button in (routing_refresh, routing_auto, dns_on_button, dns_off_button, routing_script, routing_restore):
+            button.set_sensitive(False)
+        for controls in launch_controls.values():
+            controls[0].set_sensitive(False)
+            controls[1].set_sensitive(False)
+        routing_status.set_text("Отключаю VPN и восстанавливаю исходный route script…")
+
+        def worker():
+            try:
+                result = routing_controller.restore_route_script()
+                data = routing_controller.status()
+                GLib.idle_add(route_script_restore_finished, data, result, None)
+            except Exception as exc:
+                try:
+                    data = routing_controller.status()
+                except Exception:
+                    data = None
+                GLib.idle_add(route_script_restore_finished, data, None, str(exc))
+
+        threading.Thread(target=worker, name="adguard-route-script-restore", daemon=True).start()
+
+    def route_script_restore_finished(data, result, error):
+        nonlocal mode_change_pending
+        mode_change_pending = False
+        if data is not None:
+            render_routing_status(data, None)
+        else:
+            render_routing_status(None, error)
+        refresh_launch_controls()
+        if error:
+            routing_status.set_text("Исходный route script не восстановлен: " + error)
+        else:
+            routing_status.set_text(
+                "Исходный route script восстановлен; исходные права доступа: "
+                + result["mode_octal"] + ". Режим AUTO подтверждён. VPN можно подключить снова."
+            )
+        routing_refresh.set_sensitive(True)
+        dns_on_button.set_sensitive(True)
+        dns_off_button.set_sensitive(True)
         return False
 
     def set_dns_setting(enabled):
@@ -442,6 +530,7 @@ def build_applications_tab():
     routing_refresh.connect("clicked", refresh_routing_mode)
     routing_auto.connect("clicked", lambda *_: change_routing_mode("AUTO"))
     routing_script.connect("clicked", prepare_script_clicked)
+    routing_restore.connect("clicked", restore_route_script_clicked)
     dns_on_button.connect("clicked", lambda *_: set_dns_setting(True))
     dns_off_button.connect("clicked", lambda *_: set_dns_setting(False))
 
