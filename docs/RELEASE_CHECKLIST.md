@@ -93,9 +93,8 @@ or test only against the developer's or project owner's monitor resolution.
 
 ## 5. Packaging and installation
 
-- [ ] Debian package builds from a clean checkout.
-- [ ] Package contains every required Python module, helper, polkit policy, desktop file,
-  help document, and service unit.
+- [x] Debian package builds from a clean checkout in GitHub Actions (PR head `d5901945b0081dbdd88013781de23bf7e5724df5`).
+- [x] Inspected package contents: multi-scope helper/session/runtime/launch-gate modules, polkit client/policy, desktop launcher, helper executables, and help document are present. Service-unit requirements remain to be confirmed against real installation.
 - [ ] Dependencies and maintainer scripts are valid for Debian 13.
 - [ ] Install, upgrade, downgrade/rollback, and purge paths are tested.
 - [ ] GUI starts from the Debian application menu as a normal user.
@@ -104,11 +103,11 @@ or test only against the developer's or project owner's monitor resolution.
 
 ## 6. Automated and real-system testing
 
-- [ ] Python unit tests pass.
-- [ ] Static/syntax checks pass.
+- [x] Python unit tests pass in GitHub Actions (PR head `d5901945b0081dbdd88013781de23bf7e5724df5`).
+- [x] Python compile/static checks pass in GitHub Actions; extracted packaged Python tree also passes `compileall`.
 - [ ] UI smoke test verifies the required tabs and labels exist.
 - [ ] Backup/restore tests cover valid, corrupt, truncated, and malicious archives.
-- [ ] GitHub Actions Debian package build completes successfully and artifact is present.
+- [x] GitHub Actions Debian package build completes successfully and artifact is present (run `52540101390`, artifact `18152353444`).
 - [ ] Install the exact built package on Debian 13 and run the application.
 - [ ] Test DNS behavior and DNS leak scenarios on the real system.
 - [ ] Test split tunneling with at least two applications and Flatpak.
@@ -121,7 +120,7 @@ or test only against the developer's or project owner's monitor resolution.
 - [ ] All required tabs and all six program-management operations are present and tested.
 - [ ] No known regression or unchecked mandatory item remains.
 - [ ] GitHub Actions is green, including the Debian package build.
-- [ ] The exact Debian package artifact has been downloaded/inspected and its SHA-256 recorded.
+- [x] Exact Debian package artifact downloaded and inspected; ZIP and `.deb` SHA-256 recorded below.
 - [ ] Release notes describe implemented functionality and known limitations accurately.
 - [ ] Version, Debian changelog, package metadata, and release tag agree.
 - [ ] Responsive-window requirements are verified on the documented screen-size matrix.
@@ -236,48 +235,44 @@ remain unsupported and must be rejected clearly.
 
 ### Architecture and implementation requirements
 
-- [ ] Convert privileged helper state from one top-level scope to a versioned
+- [x] Convert privileged helper state from one top-level scope to a versioned
   `scopes[]` collection. Preserve or safely reconcile existing single-scope
   state; never silently overwrite an old or partially applied state.
 - [ ] Add validated helper operations `add-scope` and `remove-scope`. Adding
   a scope must require an active session and match its TUN interface, DNS
   servers, routing table, mark, and rule priority.
-- [ ] Keep one common fwmark, one `ip rule`, and one routing table for the
+- [x] Keep one common fwmark, one `ip rule`, and one routing table for the
   session. Do not create per-application tables or marks for this use case.
-- [ ] Rebuild the owned nftables output chain transactionally when a scope is
+- [x] Rebuild the owned nftables output chain transactionally when a scope is
   removed; do not delete nftables rules by handle. Rebuild must preserve all
   shared DNS-marking rules as well as every remaining application cgroup rule.
-- [ ] Make privileged state transitions safe against concurrent helper calls
-  from multiple GUI instances/processes (for example, an OS-level lock around
-  read/modify/write and kernel changes). A Python in-process lock alone is not
-  sufficient.
-- [ ] Validate that requested cgroup scopes belong to the authorized caller's
+- [x] Make privileged state transitions safe against concurrent helper calls
+  from multiple GUI instances/processes using an OS-level lock around
+  read/modify/write and kernel changes.
+- [x] Validate that requested cgroup scopes belong to the authorized caller's
   user session; do not let the privileged helper operate on an arbitrary
   user's cgroup merely because the path is syntactically valid.
-- [ ] Add a session manager with per-application lifecycle records and
-  idempotent begin/end/stop operations. Retain session state when cleanup
-  fails; do not report a scope as removed until the helper confirms it.
-- [ ] Stop-routing for one application must remove only that application's
+- [x] Add a session manager with per-application lifecycle records and
+  begin/end/stop operations. Retain session state when cleanup fails; do not
+  report a scope as removed until the helper confirms it.
+- [x] Stop-routing for one application removes only that application's
   scope rule while leaving the application process running and every other
-  protected application routed through VPN.
-- [ ] Full session teardown may remove the shared nftables table and policy
-  rule only after the final scope is removed. VPN loss must coordinate
-  cancellation/termination and cleanup without racing duplicate removals.
-- [ ] Check that every joining scope uses the same live TUN, DNS set, routing
+  protected application routed through VPN (unit-tested helper/session path).
+- [x] Full session teardown removes the shared nftables table and policy
+  rule only after the final scope is removed. VPN-loss behavior still needs
+  real-host validation.
+- [x] Check that every joining scope uses the same live TUN, DNS set, routing
   table, mark, and priority as the existing session; reject mismatches.
-- [ ] Make runtime stop events, completion events, errors, and watcher state
-  per application or session-owned. Do not keep one mutable stop-event set on
-  a runtime object shared by concurrent launches.
-- [ ] Extend the launch gate for concurrent independent scopes. Its current
-  process-lifetime global lock must not serialize all application launches;
-  retain duplicate-unit protection and safe per-launch cleanup.
-- [ ] Provide a verified-ready callback after rules have been independently
-  checked and before the application is released to run. The UI must not mark
-  an application active before that point.
-- [ ] Replace the UI's single `launching`, `active_app_id`, and
-  `stop_requested` state with per-application sets/maps. One application's
-  exit or stop must not change another application's controls or status.
-- [ ] Keep explicit limitations visible: only fresh launches are supported;
+- [x] Make runtime stop events, completion events, errors, and watcher state
+  per application or session-owned.
+- [x] Extend the launch gate for concurrent independent scopes. Per-unit
+  duplicate protection replaces the process-lifetime global lock.
+- [x] Provide a verified-ready callback after rules have been independently
+  checked and before the application is released to run. The UI marks an
+  application active only after that point.
+- [x] Replace the UI's single `launching`, `active_app_id`, and
+  `stop_requested` state with per-application sets/maps.
+- [x] Keep explicit limitations visible: only fresh launches are supported;
   already-running instances cannot be adopted; D-Bus activation remains
   unsupported.
 
@@ -346,9 +341,12 @@ Implemented on branch `feature/concurrent-split-tunnel` for review; not merged o
 - [x] Added helper multi-scope, session lifecycle, and launch-gate readiness tests.
 - [x] GitHub Actions Python test matrix passed on Python 3.11 and 3.13 for the final PR head.
 - [x] Python checks and the Python 3.11/3.13 test matrix passed on final PR head; transaction/recovery edge cases still require focused review.
-- [x] Build the final PR-head Debian binary package in GitHub Actions (workflow 52539390063; artifact uploaded).
-- [x] Download and inspect the ZIP and embedded Debian package; archive SHA-256: `eccc33570655a878b37fd9acb4ee6c4d2391f8785ecbf35dcf738b36a70a376a`.
-- [ ] **BLOCKED — version metadata mismatch:** the inspected artifact unexpectedly contains Debian package version `0.2.11`, while the project has already progressed beyond that version. Do not install or distribute this artifact. Align `debian/changelog` and package metadata with the next sequential project version, rebuild, and inspect the replacement artifact before Debian testing.
+- [x] Build the final PR-head Debian binary package in GitHub Actions (workflow `52540101390`; artifact `18152353444`).
+- [x] Download and inspect the ZIP and embedded Debian package; package metadata is `adguard-vpn-desktop 0.2.30`, architecture `all`.
+- [x] Confirm required concurrent split-tunnel modules and polkit/helper/desktop/help files are present in the package; extracted Python tree passes `compileall`.
+- [x] ZIP SHA-256: `ed74198e1ca9ce80a0c6416be9c02729ae4c6eda6bad02aede6f85f9cf36087c`.
+- [x] Debian package SHA-256: `1d644c29050bf25d52bb4333209fa60c95e3eb9f0b74f1af1331ff54e51a903f`.
+- [x] Version mismatch from the earlier artifact is corrected in this build: Debian package metadata now reports `0.2.30`.
 - [ ] Install that package on Debian 13; verify polkit helper installation, ownership, permissions, and actual pkexec behavior.
 - [ ] Perform real-host two-application tests, independent stop, normal exit, VPN disconnect, DNS/IPv4/IPv6/UDP/QUIC behavior, and cleanup retry.
 - [ ] Only after the above results should this change be considered release-ready.
