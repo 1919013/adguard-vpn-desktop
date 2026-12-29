@@ -2039,3 +2039,18 @@ was owned by the correct user but had mode `0775`; the group-write bit was
 reported as rejected by the official CLI. The GUI must diagnose this state,
 not silently repair it. The owner/group and permissions must remain untouched
 unless the user performs a separately explained manual repair.
+
+
+## D-Bus single-instance detection hardening (2026-12-29)
+
+- [x] Check the canonical `/proc/PID/exe` target as well as `comm` and
+  `cmdline` when detecting an already-running native application.
+- [x] Add a regression test for a desktop-entry executable symlink whose
+  canonical process binary has a different name (Telegram-like packaging).
+- [x] Preserve the fail-closed behavior: an existing instance is refused
+  rather than receiving a D-Bus activation request outside the protected scope.
+- [ ] Verify on Debian 13 with Telegram fully closed and already running;
+  confirm that the first protected launch starts inside its own scope and a
+  second launch is refused without starting an out-of-scope copy.
+- [ ] Verify other single-instance apps and wrappers; keep unsupported launch
+  models clearly diagnosed rather than silently bypassing the cgroup gate.
