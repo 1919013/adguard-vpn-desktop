@@ -180,12 +180,28 @@ class SplitTunnelRuntime:
         return True
 
     @staticmethod
-    def _already_running(application) -> bool:
+    def _already_running(application, proc_root: Path = Path("/proc")) -> bool:
+        """Detect existing instances by command name and canonical executable.
+
+        Some desktop launchers use a symlink as Exec while the running process
+        exposes the real binary name through /proc/PID/exe. Checking only
+        argv[0] or comm can miss a single-instance process and let a D-Bus-
+        capable launcher forward the request outside the protected scope.
+        """
+        if not getattr(application, "exec_argv", ()):
+            return True
         executable = Path(application.exec_argv[0]).name
+        expected_paths = set()
+        candidate = application.exec_argv[0]
+        if os.path.isabs(candidate):
+            expected_paths.add(os.path.realpath(candidate))
+        else:
+            resolved = shutil.which(candidate)
+            if resolved:
+                expected_paths.add(os.path.realpath(resolved))
         flatpak_id = application.desktop_id.removesuffix(".desktop")
-        proc = Path("/proc")
         try:
-            entries = list(proc.iterdir())
+            entries = list(Path(proc_root).iterdir())
         except OSError:
             return True
         for entry in entries:
@@ -203,7 +219,16 @@ class SplitTunnelRuntime:
                 ]
                 if flatpak_id in argv or any(token in comm.casefold() for token in name_tokens):
                     return True
-            if not application.flatpak and (comm == executable or (argv and Path(argv[0]).name == executable)):
+                continue
+            try:
+                running_exe = os.path.realpath(os.readlink(entry / "exe"))
+                if running_exe.endswith(" (deleted)"):
+                    running_exe = running_exe[:-10]
+            except OSError:
+                running_exe = ""
+            if running_exe and running_exe in expected_paths:
+                return True
+            if comm == executable or (argv and Path(argv[0]).name == executable):
                 return True
         return False
 
