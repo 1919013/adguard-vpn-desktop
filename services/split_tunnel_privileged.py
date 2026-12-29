@@ -225,6 +225,75 @@ class SplitTunnelPrivilegedHelper:
         if require_exists and not target.exists():
             raise HelperError("Запрошенный cgroup scope больше не существует.")
 
+    def _cleanup_legacy_scopes(self) -> None:
+        """Safely retire per-app tables left by the 0.2.29 helper before shared-policy use."""
+        legacy_dir = self.state_file.parent / "split-tunnel-apps"
+        try:
+            directory_info = legacy_dir.lstat()
+        except FileNotFoundError:
+            return
+        except OSError as exc:
+            raise HelperError(f"Не удалось проверить каталог старых split-tunnel состояний: {exc}") from exc
+        if (not stat.S_ISDIR(directory_info.st_mode) or stat.S_ISLNK(directory_info.st_mode)
+                or directory_info.st_uid != self.euid() or directory_info.st_mode & 0o077):
+            raise HelperError("Каталог старых split-tunnel состояний имеет небезопасного владельца или права.")
+        if self.expected_uid is None:
+            raise HelperError("Для миграции старых scope требуется проверенный PKEXEC_UID.")
+
+        from services.multi_app_split_tunnel_privileged import (
+            MultiApplicationSplitTunnelHelper, state_path_for_scope,
+        )
+
+        legacy = MultiApplicationSplitTunnelHelper(
+            state_dir=legacy_dir, runner=self.runner, euid=self.euid,
+            owner_uid=self.euid, caller_uid=lambda: int(self.expected_uid),
+            which=self.which, cgroup_root=self.cgroup_root,
+        )
+        state_files = sorted(legacy_dir.glob("*.json"))
+        for state_path in state_files:
+            try:
+                metadata = state_path.lstat()
+            except OSError as exc:
+                raise HelperError(f"Не удалось проверить старое состояние {state_path.name}: {exc}") from exc
+            if (not stat.S_ISREG(metadata.st_mode) or stat.S_ISLNK(metadata.st_mode)
+                    or metadata.st_uid != self.euid() or metadata.st_mode & 0o077):
+                raise HelperError("Старый файл split-tunnel состояния имеет небезопасный тип, владельца или права.")
+            try:
+                payload = json.loads(state_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise HelperError(f"Старое split-tunnel состояние повреждено: {exc}") from exc
+            if (not isinstance(payload, dict)
+                    or payload.get("owner") != "adguard-vpn-desktop"
+                    or payload.get("uid") != self.expected_uid
+                    or not isinstance(payload.get("scope"), str)):
+                raise HelperError("Старое split-tunnel состояние не прошло проверку владельца и scope.")
+            scope = payload["scope"]
+            expected_path = state_path_for_scope(scope, legacy_dir, self.expected_uid)
+            if state_path != expected_path:
+                raise HelperError("Имя старого файла состояния не соответствует UID и systemd scope.")
+            try:
+                result = legacy.remove(scope=scope, allow_running=False)
+            except Exception as exc:
+                raise HelperError(
+                    f"Найден старый защищённый scope {scope}. Закройте соответствующее приложение "
+                    f"и повторите запуск; старые правила не изменены: {exc}"
+                ) from exc
+            if not isinstance(result, dict) or result.get("removed") is not True:
+                raise HelperError(f"Не подтверждено удаление старого scope {scope}.")
+
+        code, output = _run(["nft", "list", "tables"], runner=self.runner)
+        if code:
+            raise HelperError("Не удалось проверить оставшиеся старые nftables-таблицы: " + (output or "ошибка nft"))
+        orphaned = [
+            line.strip() for line in output.splitlines()
+            if re.fullmatch(r"table inet adguard_app_[A-Za-z0-9]+", line.strip())
+        ]
+        if orphaned:
+            raise HelperError(
+                "Обнаружены старые per-app nftables-таблицы без проверенного файла состояния; "
+                "они не изменены: " + ", ".join(orphaned[:5])
+            )
+
     def _exec(self, argv: list[str], input_text: str | None = None) -> None:
         code, output = _run(argv, input_text=input_text, runner=self.runner)
         if code:
