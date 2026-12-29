@@ -168,12 +168,21 @@ class SplitTunnelPrivilegedHelper:
                     self._lock_local.depth -= 1
                 return
             self.state_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            try:
+                parent_info = self.state_file.parent.lstat()
+            except OSError as exc:
+                raise HelperError(f"Не удалось проверить каталог блокировки: {exc}") from exc
+            if not stat.S_ISDIR(parent_info.st_mode) or stat.S_ISLNK(parent_info.st_mode) or parent_info.st_mode & 0o077:
+                raise HelperError("Каталог блокировки должен быть обычным закрытым каталогом с правами 0700.")
             lock_path = self.state_file.with_name(self.state_file.name + ".lock")
             flags = os.O_CREAT | os.O_RDWR
             if hasattr(os, "O_NOFOLLOW"):
                 flags |= os.O_NOFOLLOW
             try:
                 fd = os.open(lock_path, flags, 0o600)
+                lock_info = os.fstat(fd)
+                if not stat.S_ISREG(lock_info.st_mode):
+                    raise HelperError("Файл блокировки имеет небезопасный тип.")
                 os.fchmod(fd, 0o600)
                 fcntl.flock(fd, fcntl.LOCK_EX)
             except OSError as exc:
@@ -479,6 +488,15 @@ class SplitTunnelPrivilegedHelper:
         return False
 
 
+    def _reconcile_state(self, state: dict) -> dict:
+        """Complete an interrupted scope-chain transaction from durable intent."""
+        state = _normalise_state(state)
+        if state.get("phase") == "updating":
+            self._exec(["nft", "-f", "-"], self._render_output_chain(state, state["scopes"]))
+            state["phase"] = "active"
+            self._write_state(state)
+        return state
+
     def _render_output_chain(self, state: dict, scopes: list[dict]) -> str:
         lines = [f"flush chain inet {NFT_TABLE} {NFT_CHAIN}"]
         mark = hex(state["mark"])
@@ -551,7 +569,7 @@ class SplitTunnelPrivilegedHelper:
         state_raw = self._read_state()
         if state_raw is None:
             raise HelperError("Общая split-tunnel сессия ещё не создана.")
-        state = _normalise_state(state_raw)
+        state = self._reconcile_state(state_raw)
         if state.get("phase") != "active":
             raise HelperError("Общая split-tunnel сессия находится в незавершённом состоянии.")
         _validate(scope, level, state["table"], state["mark"], state["priority"])
@@ -590,13 +608,14 @@ class SplitTunnelPrivilegedHelper:
         state_raw = self._read_state()
         if state_raw is None:
             return {"removed": False, "count": 0}
-        state = _normalise_state(state_raw)
+        was_updating = state_raw.get("phase") == "updating"
+        state = self._reconcile_state(state_raw)
         _validate(scope, level, state["table"], state["mark"], state["priority"])
         _validate_cgroup_path(cgroup_path, scope, level)
         self._validate_requested_owner(cgroup_path)
         target = next((item for item in state["scopes"] if item["scope"] == scope), None)
         if target is None:
-            return {"removed": False, "count": len(state["scopes"])}
+            return {"removed": was_updating, "scope": scope, "count": len(state["scopes"])}
         if target["level"] != level or target["cgroup_path"] != cgroup_path:
             raise HelperError("Параметры удаляемого scope не совпадают с сохранённым состоянием.")
         remaining = [item for item in state["scopes"] if item["scope"] != scope]
