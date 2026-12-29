@@ -1,9 +1,8 @@
-"""Legacy single-scope helper and shared validators for process split tunneling.
+"""Shared, root-owned helper for concurrent per-application split-tunnel scopes.
 
-The installed pkexec entry point now uses
-:mod:`services.multi_app_split_tunnel_privileged` for independent concurrent
-application policies. This module remains for compatibility and its validated
-cgroup/state primitives; do not wire its single-scope main() back into the GUI.
+All protected scopes share one nftables output chain, fwmark, policy-routing
+rule and durable state file. The installed pkexec entry point invokes this
+module's fixed CLI; it never accepts arbitrary shell commands.
 """
 from __future__ import annotations
 
