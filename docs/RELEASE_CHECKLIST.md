@@ -393,3 +393,26 @@ Draft review: https://github.com/1919013/adguard-vpn-desktop/pull/24
   Telegram/D-Bus service is reused; record the result.
 - Status: reported by user on 2026-12-29; current branch code explicitly
   disables the launch button when `app.dbus_activatable` is true.
+
+
+### Applications tab — ChatGPT split-tunnel preflight rejects current CLI config
+
+- [ ] Investigate the reported ChatGPT launch error: split tunneling requires
+  CLI `Mode: TUN`, `Routing Mode: SCRIPT`, and `Change system DNS: on`.
+- [ ] Known prior user diagnostics showed routing mode `AUTO`; if still current,
+  this alone explains the rejection because `read_cli_split_tunnel_config()`
+  explicitly accepts only `SCRIPT`, even though ordinary whole-system VPN
+  operation in `AUTO` may be connected and working.
+- [ ] Do not weaken the fail-closed preflight or silently switch routing/DNS
+  settings. First inspect actual `adguardvpn-cli config show` output and the
+  CLI's supported configuration transitions for the installed version.
+- [ ] Improve the error to report each parsed/detected value separately and
+  identify the exact mismatch (including unrecognized output fields),
+  rather than presenting one generic combined message.
+- [ ] Provide a safe, simple UI path to the required TUN + SCRIPT + DNS-on
+  configuration, with clear handling of an active VPN session and rollback.
+- [ ] Verify ChatGPT launch and DNS/routing safety on Debian 13 after the
+  configuration is corrected.
+- Status: reported 2026-12-29; source confirms strict preflight parser. Earlier
+  user diagnostics recorded `AUTO`; current live configuration not yet
+  rechecked.
