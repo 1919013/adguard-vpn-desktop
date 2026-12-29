@@ -234,7 +234,6 @@ class SplitTunnelPrivilegedHelper:
             "owner": "adguard-vpn-desktop", "scope": scope, "level": level,
             "table": table, "mark": mark, "priority": priority,
             "cgroup_path": cgroup_path,
-            "cgroup_path": cgroup_path,
             "tunnel_interface": tunnel_interface, "dns_servers": dns_servers,
             "ip_rule": ip_add, "phase": "intent",
         }
