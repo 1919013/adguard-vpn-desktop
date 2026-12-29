@@ -88,17 +88,19 @@ class DesktopApplicationTests(unittest.TestCase):
             self.assertEqual(command[-4:], ["flatpak", "run", "com.google.Chrome", "--incognito"])
             self.assertIn("--scope", command)
 
-    def test_refuses_dbus_activation_for_scoped_launch(self):
+    def test_dbus_activatable_entry_uses_direct_exec_in_scoped_command(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "dbus.desktop").write_text(
                 "[Desktop Entry]\nType=Application\nName=DBus App\n"
-                "Exec=example-app\nDBusActivatable=true\n",
+                "Exec=/usr/bin/example-app --new-instance\nDBusActivatable=true\n",
                 encoding="utf-8",
             )
             app = discover_applications([root])[0]
-            with self.assertRaises(SplitTunnelError):
-                build_scoped_application_command(app)
+            self.assertTrue(app.dbus_activatable)
+            command = build_scoped_application_command(app)
+            self.assertIn("--scope", command)
+            self.assertEqual(command[-2:], ["/usr/bin/example-app", "--new-instance"])
 
     def test_custom_executable_path_requires_executable_file(self):
         from services.desktop_applications import custom_application_from_path

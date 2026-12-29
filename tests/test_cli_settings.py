@@ -8,6 +8,8 @@ from services.cli_settings import (
     CLISettingsError,
     RoutingModeController,
     route_script_status,
+    prepare_selected_app_route_script,
+    restore_original_route_script,
 )
 
 
@@ -55,9 +57,62 @@ class RoutingModeControllerTests(unittest.TestCase):
     def make_script(self, home):
         path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
         path.parent.mkdir(parents=True)
-        path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        path.write_text("#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\nip route add 128.0.0.0/1 dev $1\nip -6 route add 2000::/3 dev $1 || true\n", encoding="utf-8")
         path.chmod(0o700)
         return path
+
+    def test_prepare_selected_app_script_backs_up_stock_template_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+            path.parent.mkdir(parents=True)
+            stock = (
+                "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
+                "ip route add 128.0.0.0/1 dev $1\n"
+                "ip -6 route add 2000::/3 dev $1 || true\n"
+            )
+            path.write_text(stock, encoding="utf-8")
+            path.chmod(0o664)
+
+            result = prepare_selected_app_route_script(home)
+            backup = Path(result["backup_path"])
+            self.assertTrue(result["ready"])
+            self.assertTrue(result["adapted_for_selected_apps"])
+            self.assertEqual(backup.read_text(encoding="utf-8"), stock)
+            self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o755)
+            self.assertIn("selected-app-only routing", path.read_text(encoding="utf-8"))
+            self.assertEqual(path.read_text(encoding="utf-8").splitlines()[-1], "exit 0")
+
+            second = prepare_selected_app_route_script(home)
+            self.assertTrue(second["ready"])
+            self.assertEqual(backup.read_text(encoding="utf-8"), stock)
+
+    def test_prepare_selected_app_script_refuses_custom_script_without_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+            path.parent.mkdir(parents=True)
+            custom = "#!/bin/sh\nip route add 10.0.0.0/8 dev $1\n"
+            path.write_text(custom, encoding="utf-8")
+            path.chmod(0o755)
+            with self.assertRaises(CLISettingsError):
+                prepare_selected_app_route_script(home)
+            self.assertEqual(path.read_text(encoding="utf-8"), custom)
+            self.assertFalse(path.with_name(path.name + ".adguard-vpn-desktop.bak").exists())
+
+    def test_prepare_selected_app_script_refuses_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+            path.parent.mkdir(parents=True)
+            target = path.parent / "target.sh"
+            target.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            path.symlink_to(target)
+            with self.assertRaises((CLISettingsError, OSError)):
+                prepare_selected_app_route_script(home)
+            self.assertTrue(path.is_symlink())
+            self.assertEqual(target.read_text(encoding="utf-8"), "#!/bin/sh\nexit 0\n")
 
     def test_reads_current_mode_and_script_state(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -79,7 +134,7 @@ class RoutingModeControllerTests(unittest.TestCase):
                     cli.calls.append(list(args))
                     path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
                     path.parent.mkdir(parents=True)
-                    path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                    path.write_text("#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\nip route add 128.0.0.0/1 dev $1\nip -6 route add 2000::/3 dev $1 || true\n", encoding="utf-8")
                     path.chmod(0o700)
                     return 0, "created"
                 return cli(args, timeout=timeout)
@@ -91,6 +146,9 @@ class RoutingModeControllerTests(unittest.TestCase):
             self.assertTrue(result["preparation"]["disconnected_vpn"])
             self.assertTrue(result["preparation"]["created_route_script"])
             self.assertTrue(result["preparation"]["enabled_change_system_dns"])
+            self.assertTrue(result["preparation"]["adapted_route_script"])
+            self.assertTrue(Path(result["preparation"]["route_script_backup"]).is_file())
+            self.assertIn("selected-app-only routing", (home / ".local/share/adguardvpn-cli/setup_routes.sh").read_text())
             self.assertLess(cli.calls.index(["disconnect"]), cli.calls.index(["config", "set-change-system-dns", "on"]))
             self.assertLess(cli.calls.index(["config", "set-change-system-dns", "on"]), cli.calls.index(["config", "set-tun-routing-mode", "SCRIPT"]))
 
@@ -143,7 +201,7 @@ class RoutingModeControllerTests(unittest.TestCase):
                 if args == ["config", "create-route-script"]:
                     path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
                     path.parent.mkdir(parents=True)
-                    path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                    path.write_text("#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\nip route add 128.0.0.0/1 dev $1\nip -6 route add 2000::/3 dev $1 || true\n", encoding="utf-8")
                     path.chmod(0o700)
                     return 0, "Route script created"
                 return cli(args, timeout=timeout)
@@ -155,31 +213,53 @@ class RoutingModeControllerTests(unittest.TestCase):
             )
             self.assertTrue(Path(result["path"]).stat().st_mode & 0o100)
 
-    def test_create_route_script_falls_back_to_russian_documented_plural_command(self):
+    def test_timeout_after_file_creation_never_changes_permissions_or_content(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            calls = []
+            path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+
+            def runner(args, timeout=12):
+                calls.append(list(args))
+                if args == ["config", "create-route-script"]:
+                    path.parent.mkdir(parents=True)
+                    path.write_text(
+                        "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
+                        "ip route add 128.0.0.0/1 dev $1\n"
+                        "ip -6 route add 2000::/3 dev $1 || true\n",
+                        encoding="utf-8",
+                    )
+                    path.chmod(0o664)
+                    return 124, "Команда выполняется слишком долго."
+                return 2, "unexpected"
+
+            before = (
+                "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
+                "ip route add 128.0.0.0/1 dev $1\n"
+                "ip -6 route add 2000::/3 dev $1 || true\n"
+            )
+            with self.assertRaisesRegex(CLISettingsError, "оставлен без изменений"):
+                RoutingModeController(
+                    runner, home=home, dns_client=FakeDNSStatus()
+                ).create_route_script()
+            self.assertEqual(path.read_text(encoding="utf-8"), before)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o664)
+            self.assertEqual(calls, [["config", "create-route-script"]])
+
+    def test_timeout_without_file_does_not_retry_alternate_command(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             calls = []
 
             def runner(args, timeout=12):
                 calls.append(list(args))
-                if args == ["config", "create-route-script"]:
-                    return 2, "unknown command"
-                if args == ["config", "create-routes-script"]:
-                    path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
-                    path.parent.mkdir(parents=True)
-                    path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-                    path.chmod(0o700)
-                    return 0, "Route script created"
-                return 1, "unexpected command"
+                return 124, "timeout"
 
-            result = RoutingModeController(
-                runner, home=home, dns_client=FakeDNSStatus()
-            ).create_route_script()
-            self.assertTrue(result["ready"])
-            self.assertEqual(calls, [
-                ["config", "create-route-script"],
-                ["config", "create-routes-script"],
-            ])
+            with self.assertRaises(CLISettingsError):
+                RoutingModeController(
+                    runner, home=home, dns_client=FakeDNSStatus()
+                ).create_route_script()
+            self.assertEqual(calls, [["config", "create-route-script"]])
 
     def test_create_route_script_never_overwrites_existing_file(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -281,6 +361,121 @@ class RoutingModeControllerTests(unittest.TestCase):
             path.write_text("#!/bin/sh\n", encoding="utf-8")
             path.chmod(0o600)
             self.assertFalse(route_script_status(home)["ready"])
+
+
+    def test_route_script_status_rejects_symlink_without_following_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            parent = home / ".local/share/adguardvpn-cli"
+            parent.mkdir(parents=True)
+            target = parent / "target.sh"
+            target.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            target.chmod(0o700)
+            path = parent / "setup_routes.sh"
+            path.symlink_to(target)
+            result = route_script_status(home)
+            self.assertFalse(result["ready"])
+            self.assertIn("безопасно прочитать", result["reason"])
+            self.assertTrue(path.is_symlink())
+            self.assertEqual(target.read_text(encoding="utf-8"), "#!/bin/sh\nexit 0\n")
+
+    def test_route_script_status_rejects_fifo_without_blocking(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            parent = home / ".local/share/adguardvpn-cli"
+            parent.mkdir(parents=True)
+            path = parent / "setup_routes.sh"
+            os.mkfifo(path)
+            result = route_script_status(home)
+            self.assertFalse(result["ready"])
+            self.assertIn("обычным файлом", result["reason"])
+
+
+    def test_restore_original_route_script_restores_exact_mode_and_content(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+            path.parent.mkdir(parents=True)
+            stock = (
+                "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
+                "ip route add 128.0.0.0/1 dev $1\n"
+                "ip -6 route add 2000::/3 dev $1 || true\n"
+            )
+            path.write_text(stock, encoding="utf-8")
+            path.chmod(0o640)
+            prepared = prepare_selected_app_route_script(home)
+            self.assertTrue(prepared["restore_available"])
+            self.assertEqual(prepared["original_mode"], 0o640)
+            result = restore_original_route_script(home)
+            self.assertTrue(result["restored"])
+            self.assertEqual(result["original_mode"], 0o640)
+            self.assertEqual(path.read_text(encoding="utf-8"), stock)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+
+    def test_restore_refuses_legacy_backup_without_original_mode_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+            path.parent.mkdir(parents=True)
+            stock = (
+                "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
+                "ip route add 128.0.0.0/1 dev $1\n"
+                "ip -6 route add 2000::/3 dev $1 || true\n"
+            )
+            path.write_text("#!/bin/sh\n# Managed by ADGuard VPN Desktop: selected-app-only routing.\n# Keep the main routing table direct; cgroup policy routes selected apps.\nexit 0\n", encoding="utf-8")
+            path.chmod(0o755)
+            backup = path.with_name(path.name + ".adguard-vpn-desktop.bak")
+            backup.write_text(stock, encoding="utf-8")
+            backup.chmod(0o600)
+            before = path.read_bytes()
+            with self.assertRaisesRegex(CLISettingsError, "метаданные"):
+                restore_original_route_script(home)
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_restore_refuses_tampered_backup_metadata_without_mutating_script(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+            path.parent.mkdir(parents=True)
+            path.write_text(
+                "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
+                "ip route add 128.0.0.0/1 dev $1\n"
+                "ip -6 route add 2000::/3 dev $1 || true\n",
+                encoding="utf-8",
+            )
+            path.chmod(0o700)
+            prepare_selected_app_route_script(home)
+            metadata_path = path.with_name(path.name + ".adguard-vpn-desktop.bak.json")
+            metadata = __import__("json").loads(metadata_path.read_text(encoding="utf-8"))
+            metadata["original_mode"] = 0o7777
+            metadata_path.write_text(__import__("json").dumps(metadata), encoding="utf-8")
+            metadata_path.chmod(0o600)
+            before = path.read_bytes()
+            with self.assertRaises(CLISettingsError):
+                restore_original_route_script(home)
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_controller_restores_script_only_after_switching_to_auto_and_disconnect(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+            path.parent.mkdir(parents=True)
+            path.write_text(
+                "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
+                "ip route add 128.0.0.0/1 dev $1\n"
+                "ip -6 route add 2000::/3 dev $1 || true\n",
+                encoding="utf-8",
+            )
+            path.chmod(0o700)
+            prepare_selected_app_route_script(home)
+            cli = FakeCLI(mode="SCRIPT", connected=True)
+            result = RoutingModeController(cli, home=home, dns_client=FakeDNSStatus()).restore_route_script()
+            self.assertTrue(result["restored"])
+            self.assertEqual(result["routing_mode"], "AUTO")
+            self.assertFalse(cli.connected)
+            self.assertEqual(path.read_text(encoding="utf-8").splitlines()[0], "#!/bin/sh")
+            self.assertLess(cli.calls.index(["disconnect"]), cli.calls.index(["config", "set-tun-routing-mode", "AUTO"]))
+
 
 
 if __name__ == "__main__":

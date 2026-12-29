@@ -24,15 +24,23 @@ class VPNStatusWatcher:
         match = re.search(r"running on ([A-Za-z0-9_.:-]+)", clean, re.IGNORECASE)
         return match.group(1) if match and "Connected to " in clean else None
 
-    def start(self, expected_interface: str):
+    def start(self, expected_interface: str, health_check: Callable[[], bool] | None = None):
         cancelled = threading.Event()
         stopped = threading.Event()
+
+        def healthy() -> bool:
+            if health_check is None:
+                return True
+            try:
+                return health_check() is True
+            except Exception:
+                return False
 
         def monitor():
             while not stopped.wait(self.interval):
                 code, output = self.runner(["status"], timeout=8)
                 current = self._active_interface(code, output)
-                if current != expected_interface:
+                if current != expected_interface or not healthy():
                     cancelled.set()
                     stopped.set()
                     return
@@ -42,7 +50,7 @@ class VPNStatusWatcher:
         )
         # Check once synchronously before the application is released.
         code, output = self.runner(["status"], timeout=8)
-        if self._active_interface(code, output) != expected_interface:
+        if self._active_interface(code, output) != expected_interface or not healthy():
             cancelled.set()
             stopped.set()
         else:

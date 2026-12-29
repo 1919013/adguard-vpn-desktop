@@ -41,6 +41,21 @@ def _default_via(route: dict[str, Any], tunnel: str, table: int) -> bool:
     )
 
 
+def _is_main_table(route: dict[str, Any]) -> bool:
+    table = route.get("table", "main")
+    return table in (None, "main", 254, "254")
+
+
+def _is_default_route(route: dict[str, Any], family: int) -> bool:
+    destination = route.get("dst", "default")
+    return destination in ("default", "0.0.0.0/0" if family == 4 else "::/0")
+
+
+def _is_main_tunnel_route(route: dict[str, Any], tunnel: str) -> bool:
+    """Any main-table route through TUN can capture some unselected traffic."""
+    return _is_main_table(route) and route.get("dev") == tunnel
+
+
 def _numeric_table(value: str) -> int | None:
     try:
         number = int(value)
@@ -107,6 +122,68 @@ def build_split_tunnel_plan(
             reasons.append(
                 f"В таблице VPN {table} не найден IPv6 default route через интерфейс {tunnel}."
             )
+
+    # A policy rule without an app-specific mark must never select a
+    # routing table that contains a TUN route: it would also capture
+    # unselected processes. Check every TUN-bearing table, not just the
+    # table containing the TUN default route.
+    tunnel_route_tables = {
+        str(route.get("table", "main"))
+        for route in (*snapshot.ipv4_routes, *snapshot.ipv6_routes)
+        if tunnel and route.get("dev") == tunnel
+        and not _is_main_table(route)
+    }
+    for rule in snapshot.rules:
+        target_table = rule.get("table", rule.get("lookup"))
+        if str(target_table) in tunnel_route_tables and rule.get("fwmark") is None:
+            reasons.append(
+                f"Обнаружено немаркированное ip rule для таблицы {target_table}, "
+                "содержащей маршрут через TUN; оно может отправлять трафик "
+                "невыбранных приложений в VPN."
+            )
+
+    if tunnel:
+        for family, routes in ((4, snapshot.ipv4_routes), (6, snapshot.ipv6_routes)):
+            tunnel_routes = [
+                route for route in routes
+                if _is_main_tunnel_route(route, tunnel)
+            ]
+            if tunnel_routes:
+                destinations = sorted({
+                    str(route.get("dst", "default")) for route in tunnel_routes
+                })
+                reasons.append(
+                    f"Основная таблица IPv{family} содержит маршрут(ы) {', '.join(destinations)} "
+                    f"через {tunnel}. Даже узкий маршрут может отправить часть трафика; "
+                    "невыбранные приложения также могут попасть в VPN. Для режима "
+                    "«VPN только для выбранных приложений» маршруты через TUN в основной "
+                    "таблице запрещены."
+                )
+            main_defaults = [
+                route for route in routes
+                if _is_main_table(route) and _is_default_route(route, family)
+            ]
+            direct_default = any(
+                bool(route.get("dev")) and route.get("dev") != tunnel
+                for route in main_defaults
+            )
+            blocked_default = any(
+                str(route.get("type", "")).casefold() in {"unreachable", "blackhole", "prohibit"}
+                for route in main_defaults
+            )
+            # On hosts without a physical IPv6 default, leaving the main table
+            # without an IPv6 default is fail-closed: unselected IPv6 cannot
+            # fall through to the VPN table because unmarked VPN-table rules
+            # are rejected above. Selected apps still use the verified VPN v6
+            # default via their private fwmark rule.
+            no_ipv6_default = family == 6 and not main_defaults
+            if not (direct_default or blocked_default or no_ipv6_default):
+                reasons.append(
+                    f"Не подтверждён безопасный IPv{family} маршрут по умолчанию в основной "
+                    "таблице: нужен прямой маршрут, явный unreachable/blackhole либо "
+                    "для IPv6 — отсутствие default route. Невыбранный трафик не должен "
+                    "попадать в VPN."
+                )
 
     if not dns_policy_ready:
         reasons.append(

@@ -9,10 +9,17 @@ the policy applies to the app and its child processes rather than only to the
 desktop launcher.
 
 A second concurrent instance of the same desktop application is refused.
-Already-running applications and D-Bus-activatable applications are also refused:
-the session bus could otherwise hand the request to a process outside the
-protected cgroup. Flatpak apps are supported only when they can be started as a
-new scoped process; real Flatpak acceptance is still required.
+Already-running applications are refused because a single-instance app could
+forward the request to a process outside the protected cgroup. For entries
+marked `DBusActivatable=true`, the launcher deliberately executes the parsed
+desktop-entry `Exec` argv directly as the gated scope's child; it does not send
+an activation request to the session bus. The process is held by the gate worker
+until the per-app cgroup and routing rules have been verified, then execs the
+application in place. This avoids the session bus choosing an out-of-scope
+process. If the app's direct `Exec` itself forwards to an existing process, the
+already-running check must catch that process or the app must remain unsupported.
+Flatpak apps are supported only when they can be started as a new scoped
+process; real Flatpak acceptance is still required.
 
 ## Per-application routing model
 
@@ -31,9 +38,14 @@ For every protected application, the runtime:
    nftables table marks packets from that cgroup; a matching `ip rule` sends
    those packets to the verified AdGuard VPN route table.
 7. Installs an output guard that drops marked packets if they try to leave
-   through an interface other than the active VPN TUN. Only after the helper
-   independently verifies the live nftables and policy-routing objects does
-   the launch gate release the application process.
+   through an interface other than the active VPN TUN. Loopback is allowed
+   for local IPC and local services, but UDP/TCP DNS and DoT/DoQ ports 53/853
+   on loopback are dropped before that exception. The helper verifies the
+   ordering of all these rules. The DNS health check is repeated while the app
+   runs, so a resolver change to a local stub also cancels the protected
+   session rather than silently moving DNS outside the app cgroup.
+   Only after the helper independently verifies the live nftables and
+   policy-routing objects does the launch gate release the application process.
 
 Every application owns its own nftables table, fwmark, policy rule and root-owned
 state file. Different apps therefore coexist without overwriting one another.
@@ -42,11 +54,34 @@ continues running and its traffic returns to the ordinary system route. When an
 app exits, its exact policy is cleaned up. A failed cleanup retains the state
 needed for a safe retry rather than deleting an uncertain record.
 
-The per-application DNS check is read-only. The cgroup mark covers packets
-created by the protected process, including its direct DNS traffic. A local
-DNS-stub/forwarder is refused by the current DNS preflight because its upstream
-requests would originate outside the app's cgroup and could not be attributed
-safely to the selected application.
+The per-application DNS check is read-only: it verifies that the active resolver
+matches the CLI-configured upstream and refuses local DNS stubs whose upstream
+queries would originate outside the app cgroup. It deliberately does not require
+the system-wide route to the DNS server to use TUN. The app's cgroup mark routes
+its DNS packets through the VPN table, and the privileged output guard drops
+marked packets if they try to leave through another interface.
+
+For the "VPN only for selected apps" policy, the planner verifies that the
+main routing table retains direct IPv4 and IPv6 default routes and contains no
+route through the AdGuard TUN at all. This is intentionally stricter than only
+rejecting broad routes such as 0.0.0.0/1, 128.0.0.0/1 or 2000::/3: even a narrow
+main-table route through TUN would send some destinations from unselected
+applications into the VPN. A global, unmarked policy rule targeting any
+routing table that contains a route through the AdGuard TUN is also rejected,
+not only rules targeting the table with the TUN default. IPv4 requires a verified direct default
+(or an explicit unreachable/blackhole default). For IPv6, a verified direct
+default is accepted; an explicit unreachable/blackhole default is accepted;
+and a completely absent main-table IPv6 default is also safe because
+unselected IPv6 has no fallback route. Selected applications still use the
+separately verified VPN-table IPv6 default via their per-app fwmark rule.
+This does not create or modify any system route. A local DNS-stub/forwarder is
+refused by the current DNS preflight because its upstream requests would
+originate outside the app's cgroup and could not be attributed safely to the
+selected application.
+
+This strictness follows the include/exclude distinction documented by other
+Linux clients: the route policy must define the fate of all unselected traffic,
+not merely the presence of a protected application's route.
 
 ## System-wide AUTO versus selected-app SCRIPT
 
@@ -59,15 +94,20 @@ user-defined routing. They are different routing models:
   system traffic is handled. The desktop wrapper adds marked policy rules for
   selected app scopes.
 
-The Applications tab now provides explicit, confirmed AUTO and SCRIPT controls.
+The Applications tab provides explicit, confirmed AUTO and SCRIPT controls.
 The wrapper never changes modes automatically as a side effect of launching an
-application. Before setting SCRIPT it requires the configured VPN mode to be TUN,
-`Change system DNS: on`, and an existing non-empty executable
-`~/.local/share/adguardvpn-cli/setup_routes.sh` with a supported /bin/sh shebang
-and valid shell syntax. It inspects the script without executing, creating or
-editing it. Mode changes are refused while the VPN is connected or a protected
-application session remains active; after a confirmed change the user reconnects
-manually. Returning to AUTO is also explicit and confirmed.
+application. The explicit **Prepare SCRIPT** action requires TUN and
+`Change system DNS: on`, disconnects the VPN, and prepares the route script.
+If the file exactly matches the known stock CLI template, the wrapper first
+creates an exclusive mode-0600 backup
+`setup_routes.sh.adguard-vpn-desktop.bak`, then atomically replaces the stock
+full-tunnel route commands with a small no-op script. This leaves the main route
+table direct; the cgroup/nftables policy sends only selected application traffic
+through the AdGuard VPN route table. Unknown/custom scripts are never rewritten.
+If CLI creation times out, the file is left untouched; a later explicit
+preparation can adapt it only if it exactly matches the known stock template.
+Mode changes are refused while a protected application session remains active;
+after preparation the user reconnects manually. Returning to AUTO is also explicit and confirmed.
 
 AUTO already routes all apps, so adding per-app marks on top of it would not
 provide selected-app-only behavior. The user must deliberately choose SCRIPT
@@ -92,12 +132,38 @@ The Linux CLI's documented native Exclusions feature manages domain lists; the
 per-process routing described here is implemented by this desktop wrapper using
 Linux cgroups, nftables and policy routing. Do not confuse the two features.
 
+## macOS behavior parity and current Linux limits
+
+AdGuard VPN for macOS exposes application and website routing as independent
+choices. This Linux wrapper currently implements only the **inclusive
+application-routing primitive** ("VPN only for selected apps"). It is not yet
+full feature parity:
+
+- The selected-app list is persistent, but an app must be launched from this
+  GUI's protected-launch action. A pre-existing process is refused; it is not
+  silently migrated after it has already sent traffic.
+- D-Bus-activatable desktop entries are started by direct `Exec` argv inside
+  the gated systemd scope, not through session-bus activation. Existing
+  instances remain refused to prevent single-instance handoff outside the
+  scope. Apps whose direct `Exec` still delegates to an existing process need
+  app-specific acceptance or must remain unsupported.
+- Domain exclusions are managed separately through the official CLI's General
+  exclusions. They are not yet a second, independent per-app website policy
+  equivalent to the macOS app/site matrix.
+- The inverse application policy ("VPN for all apps except selected") is not
+  implemented. It requires a separate system-wide process-classification and
+  fail-closed design; it must not be represented as a UI-only mode switch.
+
+These limitations must remain visible in Help and the release checklist until
+the corresponding behavior has real Debian acceptance tests.
+
 ## Application catalog and persistence
 
 `services/desktop_applications.py` scans system and per-user desktop-entry
 locations, including Flatpak exports. It honours hidden entries and user-level
 overrides, parses `Exec` into argv without invoking a shell, identifies Flatpak
-launchers and flags D-Bus-activatable entries. Custom paths must point to an
+launchers and records D-Bus-activatable entries so they can be started through
+their direct `Exec` command inside the gated scope. Custom paths must point to an
 existing executable file.
 
 `services/application_selection.py` stores selected desktop IDs and custom
@@ -137,3 +203,17 @@ Required manual verification on Debian 13/Cinnamon:
 
 Do not mark multi-application routing production-ready until these live tests
 pass on the target Debian installation.
+
+
+## Third-party implementation review — 2026-12-28
+
+The Linux implementation was compared with two independent projects:
+
+- `byway` (MIT): cgroup-v2 process membership, nftables marking, fwmark policy routing, proc-connector monitoring, subscribe-then-scan startup, periodic reconciliation and route monitoring.
+- `wgsplit` (GPL-2.0): privileged routing daemon separated from its UI by a Unix-socket API, with inclusive and exclusive policy concepts.
+
+For the current inclusive/selected-app mode, keep the existing transient systemd-scope approach rather than adopting a global process watcher: the app is placed in its cgroup before its first network operation, and descendants inherit the scope. Moving a process after observing an exec event can leak its initial packets before the move. The byway proc-connector/reconciler techniques are candidates for the future inverse policy, but that policy needs a separate design because it must classify ordinary processes by default and handle system services, session services, D-Bus activation, process races and daemon restarts.
+
+Reliability items derived from the review: reconcile only explicitly owned nftables/policy objects; detect route changes; recover from missed process events if a watcher is introduced; verify exact live state before releasing a process; and test cleanup/recovery after app exit, helper crash, VPN reconnect and reboot. Never copy fixed interface/table/mark assumptions from examples: discover AdGuard's active TUN and route table each time. No third-party source code or daemon is currently incorporated; the MIT and GPL-2.0 licensing distinction is recorded in `docs/REFERENCE_SOURCES.md`.
+
+This review does not change the runtime acceptance status. The mode remains unverified on the target Debian 13 machine until real IPv4, IPv6, DNS and UDP/QUIC traffic tests pass.

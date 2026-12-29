@@ -7,7 +7,7 @@ from services.dns_leak_guard import DNSLeakGuard
 
 
 class DNSLeakGuardTests(unittest.TestCase):
-    def test_ready_only_when_cli_and_system_dns_match_and_route_over_tun(self):
+    def test_ready_when_cli_and_system_dns_match_even_with_direct_main_route(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             cli = root / "cli-resolv.conf"
@@ -15,13 +15,16 @@ class DNSLeakGuardTests(unittest.TestCase):
             cli.write_text("nameserver 46.243.231.30\nnameserver 46.243.231.31\n")
             active.write_text("nameserver 46.243.231.30\nnameserver 46.243.231.31\n")
 
+            calls = []
             def runner(argv, timeout=8):
-                return 0, '[{"dst":"46.243.231.30","dev":"tun0"}]' if argv[-1] == "46.243.231.30" else '[{"dst":"46.243.231.31","dev":"tun0"}]'
+                calls.append(argv)
+                return 0, '[{"dev":"enp1s0"}]'
 
             guard = DNSLeakGuard(runner=runner, resolv_conf=active, cli_resolv_conf=cli)
             result = guard.inspect("tun0")
             self.assertTrue(result["ready"], result["reasons"])
             self.assertEqual(set(result["servers"]), {"46.243.231.30", "46.243.231.31"})
+            self.assertEqual(calls, [])
 
     def test_refuses_mismatched_system_resolver(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -38,20 +41,21 @@ class DNSLeakGuardTests(unittest.TestCase):
             self.assertFalse(result["ready"])
             self.assertTrue(any("не совпадают" in reason for reason in result["reasons"]))
 
-    def test_refuses_dns_route_outside_tunnel(self):
+    def test_does_not_reject_global_direct_route_for_app_scoped_dns(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             cli = root / "cli-resolv.conf"
             active = root / "resolv.conf"
             cli.write_text("nameserver 46.243.231.30\n")
             active.write_text("nameserver 46.243.231.30\n")
+            calls = []
             guard = DNSLeakGuard(
-                runner=lambda argv, timeout=8: (0, '[{"dev":"enp1s0"}]'),
+                runner=lambda argv, timeout=8: calls.append(argv) or (0, '[{"dev":"enp1s0"}]'),
                 resolv_conf=active, cli_resolv_conf=cli,
             )
             result = guard.inspect("tun0")
-            self.assertFalse(result["ready"])
-            self.assertTrue(any("не подтверждён через tun0" in reason for reason in result["reasons"]))
+            self.assertTrue(result["ready"], result["reasons"])
+            self.assertEqual(calls, [])
 
     def test_refuses_loopback_stub_resolver(self):
         with tempfile.TemporaryDirectory() as tmp:

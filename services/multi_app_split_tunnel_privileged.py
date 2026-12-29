@@ -254,6 +254,15 @@ class MultiApplicationSplitTunnelHelper:
             f"add chain inet {nft_table} app_output {{ type route hook output priority mangle; policy accept; }}",
             f"add rule inet {nft_table} app_output socket cgroupv2 level {level} {scope} meta mark set {hex(mark)}",
             f"add chain inet {nft_table} app_guard {{ type filter hook output priority filter; policy accept; }}",
+            # Local DNS stubs would forward outside this cgroup. Block the
+            # standard DNS and DoT/DoQ ports on loopback before allowing other
+            # local IPC/services.
+            f'add rule inet {nft_table} app_guard meta mark {hex(mark)} oifname "lo" udp dport 53 drop',
+            f'add rule inet {nft_table} app_guard meta mark {hex(mark)} oifname "lo" tcp dport 53 drop',
+            f'add rule inet {nft_table} app_guard meta mark {hex(mark)} oifname "lo" udp dport 853 drop',
+            f'add rule inet {nft_table} app_guard meta mark {hex(mark)} oifname "lo" tcp dport 853 drop',
+            # Loopback is local IPC, not a VPN bypass.
+            f'add rule inet {nft_table} app_guard meta mark {hex(mark)} oifname "lo" accept',
             f'add rule inet {nft_table} app_guard meta mark {hex(mark)} oifname != "{tunnel_interface}" drop',
             "",
         ])
@@ -328,10 +337,30 @@ class MultiApplicationSplitTunnelHelper:
         ):
             return False
         code, guard_text = _run(["nft", "list", "chain", "inet", nft_table, "app_guard"], runner=self.runner)
-        if code or not re.search(
+        if code:
+            return False
+        guard_compact = " ".join(guard_text.split())
+        local_dns_drops = [
+            re.search(
+                rf'meta mark 0x0*{mark:x} oifname "lo" {protocol} dport {port} drop',
+                guard_compact,
+            )
+            for protocol, port in (
+                ("udp", 53), ("tcp", 53), ("udp", 853), ("tcp", 853)
+            )
+        ]
+        loopback_allow = re.search(
+            rf'meta mark 0x0*{mark:x} oifname "lo" accept', guard_compact
+        )
+        non_tunnel_drop = re.search(
             rf'meta mark 0x0*{mark:x} oifname != "{re.escape(tunnel_interface)}" drop',
-            " ".join(guard_text.split()),
-        ):
+            guard_compact,
+        )
+        if (any(match is None for match in local_dns_drops)
+                or loopback_allow is None or non_tunnel_drop is None):
+            return False
+        if (max(match.start() for match in local_dns_drops) >= loopback_allow.start()
+                or loopback_allow.start() >= non_tunnel_drop.start()):
             return False
         code, rules_text = _run(["ip", "-j", "rule", "show"], runner=self.runner)
         if code:
@@ -340,13 +369,36 @@ class MultiApplicationSplitTunnelHelper:
             rules = json.loads(rules_text or "[]")
         except json.JSONDecodeError:
             return False
-        return any(
-            isinstance(rule, dict)
-            and str(rule.get("priority", "")) == str(priority)
-            and str(rule.get("fwmark", "")).split("/")[0].lower() == hex(mark)
-            and str(rule.get("table", rule.get("lookup", ""))) == str(table)
-            for rule in rules
-        )
+        # Verify the complete selector, not just the fwmark's value. An
+        # accidentally broadened mask (for example /0xff000000) would also
+        # match unrelated applications and could route their traffic through
+        # this app's VPN table. Any overlapping foreign selector is therefore
+        # a hard failure, even if our exact rule is also present.
+        exact_matches = 0
+        for rule in rules:
+            if not isinstance(rule, dict):
+                return False
+            raw = rule.get("fwmark")
+            if raw is None:
+                continue
+            try:
+                value_text, _, mask_text = str(raw).partition("/")
+                value = int(value_text, 0)
+                mask = int(mask_text, 0) if mask_text else 0xFFFFFFFF
+            except (TypeError, ValueError):
+                return False
+            if (mark & mask) != (value & mask):
+                continue
+            exact = (
+                str(rule.get("priority", "")) == str(priority)
+                and value == mark
+                and mask == 0xFFFFFFFF
+                and str(rule.get("table", rule.get("lookup", ""))) == str(table)
+            )
+            if not exact:
+                return False
+            exact_matches += 1
+        return exact_matches == 1
 
     def remove(self, *, scope: str, allow_running: bool = False) -> dict:
         if self.euid() != 0:

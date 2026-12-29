@@ -1,6 +1,8 @@
 """DNS provider selection and temporary NetworkManager DNS controls."""
 from __future__ import annotations
 
+from services.copyable_messages import make_messages_copyable
+
 import ipaddress
 import os
 import re
@@ -411,6 +413,7 @@ def build_dns_tab(client=None):
             buttons=Gtk.ButtonsType.CANCEL,
             text=title,
         )
+        make_messages_copyable(dialog)
         dialog.format_secondary_text(detail)
         dialog.add_button("Продолжить", Gtk.ResponseType.OK)
         response = dialog.run()

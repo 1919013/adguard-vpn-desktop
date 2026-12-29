@@ -131,6 +131,122 @@ class MultiApplicationSplitTunnelTests(unittest.TestCase):
             self.assertEqual(runner.tables, {})
             self.assertEqual(runner.rules, [])
 
+    def test_loopback_is_allowed_before_non_tunnel_egress_drop(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cgroups = root / "cgroup"
+            cgroups.mkdir()
+            scope = "app-loopback.scope"
+            cgroup_path = self._cgroup(cgroups, scope)
+            runner = FakeRunner()
+            helper = MultiApplicationSplitTunnelHelper(
+                state_dir=root / "state", runner=runner, euid=lambda: 0,
+                owner_uid=os.getuid, caller_uid=lambda: 1000,
+                which=lambda name: "/usr/sbin/nft", cgroup_root=cgroups,
+            )
+            result = helper.apply(
+                scope=scope, level=5, table=880, cgroup_path=cgroup_path,
+                tunnel_interface="tun0", dns_servers=["46.243.231.30"],
+                mark=0xAD123456, priority=1061,
+            )
+            batch = runner.tables[result["nft_table"]]
+            dns_drops = [
+                batch.index(f'oifname "lo" {protocol} dport {port} drop')
+                for protocol, port in (("udp", 53), ("tcp", 53), ("udp", 853), ("tcp", 853))
+            ]
+            loopback = batch.index('oifname "lo" accept')
+            drop = batch.index('oifname != "tun0" drop')
+            self.assertLess(max(dns_drops), loopback)
+            self.assertLess(loopback, drop)
+            self.assertTrue(helper.verify_active(
+                scope=scope, level=5, table=880, cgroup_path=cgroup_path,
+                tunnel_interface="tun0", dns_servers=["46.243.231.30"],
+                mark=0xAD123456, priority=1061,
+            ))
+            runner.tables[result["nft_table"]] = batch.replace(
+                f'add rule inet {result["nft_table"]} app_guard meta mark 0xad123456 oifname "lo" udp dport 53 drop\n',
+                "",
+            )
+            self.assertFalse(helper.verify_active(
+                scope=scope, level=5, table=880, cgroup_path=cgroup_path,
+                tunnel_interface="tun0", dns_servers=["46.243.231.30"],
+                mark=0xAD123456, priority=1061,
+            ))
+            runner.tables[result["nft_table"]] = batch.replace(
+                f'add rule inet {result["nft_table"]} app_guard meta mark 0xad123456 oifname "lo" accept\n',
+                "",
+            )
+            self.assertFalse(helper.verify_active(
+                scope=scope, level=5, table=880, cgroup_path=cgroup_path,
+                tunnel_interface="tun0", dns_servers=["46.243.231.30"],
+                mark=0xAD123456, priority=1061,
+            ))
+
+    def test_verify_rejects_broadened_fwmark_mask(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cgroups = root / "cgroup"
+            cgroups.mkdir()
+            scope = "app-mask.scope"
+            cgroup_path = self._cgroup(cgroups, scope)
+            runner = FakeRunner()
+            helper = MultiApplicationSplitTunnelHelper(
+                state_dir=root / "state", runner=runner, euid=lambda: 0,
+                owner_uid=os.getuid, caller_uid=lambda: 1000,
+                which=lambda name: "/usr/sbin/nft", cgroup_root=cgroups,
+            )
+            helper.apply(
+                scope=scope, level=5, table=880, cgroup_path=cgroup_path,
+                tunnel_interface="tun0", dns_servers=["46.243.231.30"],
+                mark=0xAD123456, priority=1061,
+            )
+            self.assertTrue(helper.verify_active(
+                scope=scope, level=5, table=880, cgroup_path=cgroup_path,
+                tunnel_interface="tun0", dns_servers=["46.243.231.30"],
+                mark=0xAD123456, priority=1061,
+            ))
+            runner.rules[0]["fwmark"] = "0xad123456/0xff000000"
+            self.assertFalse(helper.verify_active(
+                scope=scope, level=5, table=880, cgroup_path=cgroup_path,
+                tunnel_interface="tun0", dns_servers=["46.243.231.30"],
+                mark=0xAD123456, priority=1061,
+            ))
+
+    def test_verify_rejects_duplicate_or_overlapping_fwmark_rules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cgroups = root / "cgroup"
+            cgroups.mkdir()
+            scope = "app-overlap.scope"
+            cgroup_path = self._cgroup(cgroups, scope)
+            runner = FakeRunner()
+            helper = MultiApplicationSplitTunnelHelper(
+                state_dir=root / "state", runner=runner, euid=lambda: 0,
+                owner_uid=os.getuid, caller_uid=lambda: 1000,
+                which=lambda name: "/usr/sbin/nft", cgroup_root=cgroups,
+            )
+            helper.apply(
+                scope=scope, level=5, table=880, cgroup_path=cgroup_path,
+                tunnel_interface="tun0", dns_servers=["46.243.231.30"],
+                mark=0xAD123456, priority=1061,
+            )
+            runner.rules.append(dict(runner.rules[0]))
+            self.assertFalse(helper.verify_active(
+                scope=scope, level=5, table=880, cgroup_path=cgroup_path,
+                tunnel_interface="tun0", dns_servers=["46.243.231.30"],
+                mark=0xAD123456, priority=1061,
+            ))
+            runner.rules.pop()
+            runner.rules.append({
+                "priority": "1050", "fwmark": "0xad000000/0xff000000",
+                "table": "881",
+            })
+            self.assertFalse(helper.verify_active(
+                scope=scope, level=5, table=880, cgroup_path=cgroup_path,
+                tunnel_interface="tun0", dns_servers=["46.243.231.30"],
+                mark=0xAD123456, priority=1061,
+            ))
+
     def test_state_and_removal_are_bound_to_requesting_user(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

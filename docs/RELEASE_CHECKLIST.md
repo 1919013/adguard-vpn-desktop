@@ -1477,44 +1477,20 @@ This is a development package, not a production release. PR #21 remains open,
 unmerged, and untagged; the package has not been installed on the user's PC.
 
 
-### Applications tab — D-Bus-activated applications are not yet supported safely (Telegram observed; broader compatibility to investigate, 2026-12-23)
+### Applications tab — D-Bus-capable applications: direct Exec launch (Telegram observed; manual acceptance pending)
 
-The user tested Telegram from the Applications tab in development version 0.2.23. Do not treat this as a Telegram-only defect: other native, Flatpak or desktop applications may also use D-Bus activation, single-instance forwarding, desktop portals or another indirect launch mechanism.
-The wrapper displayed: “Запуск отменён. Приложение использует D-Bus activation;
-запуск в отдельной cgroup пока запрещён.” This is a deliberate fail-closed
-guard: a D-Bus-activated process may be started by the desktop/session service
-outside the transient systemd scope that carries the per-application VPN
-routing policy. Simply removing the guard could launch Telegram without the
-promised VPN routing.
+The user reported the Telegram refusal in 0.2.23. The old blanket guard has been replaced with a safer direct-launch path: entries with `DBusActivatable=true` are not activated through the session bus. Their parsed desktop-entry `Exec` argv is passed to the existing gated launcher, which starts a worker in the per-app systemd scope, applies and verifies the cgroup routing policy, and only then execs the application in place. This means the D-Bus broker does not choose the process or place it outside the scope.
 
-- [x] Record the exact Telegram launch refusal observed on Debian 13/Cinnamon.
-- [x] Confirm that the current implementation refuses this unsupported launch
-  path rather than silently starting Telegram outside the protected cgroup.
-- [x] Add a regression test proving a D-Bus-activatable application is refused
-  before any per-app VPN policy is installed and that the temporary session
-  record is cleaned up.
-- [ ] Investigate the actual Telegram desktop entry, D-Bus service activation
-  metadata and systemd user-unit integration on the target Debian 13 system.
-- [ ] Design a safe D-Bus activation path that guarantees the activated process
-  and all relevant child processes enter the intended per-app cgroup before
-  network access is possible; do not rely only on the initial client process
-  being inside the scope.
-- [ ] Check whether a supported systemd user service/scope or application-
-  specific launch override can provide that guarantee without modifying
-  vendor-owned desktop/service files or breaking normal desktop activation.
-- [ ] Preserve fail-closed behavior for applications whose D-Bus activation
-  cannot be safely contained. Never remove the guard as a workaround.
-- [ ] Add automated tests for D-Bus-activated apps, already-running instances,
-  activation races, child-process/cgroup membership and cleanup after exit.
-- [ ] Manually verify Telegram on Debian 13/Cinnamon: successful protected
-  launch, cgroup membership before network use, traffic routed through VPN,
-  stop/exit cleanup, ordinary unprotected launch and concurrent app sessions.
-- [ ] Update Help and the Applications-tab diagnostic to explain which launch
-  methods are supported and why an unsupported D-Bus activation is refused.
+- [x] Remove the blanket runtime refusal for `DBusActivatable=true` entries while retaining the existing-instance guard.
+- [x] Keep the fail-closed launch gate: the application command is not exec'd until its cgroup membership and per-app nftables/ip rule policy have been independently verified.
+- [x] Keep direct argv execution without a shell; preserve desktop-entry arguments and Flatpak launch argv.
+- [x] Add regression tests proving a D-Bus-capable desktop entry builds a scoped direct-Exec command and passes runtime preflight rather than failing on the metadata flag.
+- [x] Update in-app Help, browser Help, troubleshooting and process design documentation.
+- [ ] Inspect the actual Telegram desktop entry and its executable behavior on Debian 13/Cinnamon; verify the direct `Exec` command does not forward to an existing process outside the scope.
+- [ ] Manually verify Telegram launch, cgroup membership, traffic over VPN, normal unprotected launch, stop/exit cleanup, and concurrency with another selected app.
+- [ ] Keep apps whose `Exec` command delegates to an existing D-Bus-owned process unsupported until their complete process tree is demonstrably contained.
 
-Acceptance criterion: Telegram is reported as VPN-protected only when its
-D-Bus-activated process tree is demonstrably inside the correct per-app cgroup
-and traffic tests confirm routing. Until then, the safe refusal remains in place.
+Acceptance criterion: Telegram is reported as protected only after live Debian testing confirms the application process and relevant descendants remain inside the per-app cgroup and traffic tests confirm routing. The old blanket metadata refusal is removed, but this is not yet a claim that Telegram has passed live acceptance.
 
 ### Applications tab — message/output area too short and mouse scrolling unavailable (manual test, 2026-12-23)
 
@@ -1784,3 +1760,252 @@ Acceptance criterion: the application opens normally on Debian 13/Cinnamon; buil
 - [ ] Install and launch the exact package on Debian 13/Cinnamon; verify no startup traceback and that Polkit appears only for privileged actions.
 - [ ] Complete the remaining real-system acceptance items in this checklist. CI and package inspection do not prove DNS, routing, split-tunnel, backup/restore or desktop integration behavior.
 - [ ] Do not merge PR #21 or create a release tag without separate explicit approval.
+
+
+## AdGuard VPN for macOS — reference model for application split tunneling (2026-12-28)
+
+Research completed and sources recorded in `docs/REFERENCE_SOURCES.md`. The official AdGuard VPN macOS client exposes application and website exclusions in one
+Exclusions section. App and website modes are independent. For each category the user
+can choose either:
+- VPN everywhere except listed apps/sites (General mode); or
+- VPN only for listed apps/sites (Selective mode).
+
+The app list is the *exclusion/include list* for the selected mode. AdGuard also offers
+predefined service categories, domain lists, import/export of exclusion lists, and
+automatically adds browsers to the app list under specific first-run/selective-mode
+conditions. The product documentation warns that excluding a browser bypasses VPN for
+all sites opened in that browser, and selective app mode does not automatically protect
+a browser unless it is explicitly included. These are UX and semantics references,
+not evidence that the macOS routing implementation can be copied to Linux.
+
+### Required Linux product behavior
+
+- [ ] Replace the confusing low-level AUTO/SCRIPT-first presentation with a user-facing
+  **Приложения и исключения** model: app list + clear mode selector (VPN for all except
+  listed / VPN only for listed).
+- [ ] Keep app and website/domain rules independent, as in AdGuard VPN; clearly show
+  which list and mode are currently active.
+- [ ] Persist both modes and their separate lists per user, with schema migration and
+  safe handling of malformed settings.
+- [ ] Provide a searchable installed-app catalog, custom executable addition, and
+  predefined categories only where reliable package/service identifiers exist.
+- [ ] Explain browser semantics in the UI: excluding a browser bypasses every site
+  opened in it; selective app mode requires explicitly including the browser.
+- [ ] Do not display a mode as available until its traffic behavior is implemented and
+  verified. In particular, "VPN everywhere except selected apps" requires a safe
+  inverse policy for ordinary processes; it must not be simulated by merely launching
+  selected applications in dedicated cgroups.
+- [ ] Design a Linux routing backend that can apply per-application policy to already
+  running processes and newly started processes, handle child processes/D-Bus
+  activation, and reliably clean up on app exit, VPN disconnect, crash and reboot.
+- [ ] Preserve whole-system AUTO as an explicit fallback and provide one-click,
+  verified transition/rollback; never silently change CLI DNS ownership or route mode.
+- [ ] Keep the implementation independent of macOS NetworkExtension/utun APIs. Use
+  Linux-supported cgroup v2, nftables, packet marks and policy routing only after
+  validating kernel, systemd and AdGuard CLI interactions.
+- [ ] Add unit/integration tests for both modes, empty lists, duplicate apps, browsers,
+  Flatpak, D-Bus apps, child processes, concurrent apps, route changes, DNS, failure
+  rollback and persistence.
+- [ ] Debian 13/Cinnamon manual acceptance: verify selected apps use VPN while others
+  remain direct; then reverse the mode and verify all apps use VPN except listed ones.
+  Confirm real external IP and DNS behavior for both classes of applications.
+- [ ] Document unsupported cases and never claim split tunneling complete based only
+  on UI state or successful helper commands.
+
+Acceptance criterion: a user can choose either of AdGuard's two app-routing modes
+without understanding AUTO/SCRIPT or manually preparing a route script; the status
+reports the effective mode and actual routing, and both modes pass real traffic tests.
+
+### SCRIPT creation timeout and validation — user reproduction (2026-12-25)
+
+The user reports the GUI message:
+`create-route-script: Команда выполняется слишком долго`.
+The existing file `~/.local/share/adguardvpn-cli/setup_routes.sh` is 113 bytes and
+contains a syntactically valid 5-line script:
+```sh
+#!/bin/sh
+
+ip route add 0.0.0.0/1 dev $1
+ip route add 128.0.0.0/1 dev $1
+ip -6 route add 2000::/3 dev $1 || true
+```
+Its mode is 0664 (not executable). This proves that the CLI wrote a small route
+script before the GUI reported a timeout; it does not prove the CLI completed all
+post-creation work or that the script is valid for the user's live routing topology.
+
+- [x] Inspect the exact route-script creation code and timeout handling in the current
+  branch; preserve full stdout/stderr and distinguish timeout from CLI nonzero exit.
+- [x] Treat CLI exit 124 as an incomplete operation and preserve the original stdout/stderr.
+  Never infer successful creation from a file that happens to exist after timeout.
+- [x] Leave any file found after timeout byte-for-byte and permission-for-permission unchanged;
+  do not chmod, rewrite, delete or rerun the creation command.
+- [x] Never rerun creation automatically and never overwrite an existing path.
+- [ ] After timeout, inspect the existing object with lstat/no-follow semantics; reject
+  symlinks, non-regular files, empty/truncated files and unsafe ownership/permissions.
+- [ ] Verify the official CLI contract for whether it invokes the script through a
+  shell or requires the executable bit. Do not infer this from the file's shebang.
+- [ ] Validate the generated route commands against the official CLI's expected
+  argument contract and current TUN interface; do not assume `sh -n` proves routes
+  are correct or that the sample split-default routes are safe on every host.
+- [ ] Only accept a file after contract-level checks; if uncertain, leave it untouched
+  and show a copyable diagnostic with the exact stage and CLI output.
+- [x] Add tests for timeout after file creation proving exact content and permissions remain
+  unchanged, timeout with no file, and refusing to modify a partial/unknown script.
+- [ ] Continue expanding negative cases for symlink, non-regular file and ownership.
+- [ ] Add tests for timeout with no file, pre-existing
+  file, symlink, non-regular file, empty/truncated file, permission mismatch,
+  non-zero exit and successful completion.
+- [ ] Debian 13/CLI 1.9.4 integration: confirm command duration, actual resulting mode,
+  invocation semantics, executable requirement and live route behavior.
+
+### Copyable program messages — user requirement (2026-12-25)
+
+Every user-visible message that may be needed for support or search must be selectable
+or copyable, including inline status/error labels, confirmation and error dialogs,
+CLI diagnostics, logs and multi-line output.
+
+- [x] Provide a consistent right-click **Копировать сообщение** action where a message
+  is not naturally selectable.
+- [x] Provide **Копировать всё** in long-message, error and diagnostic dialogs; copy
+  the complete untruncated original text, including CLI stdout/stderr and stage info.
+- [x] Attach right-click copy behavior to modal confirmation/warning dialogs in the
+  Applications, DNS, Program, Settings and Help tabs; cover all current Gtk.MessageDialog
+  call sites with a regression test.
+- [ ] Ensure copy actions work for transient notifications, validation errors, status
+  panels, backup/restore, DNS, connection, routing and update messages.
+- [ ] Add automated UI/helper tests for exact clipboard payload and multiline content.
+- [ ] Manually verify copy/paste into a text editor, support ticket and web search on
+  Debian 13/Cinnamon; ensure secrets/passwords are never included in copied output.
+
+Acceptance criterion: the user can copy the exact full diagnostic text from any
+program message without retyping or taking a screenshot; secrets remain redacted.
+
+
+## macOS distribution research correction — GitHub Releases (2026-12-28)
+
+- [x] Review the official AdGuardTeam/AdGuardVPNForMac GitHub Releases page, not only the knowledge base and product website.
+- [x] Record the three release-page download channels: standalone release, TestFlight beta, standalone beta.
+- [x] Correct terminology: official docs describe two product editions (standalone and Mac App Store); GitHub Releases is an additional acquisition/release channel that offers stable standalone and beta links, not a third independent networking architecture.
+- [ ] When comparing feature behavior, review stable and beta release notes, including current 2.11.x security/stability updates and historical exclusions improvements; distinguish released behavior from beta-only changes.
+- [ ] Verify app exclusions can represent background/system/command-line executables and reflect supported identifier semantics in the Linux catalog design.
+- [ ] Keep Linux implementation independent of macOS networking APIs and validate every claimed behavior on Debian.
+
+Source: https://github.com/AdguardTeam/AdGuardVPNForMac/releases
+
+
+## Selected-app routing: direct-path safety gate (2026-12-28)
+
+- [x] Inspect all live IPv4/IPv6 routes in all tables before releasing a selected app.
+- [x] Refuse selected-app routing if the main table contains broad routes through TUN
+  (including 0.0.0.0/1, 128.0.0.0/1 or 2000::/3); these can send unselected traffic
+  through VPN despite per-app cgroup marks.
+- [x] Require confirmed direct IPv4 and IPv6 default routes in the main table before
+  claiming unselected applications remain outside VPN.
+- [x] Add planner regression tests for full-tunnel routes and missing direct defaults.
+- [x] Prepare selected-app SCRIPT by backing up only the exact stock CLI template
+  and atomically replacing it with a no-op script; refuse unknown/custom scripts.
+- [x] Verify the backup is exclusive, mode 0600, owned by the current user, and that
+  the replacement is executable and idempotent.
+- [x] DNS preflight verifies that active resolver addresses match CLI configuration
+  and rejects local DNS stubs; selected-app DNS packets rely on cgroup marking and
+  the helper's fail-closed TUN output guard rather than the global main-table route.
+- [ ] On Debian 13, inspect actual route JSON before/after connecting and verify the
+  guard blocks the user's currently reported full-tunnel route script.
+- [x] Provide a safe GUI-managed selected-app SCRIPT baseline: only the exact known
+  stock CLI template is backed up (exclusive mode 0600) and atomically replaced with
+  a no-op script; unknown/custom scripts are refused without modification.
+- [ ] Add a user-facing restore action for the original route script backup and verify
+  restore semantics, original mode metadata and failure rollback.
+- [ ] Implement and verify the inverse policy (VPN for all except listed apps) as a
+  separate routing model; do not infer it from the selected-app cgroup launcher.
+- [ ] Verify direct and VPN paths for IPv4, IPv6, DNS, UDP/QUIC and local-network traffic.
+
+## 2026-12-28 follow-up audit — route-script inspection hardening
+
+- [x] Replace the path-based route-script read/syntax-check sequence with a no-follow file-descriptor read; validate owner, regular-file type, non-empty content and owner execute permission before accepting the script.
+- [x] Run `/bin/sh -n` against the bytes already read from the verified descriptor, avoiding a second path lookup and symlink/replace race.
+- [x] Open candidate files non-blocking before fstat so a FIFO or other non-regular object cannot hang the GUI during inspection.
+- [x] Add regression tests proving symlinks are rejected without following or changing their targets and FIFOs are rejected without blocking.
+- [x] Add a user-facing «Восстановить исходный route script» action on the Applications tab. The action stops VPN, returns routing mode to AUTO, then atomically restores the exact stock script and its recorded original permission bits; it refuses custom scripts, corrupted metadata and legacy content-only backups whose original mode is unknown.
+- [x] Store private checksummed mode metadata beside the content backup (both mode 0600); validate owner, type, permissions, size, hash, UID and mode range before restore; fsync the restored file and containing directory.
+- [x] Add regression tests for exact mode/content restoration, legacy-backup refusal, tampered metadata refusal, idempotent preparation and safe AUTO/disconnect ordering. GitHub Actions passed all 263 tests on Python 3.11 and 3.13 and the Python compile/check workflow; exact Debian package build and live Debian 13 GUI acceptance remain separate release gates.
+- [x] Update in-app Help, browser Help and troubleshooting instructions for the restore action and the refusal to guess original permissions for legacy backups.
+- [ ] Complete the timeout test matrix: empty/truncated file, unsafe owner/permissions, non-zero exit, success and partial object; verify no mutation after timeout.
+- [ ] Verify the official AdGuard VPN CLI 1.9.4 script invocation contract and actual route argument/interface behavior on Debian 13.
+- [ ] Finish the two independent app-routing policies (VPN only for listed apps; VPN for all except listed apps). Do not expose the inverse mode before its process/cgroup/nftables/policy-routing design and live traffic tests are complete.
+- [ ] Complete remaining DNS ownership, helper/Polkit, backup create/list/restore, server switching, favorites, domain exclusions, GUI startup, copyable diagnostics, mouse-wheel and 1366x768/small-window acceptance tests.
+- [ ] Inspect and test the exact final Debian package on Debian 13/Cinnamon. CI success alone does not close any live-system item.
+
+Audit note: the route-script status check previously used lstat followed by a separate path.open and path-based shell syntax check. The sequence could follow a symlink or inspect a different file after the initial lstat. This follow-up removes that path race. It does not validate the live routing semantics of the script and does not implement backup restoration.
+
+
+## Loopback and runtime DNS health (2026-12-28)
+
+- [x] Preserve loopback TCP/UDP for protected applications so local IPC/services are not broken by the non-TUN egress guard.
+- [x] Block loopback UDP/TCP DNS and DoT/DoQ ports (53/853) before allowing other loopback traffic, preventing common local DNS stubs from forwarding outside the app cgroup.
+- [x] Keep loopback exception before the non-TUN drop rule and require the helper to verify its presence and ordering.
+- [x] Re-run DNS preflight while each protected application is active; cancel the protected scope if resolver state becomes unsafe or changes to a local stub.
+- [x] Add tests for loopback rule ordering/verification and DNS health failure cancellation.
+- [x] Confirm tests pass in CI on Python 3.11 and 3.13 (run 52338799319; both jobs passed).
+- [ ] Test local loopback services and DNS changes during a live selected-app session on Debian 13.
+
+## macOS distribution-channel research (2026-12-29)
+
+- [x] Record the third official download location identified by the project owner: the AdGuardTeam/AdGuardVPNForMac GitHub Releases page publishes a downloadable DMG asset (latest checked: v2.11.3, published 2026-12-28).
+- [x] Distinguish a download source from a distinct product edition: the release page labels its asset as the standalone build and separately links the standalone release channel, TestFlight beta and standalone beta. Do not claim that the GitHub DMG has different app-exclusion capabilities from the website standalone build without a build-level comparison.
+- [x] Keep the repository's stated status clear: the macOS app is closed-source; GitHub is its public bug tracker, not source code for the Linux wrapper.
+
+## macOS parity gaps to keep explicit
+
+- [x] Document that current Linux mode is app-inclusive routing launched from the GUI, not automatic routing of already-running applications.
+- [x] Document D-Bus activation, independent website-mode, and inverse app-exclusion limitations.
+- [ ] Decide whether selected-app launch should be integrated into per-user desktop entries so normal menu launches use the protected cgroup without a GUI handoff.
+- [ ] Design D-Bus activation support without moving an already-running process after its first packet.
+- [ ] Design a separate inverse "VPN for all except selected apps" policy and test it independently.
+- [ ] Decide whether website rules should be independent of application rules, matching macOS's app/site policy matrix.
+
+## Secondary TUN table policy audit (2026-12-28)
+
+- [x] Inspect every IPv4/IPv6 route table containing an AdGuard TUN route, not only the table with its default route.
+- [x] Reject any unmarked policy rule that selects a TUN-bearing non-main table; this prevents a second policy table from capturing unselected traffic.
+- [x] Add a regression test for a non-default TUN route table with an unmarked rule.
+- [x] Confirm the additional regression test passes in CI (run 52338423483; Python 3.11 and 3.13 passed; Python checks run 52338423720 passed).
+- [ ] Verify the actual CLI's SCRIPT-mode table/rule layout on Debian 13 before enabling selected-app routing.
+
+## IPv6 and global policy-rule safety (2026-12-28)
+
+- [x] Reject unmarked policy rules that target the AdGuard VPN route table; otherwise unselected traffic could be captured despite an otherwise safe main table.
+- [x] Allow hosts with no physical IPv6 default route without inventing a direct IPv6 path; unselected IPv6 has no fallback, while selected apps use the verified VPN-table IPv6 default.
+- [x] Accept explicit unreachable/blackhole/prohibit defaults as fail-closed outcomes.
+- [x] Add tests for missing physical IPv6 default and an unmarked global rule to the VPN table.
+- [x] Confirm the new planner tests pass in GitHub Actions (run 52338255019; Python 3.11 and 3.13 passed).
+- [ ] Verify actual Debian 13 route/rule JSON formats and traffic behavior, including no-IPv6-gateway networks.
+
+## Main-table route isolation hardening (2026-12-28)
+
+- [x] Reject every main-table route through the AdGuard TUN, not only default or broad split routes. Even a narrow route would send some traffic from unselected applications through VPN.
+- [x] Add a regression test for a narrow IPv4 route through TUN.
+- [x] Document the stricter include-mode isolation requirement and the related WhoisThat/Amnezia implementation references.
+- [ ] Confirm planner tests pass in CI.
+- [ ] Inspect actual Debian 13 `ip -j route show table main` output in SCRIPT mode and confirm no legitimate AdGuard setup route is incorrectly rejected.
+- [ ] Decide and test explicit IPv6 fail-closed behavior for hosts without a physical IPv6 default route; do not synthesize a route until its interaction with AdGuard CLI and NetworkManager is proven.
+
+## Per-application routing verification hardening (2026-12-28)
+
+- [x] Verify the complete fwmark selector, including its mask, rather than accepting a matching mark value alone.
+- [x] Refuse verification if any foreign rule overlaps the protected application's mark, if the exact owned rule is duplicated, or if an existing fwmark cannot be parsed.
+- [x] Add regression tests for a broadened mask, duplicate exact rule, and overlapping broad rule.
+- [x] Confirm the updated tests pass in GitHub Actions on Python 3.11 and 3.13 (run 52338138410; both jobs passed).
+- [ ] Validate on Debian 13 that a changed/overlapping ip rule causes launch verification to fail closed and does not permit traffic outside the TUN.
+
+## Third-party Linux split-tunneling review (2026-12-28)
+
+- [x] Compare AdGuard macOS selected-app semantics with the Linux implementation boundary.
+- [x] Review MIT-licensed `byway` process monitoring, cgroup-v2, nftables, fwmark policy routing, route monitoring and reconciliation patterns.
+- [x] Review `wgsplit` inclusive/exclusive policy and privileged-daemon architecture; record GPL-2.0-only incompatibility and do not copy its source code into this GPL-3.0-or-later project.
+- [x] Record which reliability patterns apply to the current launch-scoped selected-app mode and which belong to the separate inverse policy.
+- [ ] Implement and test route-state reconciliation/cleanup against live AdGuard CLI changes without touching foreign nftables or policy-routing objects.
+- [ ] Complete live Debian 13 tests for at least two simultaneous selected applications, direct traffic from unselected applications, IPv4, IPv6, DNS, UDP/QUIC, app exit, VPN reconnect and helper failure.
+- [ ] Design and validate the inverse “VPN for all except selected apps” policy separately; process discovery must not allow initial packets to escape before policy placement.
+
+Research is documented in `docs/REFERENCE_SOURCES.md` and `docs/process-split-tunneling.md`. No third-party daemon or runtime dependency has been added. CI/unit tests do not constitute Debian live-traffic acceptance.
