@@ -197,25 +197,18 @@ class SplitTunnelRuntime:
             return False
         if len(snapshot.vpn_tables) != 1 or str(snapshot.vpn_tables[0]) != str(table):
             return False
-        route_families = [
-            (routes, defaults)
-            for routes, defaults in (
-                (snapshot.ipv4_routes, {"default", "0.0.0.0/0"}),
-                (snapshot.ipv6_routes, {"default", "::/0"}),
-            )
-            if routes
-        ]
-        if not route_families:
-            return False
-        return all(
-            any(
+        for routes, defaults in (
+            (snapshot.ipv4_routes, {"default", "0.0.0.0/0"}),
+            (snapshot.ipv6_routes, {"default", "::/0"}),
+        ):
+            if not any(
                 route.get("dev") == tunnel
                 and str(route.get("table")) == str(table)
                 and route.get("dst", "default") in defaults
                 for route in routes
-            )
-            for routes, defaults in route_families
-        )
+            ):
+                return False
+        return True
 
     @staticmethod
     def _already_running(application) -> bool:
