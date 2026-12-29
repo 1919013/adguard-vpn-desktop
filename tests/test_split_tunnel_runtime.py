@@ -88,8 +88,6 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
         from services.split_tunnel_runtime import SplitTunnelRuntime
 
         runtime = SplitTunnelRuntime.__new__(SplitTunnelRuntime)
-        runtime._sessions = {}
-        runtime._sessions_lock = threading.Lock()
         runtime._already_running = mock.Mock(return_value=False)
         app = SimpleNamespace(
             desktop_id="org.telegram.desktop",
@@ -99,7 +97,6 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
             runtime.launch(app)
         self.assertIn("D-Bus activation", str(raised.exception))
         runtime._already_running.assert_called_once_with(app)
-        self.assertEqual(runtime._sessions, {})
 
     def test_status_parser_requires_connected_tun_interface(self):
         parser = VPNStatusWatcher._active_interface
@@ -115,19 +112,15 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
         error = []
         other_request = threading.Event()
         other_completed = threading.Event()
-        runtime._sessions = {
-            "org.example.App.desktop": {
-                "stop_request": request,
-                "stopped_event": completed,
-                "stop_error": error,
-            },
-            "org.example.Other.desktop": {
-                "stop_request": other_request,
-                "stopped_event": other_completed,
-                "stop_error": [],
-            },
-        }
-        runtime._sessions_lock = threading.Lock()
+        class FakeSession:
+            def request_stop(self, desktop_id, timeout):
+                self.assert_target = desktop_id
+                request.set()
+                if not completed.wait(timeout):
+                    raise TimeoutError("scope cleanup was not confirmed")
+                return True
+
+        runtime.session = FakeSession()
 
         def helper():
             self.assertTrue(request.wait(1))
@@ -140,6 +133,7 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
         self.assertFalse(worker.is_alive())
         self.assertFalse(other_request.is_set())
         self.assertFalse(other_completed.is_set())
+        self.assertEqual(runtime.session.assert_target, "org.example.App.desktop")
 
 
 if __name__ == "__main__":
