@@ -11,9 +11,13 @@ class FakeHelper:
     def __init__(self):
         self.calls = []
         self.scopes = set()
+        self.fail_apply = False
+        self.fail_remove = False
 
     def apply(self, *, scope, level, table, cgroup_path, tunnel, dns_servers, priority):
         self.calls.append(("apply", scope, priority))
+        if self.fail_apply:
+            raise RuntimeError("apply failed")
         self.scopes.add(scope)
         return {"active": True, "mark": hex(DEFAULT_MARK), "priority": priority}
 
@@ -27,10 +31,14 @@ class FakeHelper:
 
     def remove_scope(self, *, scope, level, cgroup_path):
         self.calls.append(("remove", scope))
+        if self.fail_remove:
+            raise RuntimeError("remove failed")
         self.scopes.discard(scope)
         return {"removed": True}
 
     def remove(self):
+        if self.fail_remove:
+            raise RuntimeError("global remove failed")
         self.scopes.clear()
         return {"removed": True}
 
@@ -87,6 +95,33 @@ class SplitTunnelSessionTests(unittest.TestCase):
         self.assertEqual(session.count(), 1)
         self.assertEqual(helper.scopes, {"firefox.scope"})
         self.assertEqual([call[0] for call in helper.calls], ["apply"])
+
+    def test_retry_cleanup_after_gate_exits(self):
+        helper = FakeHelper()
+        session = SplitTunnelSession(helper)
+        app = self.make_app(session, "firefox.desktop", "firefox.scope")
+        helper.fail_remove = True
+        with self.assertRaises(SplitTunnelSessionError):
+            session.end_app("firefox.desktop")
+        session.mark_gate_finished("firefox.desktop")
+        self.assertFalse(app.gate_running)
+        self.assertEqual(session.count(), 1)
+        helper.fail_remove = False
+        self.assertTrue(session.request_stop("firefox.desktop", timeout=1))
+        self.assertEqual(session.count(), 0)
+
+    def test_failed_initial_apply_keeps_retryable_cleanup_record(self):
+        helper = FakeHelper()
+        session = SplitTunnelSession(helper)
+        helper.fail_apply = True
+        helper.fail_remove = True
+        with self.assertRaises(SplitTunnelSessionError) as raised:
+            self.make_app(session, "firefox.desktop", "firefox.scope")
+        self.assertIn("состояние сохранено для повторной очистки", str(raised.exception))
+        self.assertEqual(session.count(), 1)
+        helper.fail_remove = False
+        self.assertTrue(session.request_stop("firefox.desktop", timeout=1))
+        self.assertEqual(session.count(), 0)
 
     def test_request_stop_waits_for_scope_removal(self):
         session = SplitTunnelSession(FakeHelper())
