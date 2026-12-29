@@ -21,6 +21,12 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install Ruff
+        run: python -m pip install --disable-pip-version-check ruff==0.14.10
+
+      - name: Lint Python code
+        run: ruff check --output-format=github .
+
       - name: Compile Python modules
         run: python -m compileall -q core modules services ui tests
 
