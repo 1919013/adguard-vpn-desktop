@@ -2335,3 +2335,40 @@ The proposed rewrite must not replace this path until the following regressions 
 - [ ] Automated tests cover the above state transitions and real Debian 13 acceptance verifies the behavior with the installed CLI.
 
 **Disposition:** the proposal's high-level goal (launcher plus status-based confirmation) is sound, but the supplied replacement implementation is not safe to adopt as written. It duplicates responsibilities already implemented in `core.commands`, weakens the shared lock and disconnect/location-switch semantics, and may block GTK if called synchronously. Prefer retaining and tightening the existing shared lifecycle path rather than introducing a parallel `VPNService` lifecycle. This is a review/checklist entry only; no source code, Debian installation, package, PR merge or release is changed by this entry.
+
+
+## Seventh focused review: Connection tab in-flight button locking (2026-12-29)
+
+The proposal adds a local `set_busy()` helper and routes Connect/Disconnect through `run_async()`, restoring button sensitivity in `operation_done()`. Compare it with the current branch before applying: `modules/connection.py` already contains a related implementation using `vpn_action_buttons`, `set_vpn_actions_enabled()`, and a worker-thread `run_async()`.
+
+### Current source observations
+
+- The Connection tab currently disables the regular Connect button, Disconnect button, and the favorite-connect button while a connect/disconnect operation is running.
+- The worker catches exceptions and converts them to a nonzero result tuple; the GTK callback is scheduled through `GLib.idle_add()`, so the callback's widget updates are marshalled to the GTK main context.
+- `operation_done()` currently re-enables the VPN action buttons, displays the command output, and starts an asynchronous status refresh.
+- The regular location-list refresh and status-refresh buttons are not included in the disabled action group. This may be intentional: status refresh is useful while an operation is pending, and location-list loading does not itself mutate VPN lifecycle state.
+- The favorite-connect action uses the same completion path and is already included in the action-button group.
+
+### Findings and required checks
+
+- [ ] **Do not add a duplicate busy mechanism without consolidating the existing one.** Reuse or rename `vpn_action_buttons` / `set_vpn_actions_enabled()` consistently; avoid having two independent button-state helpers with potentially divergent membership.
+- [ ] **Keep every VPN-mutating action in the group.** Verify regular Connect, Disconnect, favorite Connect, server switching, and any additional Connection-tab actions are disabled/debounced during a lifecycle operation. Reconcile this UI guard with the shared process-wide lifecycle lock; button sensitivity is not a substitute for that lock.
+- [ ] **Verify cleanup on every path.** The current worker catches exceptions raised by `operation()`, but explicitly test thread creation/start failure, callback scheduling failure, callback exceptions, cancellation, and window closure. Ensure controls cannot remain disabled indefinitely and that a stale callback cannot overwrite a newer operation's UI state.
+- [ ] **Preserve GTK thread affinity.** All GTK widget reads/writes, dialogs, and status updates must occur on the GTK main context. Worker code should perform only controller/CLI work and return plain data.
+- [ ] **Do not disable useful read-only controls automatically.** Decide explicitly whether list refresh and status refresh remain available during connect/disconnect. If allowed, ensure their results cannot overwrite the visible “Connecting…”/“Disconnecting…” progress indication with stale status; distinguish progress from independently refreshed actual CLI state.
+- [ ] **Make result semantics truthful.** A zero command exit code is not by itself proof that VPN reached the requested state. Completion messaging must reflect the controller's verified lifecycle result; then refresh actual CLI status. Preserve an explicit indeterminate/timeout result rather than displaying “Команда выполнена” as success.
+- [ ] **Handle callback payloads defensively.** Validate the result shape before unpacking `code, output`; report malformed/unknown results safely and still restore UI state.
+- [ ] **Avoid overlapping status refreshes.** The completion-triggered refresh and any user-triggered refresh should not race to display stale results. Use a generation/request token or another deterministic ordering rule if needed.
+- [ ] **Test rapid repeated clicks and cross-tab operations.** Verify that a disabled button cannot be bypassed by keyboard/menu/favorite actions, and that operations started from the Program tab or another entry point are reflected in this tab's busy state where practical. The shared lifecycle guard remains authoritative.
+- [ ] **Add automated GTK/controller tests** with a fake worker/GLib scheduler for success, CLI failure, exception, timeout/indeterminate outcome, rapid clicks, worker-start failure, and stale status callbacks; retain live Debian 13 acceptance for actual GTK responsiveness and CLI behavior.
+
+### Acceptance criteria
+
+- [ ] Exactly one clear UI busy-state mechanism covers every VPN-mutating action in the Connection tab.
+- [ ] Conflicting actions cannot be initiated twice through mouse, keyboard, favorites, or alternate UI entry points; the shared lifecycle lock remains the final guard.
+- [ ] Every terminal path restores the correct controls without touching GTK from a worker thread.
+- [ ] Read-only refresh behavior is deliberate and cannot produce misleading or stale progress/status text.
+- [ ] UI reports success only after the controller's status-based verification; failures and indeterminate outcomes remain distinguishable.
+- [ ] Automated tests and live Debian 13 verification pass before release.
+
+**Disposition:** the proposal's direction is sound, but it is largely already present in the current `modules/connection.py`. Do not paste it as a replacement. Tighten the existing implementation around cleanup edge cases, result semantics, refresh ordering and complete action coverage, while preserving the shared lifecycle lock in `core.commands`. This is a checklist/review entry only; no source code, Debian installation, package, PR merge or release is changed by this entry.
