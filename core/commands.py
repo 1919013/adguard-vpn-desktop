@@ -15,6 +15,95 @@ _CONNECT_PROCESS: subprocess.Popen | None = None
 _CONNECT_LOG = Path.home() / ".local" / "state" / "adguard-vpn-desktop" / "vpn-connect.log"
 
 
+def _open_connect_log(*, truncate: bool, read_only: bool = False) -> int:
+    """Open the private connect log without following symlinks or changing permissions.
+
+    Missing directories are created with restrictive modes. Existing directories
+    and files are validated; unsafe ownership or permissions are rejected rather
+    than repaired behind the user's back.
+    """
+    import stat
+
+    path = Path(os.path.abspath(_CONNECT_LOG))
+    if not path.is_absolute() or path.name in ("", ".", ".."):
+        raise OSError("Некорректный путь журнала подключения.")
+
+    directory_fd = os.open(
+        "/", os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0)
+    )
+    home = Path(os.path.abspath(Path.home()))
+    uid = os.getuid()
+    try:
+        current = Path("/")
+        for component in path.parent.parts[1:]:
+            current = current / component
+            try:
+                next_fd = os.open(
+                    component,
+                    os.O_RDONLY
+                    | getattr(os, "O_DIRECTORY", 0)
+                    | getattr(os, "O_NOFOLLOW", 0)
+                    | getattr(os, "O_CLOEXEC", 0),
+                    dir_fd=directory_fd,
+                )
+            except FileNotFoundError:
+                os.mkdir(component, 0o700, dir_fd=directory_fd)
+                next_fd = os.open(
+                    component,
+                    os.O_RDONLY
+                    | getattr(os, "O_DIRECTORY", 0)
+                    | getattr(os, "O_NOFOLLOW", 0)
+                    | getattr(os, "O_CLOEXEC", 0),
+                    dir_fd=directory_fd,
+                )
+
+            info = os.fstat(next_fd)
+            if not stat.S_ISDIR(info.st_mode):
+                os.close(next_fd)
+                raise OSError(f"Компонент пути журнала не является каталогом: {current}")
+            if current == home or current.is_relative_to(home):
+                if info.st_uid != uid:
+                    os.close(next_fd)
+                    raise OSError(f"Каталог журнала принадлежит другому пользователю: {current}")
+            if info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX:
+                os.close(next_fd)
+                raise OSError(f"Каталог журнала доступен для записи группе или другим: {current}")
+            if current == path.parent and info.st_mode & 0o077:
+                os.close(next_fd)
+                raise OSError(
+                    "Каталог журнала должен иметь закрытые права (700); "
+                    "права автоматически не изменялись."
+                )
+            os.close(directory_fd)
+            directory_fd = next_fd
+
+        flags = (
+            (os.O_RDONLY if read_only else os.O_WRONLY | os.O_CREAT)
+            | getattr(os, "O_NOFOLLOW", 0)
+            | getattr(os, "O_NONBLOCK", 0)
+            | getattr(os, "O_CLOEXEC", 0)
+        )
+        file_fd = os.open(path.name, flags, 0o600, dir_fd=directory_fd)
+        info = os.fstat(file_fd)
+        if not stat.S_ISREG(info.st_mode):
+            os.close(file_fd)
+            raise OSError("Файл журнала не является обычным файлом.")
+        if info.st_uid != uid:
+            os.close(file_fd)
+            raise OSError("Файл журнала принадлежит другому пользователю.")
+        if info.st_mode & 0o077:
+            os.close(file_fd)
+            raise OSError(
+                "Файл журнала имеет небезопасные права; "
+                "права автоматически не изменялись."
+            )
+        if truncate:
+            os.ftruncate(file_fd, 0)
+        return file_fd
+    finally:
+        os.close(directory_fd)
+
+
 def run_cli(
     args: Sequence[str], timeout: int = 25, cli_path: str = CLI
 ) -> tuple[int, str]:
@@ -44,10 +133,24 @@ def run_cli(
 
 
 def _tail_connect_log(limit: int = 6000) -> str:
+    """Read only a regular, user-owned log file without following symlinks."""
+    import stat
+
+    fd = None
     try:
-        return _CONNECT_LOG.read_text(encoding="utf-8", errors="replace")[-limit:].strip()
+        fd = _open_connect_log(truncate=False, read_only=True)
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            return ""
+        with os.fdopen(fd, "rb") as stream:
+            fd = None
+            stream.seek(max(0, info.st_size - limit))
+            return stream.read(limit).decode("utf-8", errors="replace").strip()
     except OSError:
         return ""
+    finally:
+        if fd is not None:
+            os.close(fd)
 
 
 def _strip_ansi(output: str) -> str:
@@ -116,14 +219,7 @@ def launch_cli_connect(
         _CONNECT_PROCESS = None
 
         try:
-            _CONNECT_LOG.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            os.chmod(_CONNECT_LOG.parent, 0o700)
-            log_fd = os.open(
-                _CONNECT_LOG,
-                os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0),
-                0o600,
-            )
-            os.fchmod(log_fd, 0o600)
+            log_fd = _open_connect_log(truncate=True)
             env = os.environ.copy()
             env["SUDO_ASKPASS"] = ASKPASS_HELPER
             with os.fdopen(log_fd, "w", encoding="utf-8") as log_stream:
@@ -141,7 +237,7 @@ def launch_cli_connect(
         except FileNotFoundError:
             return 127, "Не найден adguardvpn-cli. Установите официальный AdGuard VPN CLI."
         except OSError as error:
-            return 1, "Не удалось запустить AdGuard VPN CLI: " + str(error)
+            return 1, "Не удалось безопасно подготовить журнал подключения или запустить AdGuard VPN CLI: " + str(error)
 
         deadline = time.monotonic() + max(0.01, timeout)
         last_status = status
@@ -308,6 +404,26 @@ def disconnect_cli(
                     if _CONNECT_PROCESS.poll() is not None:
                         _CONNECT_PROCESS = None
                 return 0, "\n".join(part for part in (output, "Проверка состояния: " + status) if part)
+
+            # A rejected command (most commonly a cancelled Polkit prompt) must
+            # not leave the UI waiting through the full polling budget when
+            # status already proves that the tunnel is still connected.
+            if code != 0 and status_code == 0 and _is_connected(status):
+                return code, "\n".join(
+                    part for part in (
+                        output,
+                        "Отключение не выполнено: VPN остаётся подключённым.",
+                        status,
+                    ) if part
+                )
+            if code != 0:
+                return code, "\n".join(
+                    part for part in (
+                        output,
+                        "Отключение не подтверждено; повторное ожидание не выполняется после ошибки команды.",
+                        status or "Не удалось достоверно определить состояние VPN.",
+                    ) if part
+                )
             time.sleep(2)
         detail = last_status or "CLI не вернул состояние VPN."
         return (code if code else 124), "\n".join(part for part in (output, "Не удалось подтвердить отключение: " + detail) if part)

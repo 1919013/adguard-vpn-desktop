@@ -1,0 +1,24 @@
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+extend-exclude = [
+  ".git",
+  ".venv",
+  "build",
+  "dist",
+  "__pycache__",
+]
+
+[tool.ruff.lint]
+# Start with correctness-focused rules; expand the style baseline after existing
+# findings are reviewed and fixed rather than hiding legacy violations.
+# Pyflakes F601 explicitly guards against repeated literal dictionary keys.
+select = ["E4", "E7", "E9", "F", "F601"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.ruff.lint.per-file-ignores]
+# GTK requires gi.require_version() before importing gi.repository.
+"ui/*.py" = ["E402"]

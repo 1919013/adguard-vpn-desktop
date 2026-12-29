@@ -2,7 +2,8 @@
 
 The target process is not executed until its systemd scope is visible in cgroup
 v2 and the caller has applied AND independently verified the routing policy.
-This module is deliberately not wired into the GUI or polkit yet.
+The Applications tab uses this gate through SplitTunnelRuntime and the fixed-
+argument polkit helper; live Debian traffic acceptance remains a release gate.
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ from pathlib import Path
 from typing import Callable, Sequence
 
 from services.process_split_tunnel import (
-    SplitTunnelError, _safe_unit_name, read_process_cgroup,
+    _safe_unit_name, read_process_cgroup,
 )
 
 class LaunchGateError(RuntimeError):

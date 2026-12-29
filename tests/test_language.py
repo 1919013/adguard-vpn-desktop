@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from services.app_settings import load_settings, save_settings
+from services.app_settings import load_settings
 from services.language import SUPPORTED_LANGUAGES, current_language, set_language
 
 

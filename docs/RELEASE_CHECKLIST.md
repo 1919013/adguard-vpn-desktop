@@ -2009,3 +2009,479 @@ Audit note: the route-script status check previously used lstat followed by a se
 - [ ] Design and validate the inverse “VPN for all except selected apps” policy separately; process discovery must not allow initial packets to escape before policy placement.
 
 Research is documented in `docs/REFERENCE_SOURCES.md` and `docs/process-split-tunneling.md`. No third-party daemon or runtime dependency has been added. CI/unit tests do not constitute Debian live-traffic acceptance.
+
+
+## Route-script directory permission safety regression (2026-12-29)
+
+- [x] Add a read-only preflight for the complete user-owned path
+  `~/.local/share/adguardvpn-cli` before invoking the official
+  `adguardvpn-cli config create-route-script` command.
+- [x] Reject symlink/non-directory path components, unexpected owners,
+  group/other-writable directories, and directories without owner write/search
+  permissions; report the exact path and mode.
+- [x] Never run `chmod`, `chown`, recursive permission changes, or automatic
+  permission repair on the user's home, XDG directories, or official CLI data.
+- [x] Add regression tests proving an unsafe directory is left byte-for-byte
+  and permission-for-permission unchanged and the official CLI command is not run.
+- [ ] Run the complete Python test suite and compile checks in CI on Python 3.11
+  and 3.13.
+- [ ] Verify on Debian 13 that the preflight reports the exact offending
+  directory without changing it and that the official CLI remains independently
+  usable.
+- [ ] Verify selected-app routing with at least two concurrent applications,
+  direct traffic from an unselected application, DNS, IPv4/IPv6, UDP/QUIC,
+  D-Bus limitations, VPN disconnect/reconnect and cleanup.
+- [ ] Do not deliver a Debian package until the above checks and all existing
+  release gates pass.
+
+Safety note: the user's previously reported `~/.local/share/adguardvpn-cli`
+was owned by the correct user but had mode `0775`; the group-write bit was
+reported as rejected by the official CLI. The GUI must diagnose this state,
+not silently repair it. The owner/group and permissions must remain untouched
+unless the user performs a separately explained manual repair.
+
+
+## D-Bus single-instance detection hardening (2026-12-29)
+
+- [x] Check the canonical `/proc/PID/exe` target as well as `comm` and
+  `cmdline` when detecting an already-running native application.
+- [x] Add a regression test for a desktop-entry executable symlink whose
+  canonical process binary has a different name (Telegram-like packaging).
+- [x] Preserve the fail-closed behavior: an existing instance is refused
+  rather than receiving a D-Bus activation request outside the protected scope.
+- [ ] Verify on Debian 13 with Telegram fully closed and already running;
+  confirm that the first protected launch starts inside its own scope and a
+  second launch is refused without starting an out-of-scope copy.
+- [ ] Verify other single-instance apps and wrappers; keep unsupported launch
+  models clearly diagnosed rather than silently bypassing the cgroup gate.
+
+## Static analysis: duplicate dictionary keys and Ruff (2026-12-29)
+
+- [x] Add a repository-level Ruff configuration in `pyproject.toml`.
+- [x] Run `ruff check` automatically in GitHub Actions for pull requests.
+- [x] Explicitly retain Pyflakes rule `F601` for repeated literal dictionary keys
+  (also covered by the selected `F` rule family).
+- [ ] Keep the duplicate-key regression check enabled; do not suppress `F601`
+  globally or for `services/split_tunnel_privileged.py`.
+- [ ] Review every new Ruff finding and fix the underlying code where practical;
+  add a narrowly scoped documented exception only when required by framework
+  behavior (for example GTK's `gi.require_version()` import ordering).
+- [ ] Confirm the latest PR commit passes Ruff, Python compilation, unit tests
+  on Python 3.11 and 3.13, and Debian package build.
+- [ ] Before release, review the final diff for duplicate literal keys and
+  accidental broad lint suppressions.
+
+Acceptance criterion: a repeated literal key such as `"cgroup_path"` in one
+dictionary causes the GitHub Actions lint job to fail; the check remains active
+for future changes.
+
+## D-Bus launcher wrapper fail-closed handling (2026-12-29)
+
+- [x] Resolve common GNU `env` desktop-entry prefixes before checking the
+  canonical executable, including environment assignments and ordinary PATH lookup.
+- [x] Compare script path arguments as well as `/proc/PID/exe`, so executable
+  scripts launched through a shebang interpreter can be recognized.
+- [x] Reject shell/interpreter/launcher wrappers whose real application identity
+  cannot be established safely; explain that protected launch is unsupported
+  instead of treating the wrapper as the application.
+- [x] Add regression tests for an existing app launched through `env` and for
+  fail-closed rejection of a shell wrapper.
+- [ ] Confirm latest CI passes Ruff, compile checks, all unit tests on Python
+  3.11/3.13, and Debian package build.
+- [ ] On Debian 13/Cinnamon, test real desktop entries using `env`, shell
+  wrappers, scripts and D-Bus activation; confirm supported direct launches
+  enter the protected scope and unsupported forms are clearly refused.
+- [ ] Verify Telegram and at least one other single-instance application both
+  when fully closed and already running; no activation may escape the scope.
+
+## Second independent code audit: lifecycle, settings, backup, DNS and multi-app (2026-12-29)
+
+Review of the seven auditor findings against the current source:
+
+1. **Connect hang / inherited PIPE**
+   - [x] Current `core.commands.launch_cli_connect()` uses `subprocess.Popen` with stdout/stderr redirected to a dedicated log file, not PIPE; it confirms connection using bounded `status` polling and does not wait for EOF.
+   - [x] Connect/disconnect/location switching share a non-blocking process-wide lifecycle lock in `core.commands`.
+   - [ ] Live-test connect on Debian 13 with the installed official CLI; verify no hang, timeout diagnostics and recovery after a slow/failed start.
+
+2. **Concurrent connect/disconnect**
+   - [x] The shared lifecycle lock rejects a second connect/disconnect while an operation is in flight; location switching holds the re-entrant lock over the complete transaction.
+   - [ ] Stress-test rapid GUI clicks and simultaneous actions from Connection and Program tabs; verify UI controls and CLI state remain consistent.
+
+3. **Backup module**
+   - [x] The auditor's narrow observation is correct: `services/backup.py` is an empty stub.
+   - [x] Backup/list/restore/update functionality is implemented elsewhere in `services/program_privileged.py`, called through `services/program_manager.py` and dedicated Polkit helpers; it is not accurate to say the whole feature is only a stub.
+   - [ ] Remove the unused empty module or consolidate the implementation so the project has one clear backup entry point.
+   - [ ] Complete Debian 13 acceptance for create, list, checksum validation, restore and automatic rollback point; ensure backup files appear in the GUI.
+
+4. **Settings tab**
+   - [x] The tab is not a pure placeholder: it persists startup status refresh, location refresh and location-cache preferences, with save, defaults and restart actions.
+   - [ ] Treat it as a limited first implementation, not a complete settings page; decide which missing user-facing settings (including language, if intended here) belong in this tab and document the scope.
+
+5. **Multiple protected applications**
+   - [x] The current implementation is not limited to one app in its design: the Applications tab supports multi-selection and per-app launches; the privileged helper allocates independent nftables tables, fwmarks, policy rules and state per scope. Unit tests cover two independent app policies and priority collision handling.
+   - [ ] Live-test Chrome + Telegram simultaneously on Debian 13, plus an unselected app; verify each selected app uses the VPN, the unselected app stays direct, and stopping one app does not remove the other's rules.
+
+6. **DNS provider catalogue**
+   - [x] The catalogue is not limited to test profiles: it contains AdGuard DNS, Google Public DNS, Cloudflare, Quad9, OpenDNS and custom IPv4/IPv6 resolver entry.
+   - [x] The actual limitation is transport: the current implementation supports plain DNS over UDP/TCP port 53; encrypted-only resolver endpoints (DoH/DoT/DoQ) are deliberately excluded.
+   - [ ] Validate all catalogue profiles and custom IPv4/IPv6 addresses on Debian 13; keep encrypted-DNS support clearly documented as out of scope until implemented.
+
+7. **Custom CLI installation paths**
+   - [x] Read-only CLI discovery can find an executable through PATH or the standard `/opt/adguardvpn_cli/adguardvpn-cli` fallback.
+   - [x] The privileged update/backup/restore helper is explicitly hard-coded to `/opt/adguardvpn_cli`; custom install roots are not supported for those operations.
+   - [ ] Either implement a securely validated configurable installation root shared by discovery and the privileged helper, or clearly disable/explain update/backup/restore for non-standard installations. Do not silently operate on a different CLI installation.
+
+**Audit disposition:** findings 1, 2 and 5 are stale if read as claims that the current source has no implementation; they remain open for live Debian acceptance. Finding 3 is partly correct (empty unused module, but working implementation elsewhere). Finding 4 is overstated (limited functional settings exist). Finding 6 is incorrect as stated; the real limitation is plain-DNS transport. Finding 7 is confirmed.
+
+
+## Third independent audit: module completeness, translations and Debian packaging (2026-12-29)
+
+The following observations and recommendations were received from an independent review. Keep every item visible in the release checklist, including items that turn out to be stale, already fixed, optional, or not release-blocking.
+
+1. **Modules reported as stubs: backup.py, settings.py, diagnostics.py, network.py**
+   - [ ] Inspect each named module on the current PR head and record whether it is empty, partial, unused, or fully implemented elsewhere.
+   - [ ] For every confirmed empty/unused stub, either remove it safely or document why it remains; avoid duplicate or misleading service entry points.
+   - [ ] For every partial module, list the missing behavior and link it to the relevant feature acceptance criteria.
+   - [ ] Verify diagnostics and network modules have clear callers and meaningful runtime behavior; do not infer completeness from the filename or existence of a UI tab.
+   - [ ] Preserve the more precise prior findings: services/backup.py was found to be an empty stub while backup operations exist elsewhere; the Settings tab has limited persisted preferences and is not a pure placeholder. Recheck against the exact current head.
+
+2. **Duplicate "cgroup_path" key in the apply state dictionary**
+   - [x] The duplicate literal key reported earlier was removed from the state dictionary.
+   - [x] Keep Ruff/Pyflakes F601 enabled in pyproject.toml and GitHub Actions so repeated literal dictionary keys fail CI.
+   - [ ] Re-scan the current apply state dictionary and final diff before release; do not add a broad lint suppression.
+   - [ ] If the auditor means a different/current occurrence, capture its exact file/line and add a focused regression test.
+
+3. **Russian error strings embedded directly in code; recommendation to use gettext**
+   - [ ] Inventory user-visible error/status strings across core, services and UI modules; distinguish UI text from logs, protocol values, CLI output and developer diagnostics.
+   - [ ] Route user-visible strings through the project's gettext translation mechanism, with stable message IDs and a documented extraction/update workflow.
+   - [ ] Ensure Russian and fallback-language catalogs cover errors, validation messages, dialogs, notifications and status text consistently.
+   - [ ] Add tests for translation lookup, missing-message fallback and formatting arguments; ensure untranslated strings never crash or display raw broken keys.
+   - [ ] Verify language switching and packaged translation catalogs on Debian 13/Cinnamon. Do not mark gettext migration complete based only on replacing a few visible strings.
+
+4. **Debian copyright/license text: canonical GPL-3.0-or-later**
+   - [ ] Review debian/copyright against DEP-5 machine-readable format and exact source-file copyright holders/years.
+   - [ ] Ensure the license stanza uses the canonical GPL-3.0-or-later identifier and complete canonical license text or the appropriate Debian common-license reference, as applicable.
+   - [ ] Check that project metadata, README, Help, source headers and Debian copyright consistently state GPL-3.0-or-later without implying AdGuard authorship or endorsement.
+   - [ ] Run licensecheck/appropriate license audit and lintian on built source and binary packages; resolve license/copyright warnings before release.
+   - [ ] Inspect the final package's installed copyright file and confirm all included third-party material is attributed and license-compatible.
+
+5. **Debian packaging recommendations: debian/watch, lintian overrides and related metadata (non-critical unless release tooling requires them)**
+   - [ ] Decide whether an upstream release-monitoring source exists and whether debian/watch can accurately track the actual upstream release/tag scheme; if not, document why it is omitted.
+   - [ ] Run current lintian against source and binary packages; record all tags and severity.
+   - [ ] Add debian/*.lintian-overrides only for intentional, justified tags, with a narrow per-tag explanation; never suppress warnings wholesale or add empty overrides pre-emptively.
+   - [ ] Review other applicable Debian metadata and packaging quality recommendations, including source format, rules, changelog, copyright, dependencies, maintainer scripts and desktop integration.
+   - [ ] Keep optional packaging polish separate from release-blocking correctness/security defects, but do not drop these recommendations from the checklist.
+   - [ ] Build and inspect the final Debian package and verify its metadata and maintainer scripts on Debian 13.
+
+**Audit disposition:** the duplicate-key issue was already fixed and is guarded by F601, but must be rechecked at release. Backup/settings observations retain the more precise findings from the previous audit. The gettext, canonical copyright/license and packaging-tooling recommendations remain open until inspected and verified. This entry records the audit; it does not itself authorize implementation or a release.
+
+
+## Fourth independent audit: release-critical lifecycle, integration, routing and packaging (2026-12-29)
+
+This audit supplied an explicit priority order. Preserve all ten recommendations, even where current source already contains part of the implementation or the recommendation overlaps an earlier audit. A checked source implementation is not equivalent to successful Debian acceptance.
+
+### Critical before any release
+
+1. **Connect lifecycle — non-blocking launcher and no inherited PIPE**
+   - [x] Earlier source review recorded that core.commands.launch_cli_connect() starts the CLI with stdout/stderr redirected to a dedicated log file, then uses bounded status polling rather than waiting for PIPE EOF.
+   - [ ] Re-open checklist §8 and the exact release-candidate source; verify the connect worker cannot inherit a PIPE that remains open in the child process tree and cannot block GTK waiting for EOF.
+   - [ ] Verify bounded startup/status polling, timeout handling, process cleanup and recovery after partial/failed connection on a real Debian 13 system.
+   - [ ] Treat the auditor's report as a critical release gate until the exact candidate and live behavior are verified; do not mark complete solely from the earlier code review.
+
+2. **In-flight guard / button debounce**
+   - [x] A shared non-blocking lifecycle lock was previously recorded for connect, disconnect and location switching.
+   - [ ] Verify every UI entry point (Connection, Program, keyboard shortcuts and any menu action) uses the same lifecycle guard and cannot start conflicting operations.
+   - [ ] Add/complete UI-level disable/debounce and clear busy feedback while an operation is in flight; prevent double-submit without hiding lock contention or swallowing errors.
+   - [ ] Add tests for rapid repeated clicks and simultaneous connect/disconnect/location actions; assert one operation runs and UI/CLI state converges correctly.
+
+3. **Clean Debian 13 integration acceptance**
+   - [ ] Prepare a clean Debian 13 test environment and record exact OS, kernel, desktop, CLI and package versions.
+   - [ ] Install the built .deb from a clean state; verify dependencies, desktop launcher/menu, upgrade and removal behavior.
+   - [ ] Exercise Polkit authorization, denial, cancellation, timeout and helper failure paths.
+   - [ ] Test split tunneling with at least two simultaneous protected applications, plus an unselected application; verify real traffic paths, DNS, IPv4/IPv6, UDP/QUIC and isolation.
+   - [ ] Test native and Flatpak applications, including desktop-entry variants and D-Bus/single-instance behavior; unsupported cases must fail closed with actionable diagnostics.
+   - [ ] Test disconnect, VPN reconnect, application exit, helper crash, GUI crash and system reboot; verify cleanup and no stale nftables, policy rules, cgroups or DNS state.
+   - [ ] Attach test logs/results and exact package SHA-256 to the release record. CI and mocked unit tests do not substitute for this acceptance.
+
+4. **Backup module and restore integrity**
+   - [x] Previous audit found services/backup.py to be an empty stub, while backup/list/restore/update code exists in services/program_privileged.py and is called through program-manager/Polkit paths.
+   - [ ] Consolidate the implementation behind one clear, non-stub backup service/API or remove the misleading empty module without breaking callers.
+   - [ ] Verify backup creation, listing, metadata, checksum/hash verification, restore, rollback-on-failure and recovery from interrupted operations.
+   - [ ] Retain and test path-traversal, symlink-escape, unexpected-file-type, corrupt-archive and archive-size protections in the privileged helper.
+   - [ ] Ensure restore is restricted to the validated installation root, does not overwrite user CLI configuration/credentials, and preserves a rollback point until the restored CLI passes validation.
+   - [ ] Complete end-to-end create/list/verify/restore/rollback tests on Debian 13 and verify the GUI displays the resulting backups correctly.
+
+5. **Settings tab completeness**
+   - [x] Earlier audit found working persisted preferences for startup status refresh, location refresh and location-cache behavior; the tab is limited, not wholly empty.
+   - [ ] Define and document the intended Settings scope and distinguish implemented controls from placeholders.
+   - [ ] Implement or explicitly defer each required setting; remove inert controls and ensure every visible control saves, validates, applies and reports errors.
+   - [ ] Verify persistence across application restart, reboot and package upgrade, including malformed/unwritable configuration handling without destructive permission repair.
+   - [ ] Add automated tests and complete GTK acceptance on Debian 13 at 1366x768 and smaller supported window sizes.
+
+### Important
+
+6. **Multiple simultaneous protected applications — shared session/refcount**
+   - [x] Existing source review recorded independent per-application nftables tables, fwmarks, policy rules and state, with unit coverage for two independent policies.
+   - [ ] Audit whether common routing infrastructure (VPN session, shared nftables chains/base rules, route monitors, DNS guard and helper lifecycle) is shared safely across concurrent scopes.
+   - [ ] Introduce or verify reference counting/ownership for shared routing resources: starting another protected app must not duplicate or replace shared state; stopping one app must not tear down resources still needed by another.
+   - [ ] Define behavior for concurrent start/stop, partial setup failure, app crash, VPN disconnect/reconnect and stale-state reconciliation.
+   - [ ] Add deterministic concurrency/failure-injection tests and live-test at least two applications simultaneously on Debian 13.
+
+7. **systemd-resolved compatibility**
+   - [ ] Review the current resolver preflight and identify exactly which systemd-resolved configurations are rejected and why.
+   - [ ] Design safe support for systemd-resolved where the resolver topology and ownership can be verified; do not bypass DNS-leak protection or overwrite administrator-managed settings.
+   - [ ] Handle stub resolvers, per-link DNS, split DNS, routing domains, DNSSEC and resolved's symlink-managed resolv.conf modes explicitly; support only configurations whose behavior can be validated.
+   - [ ] Preserve the current fail-closed behavior for unknown/unsafe resolver topologies and explain the specific incompatibility to the user.
+   - [ ] Add tests using fake resolver state plus Debian 13 integration tests for supported and unsupported systemd-resolved configurations, rollback and VPN disconnect.
+
+8. **GPL-3.0-or-later text and Debian Maintainer metadata**
+   - [ ] Complete the canonical GPL-3.0-or-later licensing text/reference in debian/copyright using valid DEP-5 format and verify all source/third-party attributions.
+   - [ ] Review Debian Maintainer metadata and set a valid project-maintained Maintainer field/contact rather than leaving placeholder or inaccurate metadata; do not invent an address.
+   - [ ] Keep project license statements consistent across package metadata, README, Help and source headers.
+   - [ ] Run lintian and license checks against the final source and binary packages; inspect the installed copyright file.
+
+### Desirable
+
+9. **gettext instead of hardcoded Russian UI/error strings**
+   - [ ] Continue the previous audit's full inventory of user-visible strings and migrate them to gettext message catalogs.
+   - [ ] Include errors from core/services, dialogs, validation, notifications, status labels and Help; do not translate protocol constants, CLI output or developer-only log identifiers blindly.
+   - [ ] Add extraction/update instructions, Russian and fallback catalogs, formatting/fallback tests, and packaged-catalog tests.
+   - [ ] Verify runtime language switching and missing-translation behavior on Debian 13/Cinnamon.
+
+10. **More integration tests with fake runners**
+   - [ ] Inventory subprocess/CLI/systemd/ip/nft/Polkit boundaries and identify which already use injectable runners/fakes.
+   - [ ] Extend fake-runner tests for command ordering, arguments, stdout/stderr, exit codes, timeouts, process lifecycle, partial failure and cleanup.
+   - [ ] Add deterministic tests for backup/restore, DNS/resolver state, routing refcounts, concurrent lifecycle operations and privileged-helper responses.
+   - [ ] Keep fake-runner tests separate from real Debian integration acceptance; both are required for confidence.
+   - [ ] Avoid tests that merely assert mocks were called; assert externally observable state transitions, safety invariants and absence of unintended mutations.
+
+**Priority disposition:** items 1–5 are release-blocking acceptance gates; items 6–8 are important engineering/package requirements; items 9–10 are desirable quality improvements. Existing implementation notes from prior audits are retained, but no item is considered release-complete without its listed verification. Recording this audit does not itself authorize code changes, merging or publication.
+
+
+## Fifth focused review: connect hang, process lifecycle and shared UI controls (2026-12-29)
+
+The following proposal explains a specific failure mode and proposes a safer connect lifecycle. Preserve it as a separate review entry even though earlier audits already recorded a partial non-blocking implementation. Do not treat prior source notes as proof that every requirement is satisfied.
+
+### Root cause reported by the review
+
+The review identifies `core/commands.py` → `run_cli()` as a potential source of hangs when it invokes a long-lived/forking `adguardvpn-cli connect` command through `subprocess.run()` with `stdout=PIPE`, `stderr=STDOUT` and a long timeout. If the CLI forks and a child inherits the pipe's write end, the parent can continue waiting for EOF even after the VPN has connected. The resulting timeout does not prove that the VPN connection failed.
+
+- [ ] Inspect the exact current release-candidate implementation of `run_cli()` and every call site; identify whether any connect path still uses `subprocess.run()`/PIPE or otherwise waits for inherited pipe EOF.
+- [ ] Keep ordinary CLI commands on the normal bounded capture path where appropriate; isolate long-lived/forking connect behavior in a dedicated launcher rather than globally changing all command execution.
+- [ ] Verify the dedicated connect launcher uses `subprocess.Popen`, `stdin=DEVNULL`, and redirects stdout/stderr to a dedicated log file (not PIPE); it must not wait for the forked/long-lived process to exit.
+- [ ] Verify the launcher reports only that process creation was initiated; process creation or a successful Popen return must never be treated as proof that VPN is connected.
+- [ ] Determine success/failure only through short, bounded CLI `status` polls, with a documented polling interval and overall startup deadline.
+- [ ] Distinguish connecting, connected, failed, and indeterminate/timed-out states. After a timeout, re-check actual CLI status where safe; do not infer disconnected solely from the timeout and do not blindly issue a duplicate connect.
+- [ ] Ensure log creation, permissions, rotation/size limits and write failures are handled safely; logging failure must not cause the GTK main loop to block.
+- [ ] Verify partial startup, child exit, CLI error, status-command timeout, GUI closure during connection and recovery/retry behavior without orphaning or misreporting processes.
+
+### Shared in-flight lifecycle and UI behavior
+
+- [x] Earlier source reviews recorded a shared non-blocking lifecycle lock for connect, disconnect and location switching in `core.commands`; retain this implementation note.
+- [ ] Verify the same lifecycle guard covers every entry point: Connection tab, “Программа AdGuard” tab, keyboard shortcuts, menus and any other connect/disconnect/server-switch action.
+- [ ] Ensure the guard is held for the complete state-changing operation, including server-switch transactions, but is released after the operation reaches a terminal or explicitly indeterminate state; it must not remain held for the entire time the VPN is connected.
+- [ ] Add/verify UI-level in-flight state: disable or debounce conflicting controls, show clear busy/progress feedback, and restore controls on every success, failure, cancellation and exception path.
+- [ ] Ensure lock contention is reported to the user as an operation already in progress, not silently swallowed or misreported as a CLI failure.
+- [ ] Add tests for rapid repeated clicks and simultaneous operations from both tabs and other entry points; assert only one conflicting lifecycle operation runs and all UI surfaces converge on the same actual CLI state.
+- [ ] Verify both tabs display consistent connection state after success, timeout, failure, external CLI disconnect and GUI restart.
+
+### Acceptance criteria
+
+- [ ] Connect never blocks the GTK main loop waiting for EOF from a pipe inherited by a forked CLI child.
+- [ ] Connect initiation is non-blocking; actual success is determined only by bounded status checks.
+- [ ] Timeout is represented as an unknown/indeterminate outcome unless a subsequent status check establishes the real state; no unsafe duplicate connect is triggered.
+- [ ] Connect/disconnect/location changes are mutually guarded across all UI entry points, with visible busy feedback and reliable cleanup of the in-flight state.
+- [ ] “Подключение” and “Программа AdGuard” use the same lifecycle implementation and show the same actual VPN state.
+- [ ] Complete automated tests and live Debian 13 acceptance before release; record CLI/package versions and diagnostic logs.
+
+**Disposition:** the reported PIPE/fork mechanism is technically plausible and the earlier source review already recorded a Popen/log-file/status-polling implementation. This entry therefore requires verification against the exact candidate source and real Debian 13 behavior, not an assumption that the implementation is absent or complete. It supplements (does not replace) the earlier lifecycle findings in the second and fourth audits. Recording this review does not authorize code changes, merging or publication.
+
+
+## Sixth focused review: proposed `core/vpn.py` launcher + polling rewrite (2026-12-29)
+
+The proposal supplied a replacement-style `VPNService` implementation that injects a launcher, starts `connect`, polls `status`, uses a local `_busy` flag, and directly invokes the short-lived runner for disconnect. Preserve this proposal and its review findings even where they overlap the earlier connect-lifecycle audits.
+
+### Comparison with the current branch source
+
+The current branch already has a different orchestration path:
+- `VPNService.connect()` delegates to `connect_cli_location()`.
+- `connect_cli_location()` owns the shared re-entrant lifecycle lock, checks current state, safely handles an existing session/location switch, invokes `launch_cli_connect()`, polls status, and verifies the requested location.
+- `disconnect()` delegates to `disconnect_cli()`, which uses the same shared lock and confirms the resulting state through status polling.
+
+The proposed rewrite must not replace this path until the following regressions and design questions are resolved.
+
+### Findings against the supplied proposal
+
+- [ ] **Do not introduce a second independent polling loop by default.** Determine whether the injected launcher already performs bounded status polling. If it does, the proposed `VPNService.connect()` would poll twice and create conflicting timeout semantics. Define one owner for launch, polling, timeout and final-state classification.
+- [ ] **Retain the shared lifecycle lock.** The proposed instance-local `self._busy` flag is not thread-safe, is not shared across multiple `VPNService` instances, and does not coordinate Connection/Program tabs or other entry points. Use the existing process-wide lifecycle guard or a single shared orchestration service.
+- [ ] **Preserve location-switch transaction semantics.** The supplied implementation launches a new `connect -l CITY` without first safely resolving an existing connection. It must not bypass the existing disconnect/confirm/connect transaction, and must verify that the actual connected location matches the requested location.
+- [ ] **Preserve disconnect confirmation.** The proposed `disconnect()` merely returns the runner's command result. It does not poll status to confirm disconnection, distinguish logged-out/disconnected/unknown states, or reconcile the tracked launcher process.
+- [ ] **Do not rely on English-only substring parsing.** The proposed `is_connected()` regex can misclassify output, does not robustly handle ANSI/control sequences or localized CLI output, and its negative substring check is not a complete state parser. Reuse tested status parsing and fail closed on unknown output.
+- [ ] **Do not infer a terminal failure from arbitrary status text.** The proposed authorization/error substring scan may be locale- and version-dependent. Define explicit CLI failure signals and otherwise retain an indeterminate state until the deadline and final status check.
+- [ ] **Check the GTK execution context.** The proposed loop calls `time.sleep()` and synchronous status commands. Establish whether `VPNService.connect()` can run on the GTK main thread; if so, move orchestration to a worker/asynchronous task and marshal UI updates safely. The UI must remain responsive during polling and timeout.
+- [ ] **Handle launcher outcomes consistently.** Validate the accepted return contract; accepting `None` as a success code can hide an invalid launcher response. Distinguish process creation, CLI startup failure, connected, disconnected, and indeterminate outcomes.
+- [ ] **Handle polling errors and time budgets.** Bound each status call within the overall deadline; avoid an 8–10 second status call overrunning the remaining connect budget. Define behavior for repeated status errors, empty output, cancellation, and GUI closure.
+- [ ] **Preserve process/log lifecycle safeguards.** Reuse the current safe log handling and process tracking; do not introduce a second log location or unbounded log, and do not kill a possibly successful background service merely because the wrapper timed out.
+- [ ] **Keep dependency injection useful.** Add deterministic fake-runner/launcher tests for launch failure, immediate connected status, delayed connection, wrong location, already-connected state, switch failure, status timeout/error, disconnect confirmation, lock contention, and concurrent calls.
+
+### Acceptance criteria
+
+- [ ] There is one authoritative VPN lifecycle implementation shared by all UI entry points.
+- [ ] Connect and disconnect are serialized across service instances and tabs; a local per-instance flag is not the sole guard.
+- [ ] Existing-session and location-switch behavior is preserved and verified against actual CLI status.
+- [ ] Success is reported only after status confirms connection to the requested location; disconnect success is reported only after status confirms disconnection.
+- [ ] Unknown or timed-out state is reported as indeterminate and does not trigger an unsafe duplicate connect.
+- [ ] GTK remains responsive throughout launch, polling, timeout, cancellation and error handling.
+- [ ] Automated tests cover the above state transitions and real Debian 13 acceptance verifies the behavior with the installed CLI.
+
+**Disposition:** the proposal's high-level goal (launcher plus status-based confirmation) is sound, but the supplied replacement implementation is not safe to adopt as written. It duplicates responsibilities already implemented in `core.commands`, weakens the shared lock and disconnect/location-switch semantics, and may block GTK if called synchronously. Prefer retaining and tightening the existing shared lifecycle path rather than introducing a parallel `VPNService` lifecycle. This is a review/checklist entry only; no source code, Debian installation, package, PR merge or release is changed by this entry.
+
+
+## Seventh focused review: Connection tab in-flight button locking (2026-12-29)
+
+The proposal adds a local `set_busy()` helper and routes Connect/Disconnect through `run_async()`, restoring button sensitivity in `operation_done()`. Compare it with the current branch before applying: `modules/connection.py` already contains a related implementation using `vpn_action_buttons`, `set_vpn_actions_enabled()`, and a worker-thread `run_async()`.
+
+### Current source observations
+
+- The Connection tab currently disables the regular Connect button, Disconnect button, and the favorite-connect button while a connect/disconnect operation is running.
+- The worker catches exceptions and converts them to a nonzero result tuple; the GTK callback is scheduled through `GLib.idle_add()`, so the callback's widget updates are marshalled to the GTK main context.
+- `operation_done()` currently re-enables the VPN action buttons, displays the command output, and starts an asynchronous status refresh.
+- The regular location-list refresh and status-refresh buttons are not included in the disabled action group. This may be intentional: status refresh is useful while an operation is pending, and location-list loading does not itself mutate VPN lifecycle state.
+- The favorite-connect action uses the same completion path and is already included in the action-button group.
+
+### Findings and required checks
+
+- [ ] **Do not add a duplicate busy mechanism without consolidating the existing one.** Reuse or rename `vpn_action_buttons` / `set_vpn_actions_enabled()` consistently; avoid having two independent button-state helpers with potentially divergent membership.
+- [ ] **Keep every VPN-mutating action in the group.** Verify regular Connect, Disconnect, favorite Connect, server switching, and any additional Connection-tab actions are disabled/debounced during a lifecycle operation. Reconcile this UI guard with the shared process-wide lifecycle lock; button sensitivity is not a substitute for that lock.
+- [ ] **Verify cleanup on every path.** The current worker catches exceptions raised by `operation()`, but explicitly test thread creation/start failure, callback scheduling failure, callback exceptions, cancellation, and window closure. Ensure controls cannot remain disabled indefinitely and that a stale callback cannot overwrite a newer operation's UI state.
+- [ ] **Preserve GTK thread affinity.** All GTK widget reads/writes, dialogs, and status updates must occur on the GTK main context. Worker code should perform only controller/CLI work and return plain data.
+- [ ] **Do not disable useful read-only controls automatically.** Decide explicitly whether list refresh and status refresh remain available during connect/disconnect. If allowed, ensure their results cannot overwrite the visible “Connecting…”/“Disconnecting…” progress indication with stale status; distinguish progress from independently refreshed actual CLI state.
+- [ ] **Make result semantics truthful.** A zero command exit code is not by itself proof that VPN reached the requested state. Completion messaging must reflect the controller's verified lifecycle result; then refresh actual CLI status. Preserve an explicit indeterminate/timeout result rather than displaying “Команда выполнена” as success.
+- [ ] **Handle callback payloads defensively.** Validate the result shape before unpacking `code, output`; report malformed/unknown results safely and still restore UI state.
+- [ ] **Avoid overlapping status refreshes.** The completion-triggered refresh and any user-triggered refresh should not race to display stale results. Use a generation/request token or another deterministic ordering rule if needed.
+- [ ] **Test rapid repeated clicks and cross-tab operations.** Verify that a disabled button cannot be bypassed by keyboard/menu/favorite actions, and that operations started from the Program tab or another entry point are reflected in this tab's busy state where practical. The shared lifecycle guard remains authoritative.
+- [ ] **Add automated GTK/controller tests** with a fake worker/GLib scheduler for success, CLI failure, exception, timeout/indeterminate outcome, rapid clicks, worker-start failure, and stale status callbacks; retain live Debian 13 acceptance for actual GTK responsiveness and CLI behavior.
+
+### Acceptance criteria
+
+- [ ] Exactly one clear UI busy-state mechanism covers every VPN-mutating action in the Connection tab.
+- [ ] Conflicting actions cannot be initiated twice through mouse, keyboard, favorites, or alternate UI entry points; the shared lifecycle lock remains the final guard.
+- [ ] Every terminal path restores the correct controls without touching GTK from a worker thread.
+- [ ] Read-only refresh behavior is deliberate and cannot produce misleading or stale progress/status text.
+- [ ] UI reports success only after the controller's status-based verification; failures and indeterminate outcomes remain distinguishable.
+- [ ] Automated tests and live Debian 13 verification pass before release.
+
+**Disposition:** the proposal's direction is sound, but it is largely already present in the current `modules/connection.py`. Do not paste it as a replacement. Tighten the existing implementation around cleanup edge cases, result semantics, refresh ordering and complete action coverage, while preserving the shared lifecycle lock in `core.commands`. This is a checklist/review entry only; no source code, Debian installation, package, PR merge or release is changed by this entry.
+
+
+## Eighth focused review: Program tab VPN lifecycle must share VPNService (2026-12-29)
+
+The proposal requires the “Запустить VPN” / “Остановить VPN” controls in `modules/program.py` to use the same `VPNService.connect()` / `VPNService.disconnect()` lifecycle as the Connection tab, rather than introducing a separate direct CLI execution path. The current branch was inspected before recording this item.
+
+### Actual current implementation (important correction to the proposal's assumption)
+
+- `modules/program.py` currently wires the start/stop buttons to `program_manager.connect` and `program_manager.disconnect` through the asynchronous `run_cli_action()` wrapper.
+- However, `services/program_manager.py` does **not** implement connect/disconnect by directly calling `_run([executable, "connect"...])`. Both functions resolve the CLI path and call `_vpn_service(executable).connect()` / `disconnect()`.
+- `_vpn_service()` constructs `VPNService(runner=runner, cli_path=executable)`; its runner closure delegates short CLI calls to `_run()`.
+- `VPNService.connect()` delegates to the shared `connect_cli_location()`, and `VPNService.disconnect()` delegates to the shared `disconnect_cli()`. These use the same module-level re-entrant lifecycle lock and the safe connect launcher/status-confirmation path in `core.commands`.
+- Thus, the connect/disconnect operations themselves do not run the long-lived `connect` process through `subprocess.run(..., stdout=PIPE)`. The program manager's `_run()` uses PIPE for bounded short-lived commands such as `status`, which is a separate and appropriate use if timeouts remain bounded.
+- The Program tab already runs these operations in a worker thread and disables its lifecycle buttons through `run_cli_action(..., lifecycle_buttons)`, restoring them in the completion callback.
+
+### Findings and required checks
+
+- [ ] **Preserve the current shared delegation.** Do not replace `program_manager.connect/disconnect` with direct `_run()` calls or direct `subprocess.run()` invocations. Keep both Program-tab operations delegated to the same `VPNService` lifecycle used by the Connection tab.
+- [ ] **Decide whether to expose VPNService directly in the UI or retain the program_manager facade.** A thin facade is acceptable if it only resolves the official CLI path, constructs the shared service, and delegates; avoid duplicate lifecycle logic in `program_manager`.
+- [ ] **Prove the connect command uses the dedicated launcher.** Add/retain tests that verify Program-tab connect reaches `connect_cli_location()` / `launch_cli_connect()`, and never executes the long-lived `connect` command via `program_manager._run()` / PIPE.
+- [ ] **Prove cross-tab serialization.** Connection and Program tabs may construct separate `VPNService` instances and runner closures, but both must reach the same process-wide lifecycle lock. Test simultaneous connect/disconnect attempts across the two paths and assert only one lifecycle operation proceeds.
+- [ ] **Preserve verified outcomes.** Program-tab success must continue to mean status-confirmed connection/disconnection, not merely a zero exit status from a launcher or CLI command. Keep timeout/indeterminate outcomes distinct.
+- [ ] **Keep UI busy-state handling aligned.** Program-tab start/stop controls must be disabled while a lifecycle operation is in flight, restored on every completion/error path, and must not imply that disabling local buttons replaces the shared lock. Check the same behavior in Connection tab and ensure both views converge on actual CLI status.
+- [ ] **Audit the generic `run_cli_action()` wrapper.** It is also used for update-check/update actions; ensure lifecycle-specific busy state and feedback do not accidentally disable or mislabel unrelated operations, and handle worker creation/callback exceptions without leaving buttons disabled.
+- [ ] **Keep GTK updates on the main context.** The worker may call the controller/service but must not read or modify GTK widgets; all callbacks and status refreshes must be scheduled on the GTK main context.
+- [ ] **Retain bounded PIPE use only for short commands.** Verify status/metadata calls have appropriate per-call timeouts and cannot make the overall lifecycle deadline unbounded; do not globally remove PIPE from ordinary short-lived CLI commands merely because connect needs a file-backed Popen launcher.
+
+### Acceptance criteria
+
+- [ ] Program-tab start/stop and Connection-tab connect/disconnect use one authoritative lifecycle implementation and one shared process-wide lock.
+- [ ] The long-lived CLI connect process is launched by the dedicated Popen/log/status-polling path, never by `subprocess.run()` with PIPE.
+- [ ] Disconnect is status-confirmed through the same shared lifecycle path.
+- [ ] Concurrent attempts from the two tabs are serialized and the losing request receives a clear “operation already in progress” result.
+- [ ] Both tabs show truthful, convergent status after success, failure, timeout, external CLI changes and GUI restart.
+- [ ] Automated cross-path tests and live Debian 13 acceptance pass before release.
+
+**Disposition:** the user's architectural requirement is correct, but the suspected direct PIPE-based connect implementation is not present in the inspected branch. The current `program_manager.connect/disconnect` functions are thin facades over `VPNService` and the shared `core.commands` lifecycle. Retain this delegation and add regression tests/complete the UI busy-state audit; do not rewrite working delegation solely to remove the facade. Checklist/review only: no source code, Debian installation, package, PR merge or release changed.
+
+
+## Ninth focused review: post-patch VPN lifecycle acceptance scenarios (2026-12-29)
+
+The proposed test matrix covers normal connect, duplicate clicks, Polkit cancellation, already-connected state, disconnect responsiveness and connect logging. Preserve all scenarios, but align expectations with the current source contracts and log path.
+
+### Scenario-by-scenario review
+
+- [ ] **Ordinary connect:** verify status becomes connected within the documented startup budget on the target Debian 13 system and GTK remains responsive throughout. “A few seconds” is a desired UX target, not a hard guarantee across networks/servers; record actual elapsed time and CLI version. Success must be based on status confirmation, not process creation or exit code alone.
+- [ ] **Repeated clicks:** verify the second conflicting lifecycle operation is rejected and no duplicate connect process is started. The current shared lifecycle lock returns `code == 1` with an “operation already in progress” message; the proposal's `code == 3` is not the current contract. Do not change the numeric code without defining and testing a stable result-code contract across both tabs and all callers. UI-level disabled buttons should normally prevent the second click; test the lock directly as well.
+- [ ] **Polkit cancellation:** verify cancellation is surfaced as a clear non-success result, the UI does not claim that VPN is connected, and all relevant buttons are restored. Confirm status afterward because a cancellation/error from the initiating command must not be confused with the actual VPN state. Test cancellation in both Connection and Program tabs.
+- [ ] **Already connected:** verify an initial status check recognizes the existing connection and avoids starting another connect process. For a requested location, verify the existing location is compared correctly; a different requested location must follow the guarded switch transaction, not be treated as “already connected” to the requested server.
+- [ ] **Disconnect:** verify the command does not hang the GTK main loop, actual disconnection is confirmed by subsequent status checks, and timeout/unknown status remains distinguishable from success. Measure elapsed time; “quick” is a UX goal, not permission to skip confirmation.
+- [ ] **Log output:** current source writes connect output to `~/.local/state/adguard-vpn-desktop/vpn-connect.log` (constant `_CONNECT_LOG` in `core/commands.py`), not the proposed `connect.log`. Verify this exact current path, file mode/ownership, safe handling of symlinks and pre-existing directory state, bounded size/rotation, and useful output on success, failure and timeout. Do not silently change the path or weaken file safety merely to match the proposal's filename. If a rename is desired, first assess compatibility with support instructions and existing diagnostics.
+- [ ] **Log path safety:** current source creates the parent directory and calls `os.chmod(parent, 0o700)`; this needs a separate security review because it mutates permissions of an existing directory. Never apply permission changes recursively or to the user's home/XDG/official CLI data directories. For the log directory, validate ownership/type/mode before use and fail safely rather than silently changing pre-existing user directory permissions.
+
+### Additional cross-tab and failure-path tests
+
+- [ ] Run the same connect, duplicate-operation, Polkit-cancel, already-connected and disconnect scenarios through both Connection and Program tabs; verify both reach the same shared lifecycle lock and status-confirmation code.
+- [ ] Test worker-thread creation failure, callback scheduling/handling failure, GUI close during operation, status command timeout, missing CLI, malformed/empty status output and an operation that reaches connected state only after several polls.
+- [ ] Verify the UI restores controls after every terminal outcome, including indeterminate timeout, and does not display stale refresh output over a newer progress/status state.
+- [ ] Verify the connect process is not killed blindly after timeout; a subsequent status check must establish actual state before any retry.
+- [ ] Capture test evidence: Debian release, desktop environment, package version, official CLI version/build ID, selected location, operation duration, result code/message, status output and relevant log excerpt. Redact account identifiers, tokens and other secrets.
+
+### Acceptance criteria
+
+- [ ] The normal connect path is non-blocking for GTK and reports success only after status confirms the requested state.
+- [ ] Duplicate lifecycle operations are prevented by the shared lock; the externally visible busy result is documented and consistent (currently code 1 unless a deliberate contract change is approved).
+- [ ] Polkit cancellation and all other failures restore UI controls and never masquerade as success.
+- [ ] Already-connected state does not spawn a redundant connect process; location switching remains transactional and verified.
+- [ ] Disconnect is asynchronous from GTK's perspective and reports success only after status confirms disconnection.
+- [ ] Connect logs are present at the current documented path, safely created/validated, bounded, and useful for support without exposing secrets.
+- [ ] Both tabs pass the same automated lifecycle tests and live Debian 13 acceptance.
+
+**Disposition:** retain the six proposed scenarios as release acceptance tests, correcting the duplicate-operation expectation from code 3 to the current code 1 unless the result-code contract is intentionally redesigned. Correct the log path to the current `vpn-connect.log`; any rename requires a separate compatibility decision. The current log-directory permission mutation is flagged for review and must not be generalized to user or official CLI data directories. Checklist/review only; no source code, Debian installation, package, PR merge or release changed.
+
+
+## Implementation record: VPN lifecycle and connect-log hardening (2026-12-29)
+
+Implemented on the existing PR branch after the ninth focused review. This section records the actual source changes and the remaining acceptance gates.
+
+### Changes made
+
+- [x] Keep Program tab connect/disconnect routed through the existing shared `VPNService`; no duplicate lifecycle implementation was introduced.
+- [x] Replace unconditional `chmod(0o700)` / `fchmod(0o600)` in connect-log creation with descriptor-based path validation. Directory traversal uses directory file descriptors and `O_NOFOLLOW`; existing path components are checked for directory type, ownership where under the user's home, and unsafe write permissions. The private application log directory must already be private; missing directories are created restrictively.
+- [x] Validate the log file as a regular file owned by the current user with no group/other permissions before truncating it. Existing unsafe files, symlinks, and unsafe directories are rejected; their permissions and contents are not silently repaired or overwritten.
+- [x] Read failure log excerpts through the same no-follow validation path.
+- [x] Preserve the current log path `~/.local/state/adguard-vpn-desktop/vpn-connect.log`; no support-path rename was made.
+- [x] On a failed disconnect command, query status once. If disconnected is confirmed, treat the operation as idempotently complete; otherwise return the command failure immediately instead of consuming the full 20-second polling budget after a rejected/failed command.
+- [x] Keep the shared process-wide lifecycle lock and current busy result code `1`; do not change it to the proposed but undocumented `3`.
+- [x] In Connection tab, invalidate stale status refresh callbacks when a connect/disconnect starts; disable the status refresh button during the operation; restore all lifecycle controls on completion and on worker-thread startup failure.
+- [x] In Program tab, invalidate stale VPN status callbacks during lifecycle operations and restore lifecycle controls on worker-thread startup failure. Preserve callback result shapes for installation and backup-list refresh paths so startup/worker exceptions do not crash their callbacks.
+- [x] Add regression coverage for unsafe parent permissions remaining unchanged, unsafe existing log file remaining unmodified, symlink log rejection, connect cancellation, duplicate-operation busy code, fast Polkit/rejected-disconnect handling, and idempotent disconnect.
+
+### Verification status
+
+- [x] GitHub Actions Ruff lint, Python compilation and full unit-test job passed on the updated PR branch.
+- [x] Python unit-test matrix passed on Python 3.11 and 3.13.
+- [x] Debian package build completed successfully on source commit `47311c302f6af327d90a9a3a7896931404884189`; GitHub Actions uploaded the `adguard-vpn-desktop-deb` artifact.
+- [ ] Live Debian 13/Cinnamon verification remains required: ordinary connect timing and GUI responsiveness; real Polkit cancellation; already-connected behavior; disconnect timing; log path/mode/ownership and log contents; Connection and Program tabs; repeat-click and cross-tab contention.
+- [ ] Verify on the user's actual account whether the existing `~/.local/state/adguard-vpn-desktop` directory is already private (mode 700). If it is not, the new code will refuse to write the log and explain that it did not alter permissions. Any manual permission correction remains a separate user-approved action.
+
+**Safety boundary:** no changes were made to Debian, the official AdGuard VPN CLI, user data directories or system permissions. No package was installed, no release was published, and PR #23 remains unmerged.
+
+### Final CI/package verification (2026-12-29)
+
+- [x] Ruff lint, compileall and the complete `tests.yml` job passed on source commit `47311c302f6af327d90a9a3a7896931404884189`.
+- [x] Python test matrix passed on Python 3.11 and 3.13.
+- [x] Debian package build and artifact upload passed on the same source commit.
+- [x] Downloaded and inspected the CI artifact without installing it. It contains `adguard-vpn-desktop_0.2.29_all.deb`; package metadata reports version `0.2.29`, architecture `all`, package `adguard-vpn-desktop`.
+- [x] Package archive contains 100 filesystem entries; expected executable launcher and helper files are executable. `dpkg-deb -I` and `dpkg-deb -c` completed successfully.
+- [x] Artifact SHA-256 (GitHub artifact ZIP): `f253847051e8ebf90fd746eb020214f09fa5bb7dd7cf1d83d308d58a72d2efed`.
+- [x] Extracted package SHA-256: `262ae497858fd151fe126d53cc2eecacf48cb4620339dc9651010d524527354c`.
+- [ ] Live installation and operation on the user's Debian 13/Cinnamon machine remains untested and must be performed only after the user chooses to install/test the package.
+
+**Important:** a successful package build and metadata inspection do not prove runtime behavior on Debian. The artifact has not been installed, and no system or user directories were modified.

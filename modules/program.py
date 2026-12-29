@@ -56,17 +56,22 @@ def build_program_tab():
         else:
             show_scrolled_message(parent, heading, body, message_type)
 
-    def async_task(label_text, operation, callback):
+    def async_task(label_text, operation, callback, failure_result=None):
         feedback.set_text(label_text)
 
         def worker():
             try:
                 result = operation()
             except Exception as exc:
-                result = (1, str(exc))
+                result = failure_result(exc) if failure_result else (1, str(exc))
             GLib.idle_add(callback, result)
 
-        threading.Thread(target=worker, daemon=True).start()
+        try:
+            threading.Thread(target=worker, daemon=True).start()
+        except Exception as exc:
+            message = "Не удалось запустить фоновую операцию: " + str(exc)
+            result = failure_result(exc) if failure_result else (1, message)
+            callback(result)
 
     def refresh_installation():
         def done(result):
@@ -81,13 +86,30 @@ def build_program_tab():
             else:
                 install_label.set_text("AdGuard VPN CLI не обнаружен.")
             feedback.set_text(result.get("message", ""))
-        async_task("Проверяю наличие и версию CLI…", program_manager.inspect_installation, done)
+        async_task(
+            "Проверяю наличие и версию CLI…",
+            program_manager.inspect_installation,
+            done,
+            failure_result=lambda exc: {
+                "installed": False,
+                "message": "Не удалось запустить проверку CLI: " + str(exc),
+            },
+        )
+
+    vpn_refresh_generation = 0
+    vpn_lifecycle_busy = False
 
     def refresh_vpn():
+        nonlocal vpn_refresh_generation
+        vpn_refresh_generation += 1
+        request_generation = vpn_refresh_generation
+
         def operation():
             return program_manager.get_status()
 
         def done(result):
+            if vpn_lifecycle_busy or request_generation != vpn_refresh_generation:
+                return
             code, output = result
             vpn_label.set_text("Состояние VPN:\n" + (output or ("Не удалось получить статус." if code else "Команда выполнена.")))
         async_task("Проверяю состояние VPN…", operation, done)
@@ -120,19 +142,33 @@ def build_program_tab():
 
         async_task(
             "Читаю список резервных копий без административной авторизации…",
-            program_manager.list_backups_with_status, done,
+            program_manager.list_backups_with_status,
+            done,
+            failure_result=lambda exc: (
+                [],
+                "Не удалось запустить чтение списка резервных копий: " + str(exc),
+            ),
         )
 
     lifecycle_buttons = []
 
     def run_cli_action(label, operation, heading, controls=None):
+        nonlocal vpn_refresh_generation, vpn_lifecycle_busy
         controls = controls or []
+        is_lifecycle_operation = controls is lifecycle_buttons and bool(controls)
+        if is_lifecycle_operation:
+            vpn_lifecycle_busy = True
+            vpn_refresh_generation += 1
         for control in controls:
             control.set_sensitive(False)
 
         def done(result):
+            nonlocal vpn_refresh_generation, vpn_lifecycle_busy
             for control in controls:
                 control.set_sensitive(True)
+            if is_lifecycle_operation:
+                vpn_lifecycle_busy = False
+                vpn_refresh_generation += 1
             code, output = result
             feedback.set_text("Операция завершена." if code == 0 else "Операция завершилась с ошибкой.")
             show_message(heading, output or ("Команда выполнена." if code == 0 else f"Код ошибки: {code}"))

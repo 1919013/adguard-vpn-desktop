@@ -534,7 +534,6 @@ class TemporaryDNSHelper:
             if state.get("firewall_installed"):
                 code, _ = _run(["nft", "list", "table", "inet", NFT_TABLE], runner=self.runner)
                 if code != 0:
-                    devices = [item.get("device") for item in state.get("devices", [])]
                     self._install_dns_egress_guard(state.get("tunnel"), state)
                     return True
             return False
