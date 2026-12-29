@@ -86,6 +86,8 @@ def build_connection_tab():
     locations: list[dict] = []
     locations_are_live = False
     vpn_action_buttons = []
+    vpn_operation_in_progress = False
+    status_refresh_generation = 0
 
     def set_vpn_actions_enabled(enabled: bool):
         for button in vpn_action_buttons:
@@ -156,8 +158,19 @@ def build_connection_tab():
             status_label.set_text("Не удалось получить состояние VPN.")
 
     def refresh_status():
+        nonlocal status_refresh_generation
+        status_refresh_generation += 1
+        request_generation = status_refresh_generation
         status_label.set_text("Проверка состояния AdGuard VPN…")
-        run_async(controller.get_status, update_status)
+
+        def status_done(result):
+            # Ignore a status request that started before a lifecycle operation
+            # or was superseded by a newer refresh.
+            if vpn_operation_in_progress or request_generation != status_refresh_generation:
+                return
+            update_status(result)
+
+        run_async(controller.get_status, status_done)
 
     def update_locations(result):
         if len(result) == 2:
@@ -191,8 +204,17 @@ def build_connection_tab():
             location_combo.set_active(0)
         run_async(controller.get_locations, update_locations)
 
+    def begin_vpn_operation(label):
+        nonlocal vpn_operation_in_progress, status_refresh_generation
+        vpn_operation_in_progress = True
+        status_refresh_generation += 1
+        set_vpn_actions_enabled(False)
+        status_label.set_text(label)
+
     def operation_done(result):
+        nonlocal vpn_operation_in_progress
         code, output = result
+        vpn_operation_in_progress = False
         set_vpn_actions_enabled(True)
         show_message("Результат операции", output or (
             "Команда выполнена." if code == 0 else "Команда завершилась с ошибкой."
@@ -219,8 +241,7 @@ def build_connection_tab():
                     return
                 city = matches[0]["city"]
 
-        set_vpn_actions_enabled(False)
-        status_label.set_text("Подключение…")
+        begin_vpn_operation("Подключение…")
         run_async(lambda: controller.connect(city), operation_done)
 
     def add_favorite(*_):
@@ -263,8 +284,7 @@ def build_connection_tab():
         if selected is None:
             show_message("Избранное пусто", "Сначала добавьте сервер в избранное.")
             return
-        set_vpn_actions_enabled(False)
-        status_label.set_text(f"Подключение к избранному серверу {selected['city']}…")
+        begin_vpn_operation(f"Подключение к избранному серверу {selected['city']}…")
         run_async(lambda: controller.connect(selected["city"]), operation_done)
 
     favorite_add_button.connect("clicked", add_favorite)
@@ -273,8 +293,7 @@ def build_connection_tab():
     display_favorites()
 
     def disconnect_vpn(*_):
-        set_vpn_actions_enabled(False)
-        status_label.set_text("Отключение…")
+        begin_vpn_operation("Отключение…")
         run_async(controller.disconnect, operation_done)
 
     controls = Gtk.Box(spacing=8)
