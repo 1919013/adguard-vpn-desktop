@@ -262,10 +262,6 @@ class VPNSwitchLifecycleTests(unittest.TestCase):
         disconnect.assert_not_called()
         launch.assert_not_called()
 
-
-if __name__ == "__main__":
-    unittest.main()
-
 class ConnectLogSafetyTests(unittest.TestCase):
     def tearDown(self):
         commands._CONNECT_PROCESS = None
@@ -384,3 +380,5 @@ class VPNDisconnectLifecycleTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("Disconnected", output)
 
+if __name__ == "__main__":
+    unittest.main()
