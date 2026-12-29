@@ -231,10 +231,6 @@ class SplitTunnelRuntime:
                     "Обнаружен уже запущенный экземпляр приложения. Сначала полностью закрой его, "
                     "иначе desktop/D-Bus activation может передать запрос процессу вне VPN-группы."
                 )
-            if application.dbus_activatable:
-                raise SplitTunnelRuntimeError(
-                    "Приложение использует D-Bus activation; запуск в отдельной cgroup пока запрещён."
-                )
             config = read_cli_split_tunnel_config(self.runner)
             snapshot = self.inspector.inspect()
             if not snapshot.connected or not snapshot.tunnel_interface:
