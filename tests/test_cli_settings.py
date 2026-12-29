@@ -369,7 +369,7 @@ class RoutingModeControllerTests(unittest.TestCase):
             parent = home / ".local/share/adguardvpn-cli"
             parent.mkdir(parents=True)
             target = parent / "target.sh"
-            target.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+            target.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             target.chmod(0o700)
             path = parent / "setup_routes.sh"
             path.symlink_to(target)
@@ -377,7 +377,7 @@ class RoutingModeControllerTests(unittest.TestCase):
             self.assertFalse(result["ready"])
             self.assertIn("безопасно прочитать", result["reason"])
             self.assertTrue(path.is_symlink())
-            self.assertEqual(target.read_text(encoding="utf-8"), "#!/bin/sh\\nexit 0\\n")
+            self.assertEqual(target.read_text(encoding="utf-8"), "#!/bin/sh\nexit 0\n")
 
     def test_route_script_status_rejects_fifo_without_blocking(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -397,9 +397,9 @@ class RoutingModeControllerTests(unittest.TestCase):
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
             path.parent.mkdir(parents=True)
             stock = (
-                "#!/bin/sh\\n\\nip route add 0.0.0.0/1 dev $1\\n"
-                "ip route add 128.0.0.0/1 dev $1\\n"
-                "ip -6 route add 2000::/3 dev $1 || true\\n"
+                "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
+                "ip route add 128.0.0.0/1 dev $1\n"
+                "ip -6 route add 2000::/3 dev $1 || true\n"
             )
             path.write_text(stock, encoding="utf-8")
             path.chmod(0o640)
@@ -418,11 +418,11 @@ class RoutingModeControllerTests(unittest.TestCase):
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
             path.parent.mkdir(parents=True)
             stock = (
-                "#!/bin/sh\\n\\nip route add 0.0.0.0/1 dev $1\\n"
-                "ip route add 128.0.0.0/1 dev $1\\n"
-                "ip -6 route add 2000::/3 dev $1 || true\\n"
+                "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
+                "ip route add 128.0.0.0/1 dev $1\n"
+                "ip -6 route add 2000::/3 dev $1 || true\n"
             )
-            path.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+            path.write_text("#!/bin/sh\n# Managed by ADGuard VPN Desktop: selected-app-only routing.\n# Keep the main routing table direct; cgroup policy routes selected apps.\nexit 0\n", encoding="utf-8")
             path.chmod(0o755)
             backup = path.with_name(path.name + ".adguard-vpn-desktop.bak")
             backup.write_text(stock, encoding="utf-8")
@@ -438,9 +438,9 @@ class RoutingModeControllerTests(unittest.TestCase):
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
             path.parent.mkdir(parents=True)
             path.write_text(
-                "#!/bin/sh\\n\\nip route add 0.0.0.0/1 dev $1\\n"
-                "ip route add 128.0.0.0/1 dev $1\\n"
-                "ip -6 route add 2000::/3 dev $1 || true\\n",
+                "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
+                "ip route add 128.0.0.0/1 dev $1\n"
+                "ip -6 route add 2000::/3 dev $1 || true\n",
                 encoding="utf-8",
             )
             path.chmod(0o700)
@@ -461,9 +461,9 @@ class RoutingModeControllerTests(unittest.TestCase):
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
             path.parent.mkdir(parents=True)
             path.write_text(
-                "#!/bin/sh\\n\\nip route add 0.0.0.0/1 dev $1\\n"
-                "ip route add 128.0.0.0/1 dev $1\\n"
-                "ip -6 route add 2000::/3 dev $1 || true\\n",
+                "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
+                "ip route add 128.0.0.0/1 dev $1\n"
+                "ip -6 route add 2000::/3 dev $1 || true\n",
                 encoding="utf-8",
             )
             path.chmod(0o700)
