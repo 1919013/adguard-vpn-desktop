@@ -1973,6 +1973,12 @@ Audit note: the route-script status check previously used lstat followed by a se
 - [x] Confirm tests pass in CI on Python 3.11 and 3.13 (run 52338799319; both jobs passed).
 - [ ] Test local loopback services and DNS changes during a live selected-app session on Debian 13.
 
+## macOS distribution-channel research (2026-12-29)
+
+- [x] Record the third official download location identified by the project owner: the AdGuardTeam/AdGuardVPNForMac GitHub Releases page publishes a downloadable DMG asset (latest checked: v2.11.3, published 2026-12-28).
+- [x] Distinguish a download source from a distinct product edition: the release page labels its asset as the standalone build and separately links the standalone release channel, TestFlight beta and standalone beta. Do not claim that the GitHub DMG has different app-exclusion capabilities from the website standalone build without a build-level comparison.
+- [x] Keep the repository's stated status clear: the macOS app is closed-source; GitHub is its public bug tracker, not source code for the Linux wrapper.
+
 ## macOS parity gaps to keep explicit
 
 - [x] Document that current Linux mode is app-inclusive routing launched from the GUI, not automatic routing of already-running applications.
