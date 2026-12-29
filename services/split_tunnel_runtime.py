@@ -189,16 +189,91 @@ class SplitTunnelRuntime:
         """
         if not getattr(application, "exec_argv", ()):
             return True
-        executable = Path(application.exec_argv[0]).name
-        expected_paths = set()
-        candidate = application.exec_argv[0]
+        argv = list(application.exec_argv)
+        flatpak_id = application.desktop_id.removesuffix(".desktop")
+        if application.flatpak:
+            name_tokens = [
+                token.casefold() for token in re.findall(r"[A-Za-z0-9]{4,}", application.name)
+            ]
+            try:
+                entries = list(Path(proc_root).iterdir())
+            except OSError:
+                return True
+            for entry in entries:
+                if not entry.name.isdigit() or int(entry.name) == os.getpid():
+                    continue
+                try:
+                    raw = (entry / "cmdline").read_bytes()
+                    proc_argv = [part.decode("utf-8", "replace") for part in raw.split(b"\\0") if part]
+                    comm = (entry / "comm").read_text(encoding="utf-8").strip()
+                except OSError:
+                    continue
+                if flatpak_id in proc_argv or any(token in comm.casefold() for token in name_tokens):
+                    return True
+            return False
+
+        # Desktop entries sometimes prefix the real executable with GNU env.
+        # Resolve only its unambiguous options/assignments; reject other wrappers
+        # rather than risk missing an existing single-instance process.
+        for _ in range(4):
+            if Path(argv[0]).name != "env":
+                break
+            index = 1
+            path_value = os.environ.get("PATH", os.defpath)
+            while index < len(argv):
+                token = argv[index]
+                if token == "--":
+                    index += 1
+                    break
+                if token in ("-i", "--ignore-environment"):
+                    index += 1
+                elif token in ("-u", "--unset"):
+                    index += 2
+                elif token.startswith("--unset="):
+                    index += 1
+                elif token.startswith("-"):
+                    raise SplitTunnelRuntimeError(
+                        "Неподдерживаемые параметры wrapper env в Exec; защищённый запуск заблокирован."
+                    )
+                elif "=" in token and not token.startswith("="):
+                    key, value = token.split("=", 1)
+                    if key == "PATH":
+                        path_value = value
+                    index += 1
+                else:
+                    break
+            if index >= len(argv):
+                raise SplitTunnelRuntimeError(
+                    "В Exec указан env без исполняемой программы; запуск через VPN заблокирован."
+                )
+            argv = argv[index:]
+            if not argv:
+                raise SplitTunnelRuntimeError("Пустая команда после env; запуск через VPN заблокирован.")
+            resolved = shutil.which(argv[0], path=path_value)
+            if resolved:
+                argv[0] = resolved
+            elif not os.path.isabs(argv[0]) and "/" not in argv[0]:
+                raise SplitTunnelRuntimeError(
+                    "Не удалось безопасно определить программу после env; запуск через VPN заблокирован."
+                )
+        else:
+            raise SplitTunnelRuntimeError(
+                "Слишком много вложенных wrapper env; запуск через VPN заблокирован."
+            )
+
+        candidate = argv[0]
+        executable = Path(candidate).name
         if os.path.isabs(candidate):
-            expected_paths.add(os.path.realpath(candidate))
+            expected_paths = {os.path.realpath(candidate)}
+        elif "/" in candidate:
+            expected_paths = {os.path.realpath(os.path.abspath(candidate))}
         else:
             resolved = shutil.which(candidate)
-            if resolved:
-                expected_paths.add(os.path.realpath(resolved))
-        flatpak_id = application.desktop_id.removesuffix(".desktop")
+            if not resolved:
+                raise SplitTunnelRuntimeError(
+                    f"Не удалось определить исполняемый файл {candidate}; запуск через VPN заблокирован."
+                )
+            expected_paths = {os.path.realpath(resolved)}
         try:
             entries = list(Path(proc_root).iterdir())
         except OSError:
@@ -212,13 +287,6 @@ class SplitTunnelRuntime:
                 comm = (entry / "comm").read_text(encoding="utf-8").strip()
             except OSError:
                 continue
-            if application.flatpak:
-                name_tokens = [
-                    token.casefold() for token in re.findall(r"[A-Za-z0-9]{4,}", application.name)
-                ]
-                if flatpak_id in argv or any(token in comm.casefold() for token in name_tokens):
-                    return True
-                continue
             try:
                 running_exe = os.path.realpath(os.readlink(entry / "exe"))
                 if running_exe.endswith(" (deleted)"):
@@ -227,6 +295,13 @@ class SplitTunnelRuntime:
                 running_exe = ""
             if running_exe and running_exe in expected_paths:
                 return True
+            # A script launched through its shebang interpreter appears in
+            # /proc/PID/cmdline after the interpreter; compare path arguments
+            # as well as the executable link.
+            for token in argv:
+                if token.startswith("/") or "/" in token:
+                    if os.path.realpath(token) in expected_paths:
+                        return True
             if comm == executable or (argv and Path(argv[0]).name == executable):
                 return True
         return False
