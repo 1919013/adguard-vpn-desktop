@@ -39,7 +39,7 @@ class FakeRunner:
             output = self.guard_rules if len(argv) > 5 and argv[5] == "app_guard" else self.nft_rules
             return SimpleNamespace(returncode=0, stdout=output)
         if argv[:3] == ["nft", "list", "tables"]:
-            output = "table inet adguard_vpn_desktop\\n" if self.table_exists else ""
+            output = "table inet adguard_vpn_desktop\n" if self.table_exists else ""
             return SimpleNamespace(returncode=0, stdout=output)
         if argv[:3] == ["nft", "list", "table"]:
             if self.table_exists:
