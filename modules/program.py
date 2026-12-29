@@ -111,7 +111,7 @@ def build_program_tab():
             if vpn_lifecycle_busy or request_generation != vpn_refresh_generation:
                 return
             code, output = result
-            vpn_label.set_text("Состояние VPN:\\n" + (output or ("Не удалось получить статус." if code else "Команда выполнена.")))
+            vpn_label.set_text("Состояние VPN:\n" + (output or ("Не удалось получить статус." if code else "Команда выполнена.")))
         async_task("Проверяю состояние VPN…", operation, done)
 
     def refresh_backups(*_):
