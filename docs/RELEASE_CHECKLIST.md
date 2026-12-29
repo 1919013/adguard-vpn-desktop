@@ -2054,3 +2054,23 @@ unless the user performs a separately explained manual repair.
   second launch is refused without starting an out-of-scope copy.
 - [ ] Verify other single-instance apps and wrappers; keep unsupported launch
   models clearly diagnosed rather than silently bypassing the cgroup gate.
+
+## Static analysis: duplicate dictionary keys and Ruff (2026-12-29)
+
+- [x] Add a repository-level Ruff configuration in `pyproject.toml`.
+- [x] Run `ruff check` automatically in GitHub Actions for pull requests.
+- [x] Explicitly retain Pyflakes rule `F601` for repeated literal dictionary keys
+  (also covered by the selected `F` rule family).
+- [ ] Keep the duplicate-key regression check enabled; do not suppress `F601`
+  globally or for `services/split_tunnel_privileged.py`.
+- [ ] Review every new Ruff finding and fix the underlying code where practical;
+  add a narrowly scoped documented exception only when required by framework
+  behavior (for example GTK's `gi.require_version()` import ordering).
+- [ ] Confirm the latest PR commit passes Ruff, Python compilation, unit tests
+  on Python 3.11 and 3.13, and Debian package build.
+- [ ] Before release, review the final diff for duplicate literal keys and
+  accidental broad lint suppressions.
+
+Acceptance criterion: a repeated literal key such as `"cgroup_path"` in one
+dictionary causes the GitHub Actions lint job to fail; the check remains active
+for future changes.
