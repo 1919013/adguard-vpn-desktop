@@ -145,38 +145,94 @@ class SplitTunnelRuntime:
     """Run a selected app only while VPN, routes and DNS pass preflight."""
 
     def __init__(self, *, inspector=None, dns_guard=None, watcher=None,
-                 helper=None, gate=None, runner=run_cli):
+                 helper=None, gate=None, runner=run_cli, session=None):
         self.runner = runner
         self.inspector = inspector or RoutingInspector()
         self.dns_guard = dns_guard or DNSLeakGuard()
         self.watcher = watcher or VPNStatusWatcher(runner=runner)
-        self.helper = helper or PolkitSplitTunnelClient()
         self.gate = gate or SplitTunnelLaunchGate()
-        self._sessions = {}
-        self._sessions_lock = threading.Lock()
+        if session is not None:
+            self.session = session
+            self.helper = session.helper
+        elif helper is not None:
+            from services.split_tunnel_session import SplitTunnelSession
+            self.helper = helper
+            self.session = SplitTunnelSession(helper)
+        else:
+            from services.split_tunnel_session import get_session
+            self.session = get_session()
+            self.helper = self.session.helper
 
-    def stop_routing(self, app_id: str, timeout: float = 15.0) -> bool:
-        """Remove only the selected app's VPN policy; leave its process running."""
-        with self._sessions_lock:
-            session = self._sessions.get(app_id)
-        if session is None:
-            raise SplitTunnelRuntimeError("Для этого приложения нет активного защищённого запуска.")
-        request = session["stop_request"]
-        completed = session["stopped_event"]
-        error = session["stop_error"]
-        completed.clear()
-        error.clear()
-        request.set()
-        if not completed.wait(timeout):
-            raise SplitTunnelRuntimeError(
-                "Не получено подтверждение удаления правил маршрутизации. "
-                "Приложение не следует считать отключённым от VPN."
+    def stop_routing(self, desktop_id: str, timeout: float = 15.0) -> bool:
+        """Remove only this app's VPN scope; leave its process running."""
+        from services.split_tunnel_session import SplitTunnelSessionError
+        try:
+            return self.session.request_stop(desktop_id, timeout)
+        except SplitTunnelSessionError as exc:
+            raise SplitTunnelRuntimeError(str(exc)) from exc
+
+    @staticmethod
+    def _nft_table_is_absent() -> bool:
+        nft = shutil.which("nft")
+        if not nft:
+            return False
+        try:
+            result = subprocess.run(
+                [nft, "list", "tables"], text=True,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                timeout=8, check=False,
             )
-        if error:
-            raise SplitTunnelRuntimeError(
-                "Маршрутизация не отключена; приложение продолжает работать с прежними "
-                "защитными правилами. Причина: " + error[0]
-            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return result.returncode == 0 and not any(
+            line.strip() == "table inet adguard_vpn_desktop"
+            for line in result.stdout.splitlines()
+        )
+
+    @staticmethod
+    def _already_running(application) -> bool:
+        executable = Path(application.exec_argv[0]).name
+        flatpak_id = application.desktop_id.removesuffix(".desktop")
+        proc = Path("/proc")
+        try:
+            entries = list(proc.iterdir())
+        except OSError:
+            return True
+        for entry in entries:
+            if not entry.name.isdigit() or int(entry.name) == os.getpid():
+                continue
+            try:
+                raw = (entry / "cmdline").read_bytes()
+                argv = [part.decode("utf-8", "replace") for part in raw.split(b"\\0") if part]
+                comm = (entry / "comm").read_text(encoding="utf-8").strip()
+            except OSError:
+                continue
+            if application.flatpak:
+                name_tokens = [
+                    token.casefold() for token in re.findall(r"[A-Za-z0-9]{4,}", application.name)
+                ]
+                if flatpak_id in argv or any(token in comm.casefold() for token in name_tokens):
+                    return True
+            if not application.flatpak and (comm == executable or (argv and Path(argv[0]).name == executable)):
+                return True
+        return False
+
+    @staticmethod
+    def _snapshot_uses_session(snapshot, policy: dict) -> bool:
+        table = policy.get("table")
+        tunnel = policy.get("tunnel")
+        if not snapshot.connected or snapshot.tunnel_interface != tunnel:
+            return False
+        if len(snapshot.vpn_tables) != 1 or str(snapshot.vpn_tables[0]) != str(table):
+            return False
+        for routes in (snapshot.ipv4_routes, snapshot.ipv6_routes):
+            if not any(
+                route.get("dev") == tunnel
+                and str(route.get("table")) == str(table)
+                and route.get("dst", "default") in ("default", "0.0.0.0/0", "::/0")
+                for route in routes
+            ):
+                return False
         return True
 
     @staticmethod
@@ -208,121 +264,120 @@ class SplitTunnelRuntime:
         return False
 
     def launch(self, application, on_started=None) -> int:
-        stop_request = threading.Event()
+        from services.split_tunnel_session import SplitTunnelSessionError
+
+        if self._already_running(application):
+            raise SplitTunnelRuntimeError(
+                "Обнаружен уже запущенный экземпляр приложения. Сначала полностью закрой его: "
+                "подхватывать работающие процессы в VPN scope нельзя."
+            )
+        if application.dbus_activatable:
+            raise SplitTunnelRuntimeError(
+                "Приложение использует D-Bus activation; запуск в отдельной cgroup пока запрещён."
+            )
+        config = read_cli_split_tunnel_config(self.runner)
+        snapshot = self.inspector.inspect()
+        if not snapshot.connected or not snapshot.tunnel_interface:
+            raise SplitTunnelRuntimeError("AdGuard VPN CLI не подтвердил активный TUN-туннель.")
+        dns = self.dns_guard.inspect(snapshot.tunnel_interface)
+        if not dns["ready"]:
+            raise SplitTunnelRuntimeError(
+                "DNS-защита не подтверждена; приложение не будет запущено:\n- "
+                + "\n- ".join(dns["reasons"])
+            )
+
+        if self.session.count() == 0:
+            table_absent = self._nft_table_is_absent()
+            if not table_absent:
+                try:
+                    self.helper.remove()
+                except Exception as exc:
+                    raise SplitTunnelRuntimeError(
+                        "Не удалось безопасно очистить оставшиеся правила ADGuard VPN Desktop: " + str(exc)
+                    ) from exc
+                table_absent = self._nft_table_is_absent()
+            if not table_absent:
+                raise SplitTunnelRuntimeError(
+                    "Нельзя безопасно создать правила: таблица nftables уже существует "
+                    "или nft недоступен; существующая таблица не была изменена."
+                )
+        else:
+            table_absent = False
+            policy = self.session.policy
+            if policy is None or not self._snapshot_uses_session(snapshot, policy):
+                raise SplitTunnelRuntimeError(
+                    "Параметры активной VPN-сессии изменились. Новое приложение не будет присоединено."
+                )
+            if tuple(sorted(set(dns["servers"]))) != tuple(policy["dns_servers"]):
+                raise SplitTunnelRuntimeError(
+                    "Набор DNS-серверов изменился относительно уже защищаемых приложений."
+                )
+
+        watch = self.watcher.start(snapshot.tunnel_interface)
+        if watch.cancel_event.is_set():
+            watch.stop()
+            raise SplitTunnelRuntimeError("VPN отключён или изменил TUN до запуска приложения.")
+
+        stop_event = threading.Event()
         stopped_event = threading.Event()
-        stop_error = []
-        session = {
-            "stop_request": stop_request,
-            "stopped_event": stopped_event,
-            "stop_error": stop_error,
-        }
-        with self._sessions_lock:
-            if application.desktop_id in self._sessions:
-                raise SplitTunnelRuntimeError(
-                    "Это приложение уже запущено через VPN. Одновременно можно защищать разные приложения."
-                )
-            self._sessions[application.desktop_id] = session
-
-        watch = None
-        policy = {}
+        stop_error: list[str] = []
+        policy_for_app = {"apply_attempted": False}
         try:
-            if self._already_running(application):
-                raise SplitTunnelRuntimeError(
-                    "Обнаружен уже запущенный экземпляр приложения. Сначала полностью закрой его, "
-                    "иначе desktop/D-Bus activation может передать запрос процессу вне VPN-группы."
-                )
-            if application.dbus_activatable:
-                raise SplitTunnelRuntimeError(
-                    "Приложение использует D-Bus activation; запуск в отдельной cgroup пока запрещён."
-                )
-            config = read_cli_split_tunnel_config(self.runner)
-            snapshot = self.inspector.inspect()
-            if not snapshot.connected or not snapshot.tunnel_interface:
-                raise SplitTunnelRuntimeError("AdGuard VPN CLI не подтвердил активный TUN-туннель.")
-            dns = self.dns_guard.inspect(snapshot.tunnel_interface)
-            if not dns["ready"]:
-                raise SplitTunnelRuntimeError(
-                    "DNS-защита не подтверждена; приложение не будет запущено:\n- "
-                    + "\n- ".join(dns["reasons"])
-                )
-
-            watch = self.watcher.start(snapshot.tunnel_interface)
-            if watch.cancel_event.is_set():
-                raise SplitTunnelRuntimeError("VPN отключён или изменил TUN до запуска приложения.")
-
-            def app_mark(cgroup_path: str) -> int:
-                digest = hashlib.sha256(cgroup_path.encode("utf-8")).digest()
-                return 0xAD000000 | (int.from_bytes(digest[:3], "big") & 0x00FFFFFF)
-
             def apply_rules(cgroup_path: str):
                 parts = [part for part in cgroup_path.split("/") if part]
                 if not parts:
                     raise SplitTunnelRuntimeError("Пустой путь cgroup v2.")
-                mark = app_mark(cgroup_path)
-                plan = build_split_tunnel_plan(
-                    snapshot, cgroup_path,
-                    routing_mode=config["routing_mode"],
-                    dns_policy_ready=dns["ready"],
-                    # The privileged helper independently verifies ownership
-                    # of this application's deterministic nftables table.
-                    nft_table_absent=True,
-                    mark=mark,
-                )
-                if not plan.ready or plan.route_table is None or plan.rule_priority is None:
-                    raise SplitTunnelRuntimeError(
-                        "План маршрутизации не прошёл проверку:\n- " + "\n- ".join(plan.reasons)
+                scope, level = parts[-1], len(parts)
+
+                # The first app establishes shared routing. A concurrent second
+                # launch may race this check; begin_app serializes and reconciles it.
+                current = self.session.policy
+                if current is None:
+                    plan = build_split_tunnel_plan(
+                        snapshot, cgroup_path,
+                        routing_mode=config["routing_mode"],
+                        dns_policy_ready=dns["ready"],
+                        nft_table_absent=True,
                     )
-                scope = parts[-1]
-                level = len(parts)
-                policy.update({
+                    if not plan.ready or plan.route_table is None or plan.rule_priority is None:
+                        raise SplitTunnelRuntimeError(
+                            "План маршрутизации не прошёл проверку:\n- " + "\n- ".join(plan.reasons)
+                        )
+                    table, priority, mark = plan.route_table, plan.rule_priority, plan.mark
+                else:
+                    if not self._snapshot_uses_session(snapshot, current):
+                        raise SplitTunnelRuntimeError("TUN или таблица VPN не совпадают с активной общей сессией.")
+                    table, priority, mark = current["table"], current["priority"], current["mark"]
+                policy_for_app.update({
                     "scope": scope, "level": level, "cgroup_path": cgroup_path,
-                    "table": plan.route_table, "mark": mark,
-                    "priority": plan.rule_priority,
+                    "table": table, "priority": priority, "apply_attempted": True,
                 })
-                policy["apply_attempted"] = True
-                applied = self.helper.apply(
-                    scope=scope, level=level, table=plan.route_table, cgroup_path=cgroup_path,
+                self.session.begin_app(
+                    desktop_id=application.desktop_id, name=application.name,
+                    scope=scope, level=level, cgroup_path=cgroup_path,
                     tunnel=snapshot.tunnel_interface,
-                    dns_servers=tuple(dns["servers"]),
-                    mark=mark, priority=plan.rule_priority,
+                    dns_servers=tuple(dns["servers"]), table=table, priority=priority,
+                    mark=mark, stop_event=stop_event, stopped_event=stopped_event,
+                    stop_error=stop_error,
                 )
-                # The root helper serializes concurrent app launches and may
-                # advance the priority if another app won the race after this
-                # process inspected the routing table.
-                policy["priority"] = int(applied.get("priority", plan.rule_priority))
 
             def verify_rules(_cgroup_path: str) -> bool:
-                return self.helper.verify(
-                    scope=policy["scope"], level=policy["level"],
-                    table=policy["table"], cgroup_path=policy["cgroup_path"],
-                    tunnel=snapshot.tunnel_interface,
-                    dns_servers=tuple(dns["servers"]),
-                    mark=policy["mark"], priority=policy["priority"],
-                )
+                return self.session.verify_app(application.desktop_id)
 
             def remove_rules():
-                if policy.get("apply_attempted"):
-                    self.helper.remove(scope=policy["scope"])
-
-            def stop_routing_rules():
-                if policy.get("apply_attempted"):
-                    self.helper.remove(scope=policy["scope"], allow_running=True)
+                if policy_for_app.get("apply_attempted"):
+                    self.session.end_app(application.desktop_id)
 
             return self.gate.run(
                 application.exec_argv, application.desktop_id,
                 apply_rules=apply_rules, verify_rules=verify_rules,
                 remove_rules=remove_rules, cancel_event=watch.cancel_event,
-                stop_routing_event=stop_request,
+                stop_routing_event=stop_event,
                 routing_stopped_event=stopped_event,
                 routing_stop_error=stop_error,
-                stop_routing_rules=stop_routing_rules,
-                on_started=on_started,
+                on_ready=on_started,
             )
-        except LaunchGateError as exc:
+        except (LaunchGateError, SplitTunnelSessionError) as exc:
             raise SplitTunnelRuntimeError(str(exc)) from exc
         finally:
-            if watch is not None:
-                watch.stop()
-            with self._sessions_lock:
-                if self._sessions.get(application.desktop_id) is session:
-                    self._sessions.pop(application.desktop_id, None)
+            watch.stop()
