@@ -51,7 +51,7 @@ class SplitTunnelSessionTests(unittest.TestCase):
         self.assertEqual(session.count(), 1)
         self.make_app(session, "chrome.desktop", "chrome.scope")
         self.assertEqual(session.count(), 2)
-        self.assertEqual(session.policy["mark"], 0xAD000001)
+        self.assertEqual(session.policy["mark"], DEFAULT_MARK)
         self.assertEqual([call[0] for call in helper.calls], ["apply", "add"])
         self.assertEqual(session.policy, {
             "tunnel": "tun0", "dns_servers": ("46.243.231.30",),
@@ -74,7 +74,7 @@ class SplitTunnelSessionTests(unittest.TestCase):
                 desktop_id="chrome.desktop", name="chrome", scope="chrome.scope",
                 level=5,
                 cgroup_path="/user.slice/user-1000.slice/user@1000.service/app.slice/chrome.scope",
-                tunnel="tun1", dns_servers=("46.243.231.30",), table=880, mark=0xAD000001, priority=1061,
+                tunnel="tun1", dns_servers=("46.243.231.30",), table=880, mark=DEFAULT_MARK, priority=1061,
             )
         self.assertEqual(session.count(), 1)
 
