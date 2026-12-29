@@ -207,7 +207,8 @@ class SplitTunnelLaunchGate:
                             raise LaunchGateError(
                                 f"Не удалось отключить маршрутизацию приложения: {exc}"
                             ) from exc
-                        routing_stop_error.append(str(exc))
+                        if str(exc) not in routing_stop_error:
+                            routing_stop_error.append(str(exc))
                     else:
                         applied = False
                     finally:
