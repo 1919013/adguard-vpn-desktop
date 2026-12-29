@@ -152,8 +152,10 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
                 flatpak=False,
                 name="Example App",
             )
+            empty_proc = root / "empty-proc"
+            empty_proc.mkdir()
             self.assertFalse(SplitTunnelRuntime._already_running(
-                app, proc_root=root / "empty-proc"
+                app, proc_root=empty_proc
             ))
 
     def test_dns_health_failure_cancels_protected_launch(self):
