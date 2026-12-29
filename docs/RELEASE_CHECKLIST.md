@@ -352,3 +352,18 @@ Implemented on branch `feature/concurrent-split-tunnel` for review; not merged o
 - [ ] Only after the above results should this change be considered release-ready.
 
 Draft review: https://github.com/1919013/adguard-vpn-desktop/pull/24
+
+
+### UI regression reported during 0.2.30 review — Favorites on Connection tab
+
+- [ ] Restore the Favorites server list on the Connection tab; user reports that
+  the list has disappeared.
+- [ ] Trace whether the regression is in tab construction/layout, server-list
+  loading, or persistence; do not assume favorites data was deleted.
+- [ ] Verify existing saved favorites are loaded and displayed after application
+  restart and package upgrade; adding/removing favorites must remain persistent.
+- [ ] Verify the list remains visible at the supported 1366×768 window size and
+  does not disappear when the Connection tab is rebuilt or VPN status changes.
+- [ ] Add a regression test for favorites loading/rendering where practical and
+  record a real Debian 13 GUI check before marking this item complete.
+- Status: reported by user on 2026-12-29; not yet investigated or fixed.
