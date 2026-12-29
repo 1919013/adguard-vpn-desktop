@@ -348,7 +348,7 @@ class SplitTunnelRuntime:
                 return self.session.verify_app(application.desktop_id)
 
             def remove_rules():
-                if policy_for_app.get("apply_attempted"):
+                if policy_for_app.get("registered"):
                     self.session.end_app(application.desktop_id)
 
             return self.gate.run(
