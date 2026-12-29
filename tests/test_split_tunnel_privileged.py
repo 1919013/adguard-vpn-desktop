@@ -1,5 +1,6 @@
 """Tests for the narrow privileged split-tunnel helper."""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -79,6 +80,73 @@ class PrivilegedHelperTests(unittest.TestCase):
             _validate("../../evil.scope", 5, 880, 0xAD61, 1061)
         with self.assertRaises(HelperError):
             _validate("good.scope", 0, 880, 0xAD61, 1061)
+
+    def test_cleanup_legacy_per_app_state_before_shared_session(self):
+        from services.multi_app_split_tunnel_privileged import state_path_for_scope
+
+        with tempfile.TemporaryDirectory() as tmp:
+            legacy_dir = Path(tmp) / "split-tunnel-apps"
+            legacy_dir.mkdir(mode=0o700)
+            scope = "old-firefox.scope"
+            uid = 1000
+            state_path = state_path_for_scope(scope, legacy_dir, uid)
+            state_path.write_text(json.dumps({
+                "owner": "adguard-vpn-desktop", "uid": uid, "scope": scope,
+            }), encoding="utf-8")
+            state_path.chmod(0o600)
+            calls = []
+
+            class FakeLegacyHelper:
+                def __init__(self, **kwargs):
+                    self.state_dir = Path(kwargs["state_dir"])
+                def remove(self, *, scope, allow_running=False):
+                    calls.append((scope, allow_running))
+                    return {"removed": True}
+
+            helper = SplitTunnelPrivilegedHelper(
+                Path(tmp) / "shared-state.json", FakeRunner(),
+                lambda: os.getuid(), lambda name: "/usr/sbin/nft",
+            )
+            helper.expected_uid = uid
+            with unittest.mock.patch(
+                "services.multi_app_split_tunnel_privileged.MultiApplicationSplitTunnelHelper",
+                FakeLegacyHelper,
+            ):
+                helper._cleanup_legacy_scopes()
+
+            self.assertEqual(calls, [(scope, False)])
+
+    def test_legacy_active_scope_blocks_shared_session_migration(self):
+        from services.multi_app_split_tunnel_privileged import state_path_for_scope
+
+        with tempfile.TemporaryDirectory() as tmp:
+            legacy_dir = Path(tmp) / "split-tunnel-apps"
+            legacy_dir.mkdir(mode=0o700)
+            scope = "old-firefox.scope"
+            uid = 1000
+            state_path = state_path_for_scope(scope, legacy_dir, uid)
+            state_path.write_text(json.dumps({
+                "owner": "adguard-vpn-desktop", "uid": uid, "scope": scope,
+            }), encoding="utf-8")
+            state_path.chmod(0o600)
+
+            class ActiveLegacyHelper:
+                def __init__(self, **kwargs):
+                    pass
+                def remove(self, *, scope, allow_running=False):
+                    raise HelperError("scope still has processes")
+
+            helper = SplitTunnelPrivilegedHelper(
+                Path(tmp) / "shared-state.json", FakeRunner(),
+                lambda: os.getuid(), lambda name: "/usr/sbin/nft",
+            )
+            helper.expected_uid = uid
+            with unittest.mock.patch(
+                "services.multi_app_split_tunnel_privileged.MultiApplicationSplitTunnelHelper",
+                ActiveLegacyHelper,
+            ):
+                with self.assertRaisesRegex(HelperError, "Закройте соответствующее приложение"):
+                    helper._cleanup_legacy_scopes()
 
     def test_apply_creates_only_fixed_nft_and_ip_objects(self):
         with tempfile.TemporaryDirectory() as tmp:
