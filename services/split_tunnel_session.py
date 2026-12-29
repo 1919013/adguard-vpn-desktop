@@ -23,6 +23,7 @@ class ActiveApp:
     stop_event: threading.Event = field(default_factory=threading.Event)
     stopped_event: threading.Event = field(default_factory=threading.Event)
     stop_error: list[str] = field(default_factory=list)
+    gate_running: bool = True
 
 
 class SplitTunnelSession:
@@ -148,8 +149,8 @@ class SplitTunnelSession:
                 result = self.helper.remove_scope(
                     scope=app.scope, level=app.level, cgroup_path=app.cgroup_path,
                 )
-                if not isinstance(result, dict) or result.get("removed") is not True:
-                    raise SplitTunnelSessionError("Helper не подтвердил удаление scope.")
+                if not isinstance(result, dict) or result.get("removed") not in (True, False):
+                    raise SplitTunnelSessionError("Helper не подтвердил состояние удалённого scope.")
             except Exception as exc:
                 app.stop_error.append(str(exc))
                 app.stopped_event.set()
@@ -166,11 +167,49 @@ class SplitTunnelSession:
                 self._mark = None
             return True
 
+    def mark_gate_finished(self, desktop_id: str) -> None:
+        """Record that the launch gate exited, including after cleanup failure."""
+        with self._lock:
+            app = self._apps.get(desktop_id)
+            if app is not None:
+                app.gate_running = False
+
+    def retry_cleanup(self, desktop_id: str) -> bool:
+        """Retry idempotent removal after the app gate has already exited."""
+        with self._lock:
+            app = self._apps.get(desktop_id)
+            if app is None:
+                return False
+            app.stop_error.clear()
+            try:
+                result = self.helper.remove_scope(
+                    scope=app.scope, level=app.level, cgroup_path=app.cgroup_path,
+                )
+                if not isinstance(result, dict) or result.get("removed") not in (True, False):
+                    raise SplitTunnelSessionError("Helper не подтвердил состояние удалённого scope.")
+            except Exception as exc:
+                app.stop_error.append(str(exc))
+                app.stopped_event.set()
+                raise SplitTunnelSessionError(
+                    f"Повторная очистка {app.name} не удалась: {exc}"
+                ) from exc
+            self._apps.pop(desktop_id, None)
+            app.stopped_event.set()
+            if not self._apps:
+                self._tunnel = None
+                self._dns_servers = ()
+                self._table = None
+                self._priority = None
+                self._mark = None
+            return True
+
     def request_stop(self, desktop_id: str, timeout: float = 15.0) -> bool:
         with self._lock:
             app = self._apps.get(desktop_id)
             if app is None:
                 raise SplitTunnelSessionError("Для этого приложения нет активной VPN-маршрутизации.")
+            if not app.gate_running:
+                return self.retry_cleanup(desktop_id)
             app.stop_error.clear()
             app.stopped_event.clear()
             app.stop_event.set()
