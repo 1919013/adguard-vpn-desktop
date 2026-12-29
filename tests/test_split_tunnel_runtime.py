@@ -158,6 +158,53 @@ class SplitTunnelRuntimeTests(unittest.TestCase):
                 app, proc_root=empty_proc
             ))
 
+    def test_existing_instance_detected_when_exec_uses_env_wrapper(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from services.split_tunnel_runtime import SplitTunnelRuntime
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            binary = root / "opt/example/Example"
+            binary.parent.mkdir(parents=True)
+            binary.write_text("#!/bin/sh\\n", encoding="utf-8")
+            proc = root / "proc/987655"
+            proc.mkdir(parents=True)
+            (proc / "cmdline").write_bytes(
+                (str(binary) + "\\0--profile\\0").encode("utf-8")
+            )
+            (proc / "comm").write_text("Example\\n", encoding="utf-8")
+            (proc / "exe").symlink_to(binary)
+
+            app = SimpleNamespace(
+                exec_argv=("/usr/bin/env", "EXAMPLE_MODE=desktop", str(binary)),
+                desktop_id="org.example.App.desktop",
+                flatpak=False,
+                name="Example",
+            )
+            self.assertTrue(SplitTunnelRuntime._already_running(
+                app, proc_root=root / "proc"
+            ))
+
+    def test_unsupported_shell_wrapper_is_rejected_fail_closed(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from services.split_tunnel_runtime import SplitTunnelRuntime, SplitTunnelRuntimeError
+
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp) / "proc"
+            proc.mkdir()
+            app = SimpleNamespace(
+                exec_argv=("sh", "-c", "example-app"),
+                desktop_id="org.example.App.desktop",
+                flatpak=False,
+                name="Example",
+            )
+            with self.assertRaisesRegex(SplitTunnelRuntimeError, "wrapper или интерпретатор"):
+                SplitTunnelRuntime._already_running(app, proc_root=proc)
+
     def test_dns_health_failure_cancels_protected_launch(self):
         watcher = VPNStatusWatcher(
             runner=lambda args, timeout=8: (0, "Connected to Riga running on tun0"),
