@@ -118,9 +118,11 @@ class SplitTunnelSession:
             if app is None:
                 return False
             try:
-                self.helper.remove_scope(
+                result = self.helper.remove_scope(
                     scope=app.scope, level=app.level, cgroup_path=app.cgroup_path,
                 )
+                if not isinstance(result, dict) or result.get("removed") is not True:
+                    raise SplitTunnelSessionError("Helper не подтвердил удаление scope.")
             except Exception as exc:
                 app.stop_error.append(str(exc))
                 app.stopped_event.set()
