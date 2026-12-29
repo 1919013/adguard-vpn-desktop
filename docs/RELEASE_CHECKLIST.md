@@ -344,9 +344,11 @@ Implemented on branch `feature/concurrent-split-tunnel` for review; not merged o
 - [x] Launch gate uses per-unit duplicate protection rather than a process-lifetime global launch lock; readiness callback follows independent rule verification.
 - [x] Runtime and Applications tab now track per-app launch/active/stop state; already-running and D-Bus-activatable app limitations remain explicit.
 - [x] Added helper multi-scope, session lifecycle, and launch-gate readiness tests.
-- [x] GitHub Actions Python test matrix passed on Python 3.11 and 3.13 for the draft branch.
-- [ ] Review all transaction/recovery edge cases and run static checks against the final PR head.
-- [x] Build the Debian binary package in GitHub Actions (artifact uploaded; workflow 52538526907).
+- [x] GitHub Actions Python test matrix passed on Python 3.11 and 3.13 for the final PR head.
+- [x] Python checks and the Python 3.11/3.13 test matrix passed on final PR head; transaction/recovery edge cases still require focused review.
+- [x] Build the final PR-head Debian binary package in GitHub Actions (workflow 52539390063; artifact uploaded).
+- [x] Download and inspect the ZIP and embedded Debian package; archive SHA-256: `eccc33570655a878b37fd9acb4ee6c4d2391f8785ecbf35dcf738b36a70a376a`.
+- [ ] **BLOCKED — version metadata mismatch:** the inspected artifact unexpectedly contains Debian package version `0.2.11`, while the project has already progressed beyond that version. Do not install or distribute this artifact. Align `debian/changelog` and package metadata with the next sequential project version, rebuild, and inspect the replacement artifact before Debian testing.
 - [ ] Install that package on Debian 13; verify polkit helper installation, ownership, permissions, and actual pkexec behavior.
 - [ ] Perform real-host two-application tests, independent stop, normal exit, VPN disconnect, DNS/IPv4/IPv6/UDP/QUIC behavior, and cleanup retry.
 - [ ] Only after the above results should this change be considered release-ready.
