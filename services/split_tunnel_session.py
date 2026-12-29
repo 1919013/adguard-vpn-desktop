@@ -73,13 +73,14 @@ class SplitTunnelSession:
                 raise SplitTunnelSessionError("Это приложение уже зарегистрировано в общей VPN-сессии.")
             canonical_dns = tuple(sorted(set(dns_servers)))
             if self._apps:
-                if (
-                    tunnel != self._tunnel or canonical_dns != self._dns_servers
-                    or table != self._table or mark != self._mark or priority != self._priority
-                ):
+                if tunnel != self._tunnel or canonical_dns != self._dns_servers:
                     raise SplitTunnelSessionError(
-                        "Нельзя присоединить приложение: TUN, DNS или параметры общей маршрутизации изменились."
+                        "Нельзя присоединить приложение: TUN или DNS-серверы отличаются от общей сессии."
                     )
+                # The first app owns the shared table/mark/priority. A racing
+                # launch may have planned before that state existed; never
+                # replace shared policy with the stale proposal.
+                table, mark, priority = self._table, self._mark, self._priority
                 added = self.helper.add_scope(
                     scope=scope, level=level, cgroup_path=cgroup_path,
                     tunnel=tunnel, dns_servers=canonical_dns,
@@ -87,15 +88,29 @@ class SplitTunnelSession:
                 if not isinstance(added, dict) or added.get("added") is not True:
                     raise SplitTunnelSessionError("Helper не подтвердил добавление scope.")
             else:
-                applied = self.helper.apply(
-                    scope=scope, level=level, table=table, cgroup_path=cgroup_path,
-                    tunnel=tunnel, dns_servers=canonical_dns, mark=mark, priority=priority,
-                )
-                returned_mark = applied.get("mark", mark)
-                if isinstance(returned_mark, str):
-                    returned_mark = int(returned_mark, 0)
-                if returned_mark != mark:
-                    raise SplitTunnelSessionError("Привилегированный helper вернул неожиданный fwmark.")
+                try:
+                    applied = self.helper.apply(
+                        scope=scope, level=level, table=table, cgroup_path=cgroup_path,
+                        tunnel=tunnel, dns_servers=canonical_dns, mark=mark, priority=priority,
+                    )
+                    if not isinstance(applied, dict) or applied.get("active") is not True:
+                        raise SplitTunnelSessionError("Helper не подтвердил создание общей VPN-сессии.")
+                    returned_mark = applied.get("mark", mark)
+                    if isinstance(returned_mark, str):
+                        returned_mark = int(returned_mark, 0)
+                    if returned_mark != mark:
+                        raise SplitTunnelSessionError("Привилегированный helper вернул неожиданный fwmark.")
+                except Exception:
+                    # No app record exists yet, so this is the first scope.
+                    # Roll back only our helper-owned session objects.
+                    try:
+                        self.helper.remove()
+                    except Exception as cleanup_error:
+                        raise SplitTunnelSessionError(
+                            "Первичная настройка не подтверждена; очистка helper также завершилась ошибкой: "
+                            + str(cleanup_error)
+                        )
+                    raise
                 self._tunnel = tunnel
                 self._dns_servers = canonical_dns
                 self._table = table
