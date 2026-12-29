@@ -63,7 +63,7 @@ def build_program_tab():
             try:
                 result = operation()
             except Exception as exc:
-                result = (1, str(exc))
+                result = failure_result(exc) if failure_result else (1, str(exc))
             GLib.idle_add(callback, result)
 
         try:
