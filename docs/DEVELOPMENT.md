@@ -32,7 +32,8 @@ can clearly distinguish the two.
 ## Current lint scope
 
 The initial enforced rules are Ruff's pycodestyle error families E4/E7/E9 and
-Pyflakes F. This catches syntax/import/name and common correctness defects while
+Pyflakes F, including F601 for duplicate literal dictionary keys. This catches
+syntax/import/name and common correctness defects while
 avoiding an unreviewed mass-reformat of the existing codebase. Expand the rule
 set in deliberate follow-up changes after reviewing and fixing existing findings.
 
