@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from services.polkit_split_tunnel import PolkitSplitTunnelClient
+from services.split_tunnel_privileged import DEFAULT_MARK
 
 
 class SplitTunnelSessionError(RuntimeError):
@@ -69,6 +70,8 @@ class SplitTunnelSession:
         stop_error=None,
     ) -> ActiveApp:
         with self._lock:
+            if mark != DEFAULT_MARK:
+                raise SplitTunnelSessionError("План маршрутизации использует неизвестный общий fwmark.")
             if desktop_id in self._apps:
                 raise SplitTunnelSessionError("Это приложение уже зарегистрировано в общей VPN-сессии.")
             canonical_dns = tuple(sorted(set(dns_servers)))
@@ -90,7 +93,7 @@ class SplitTunnelSession:
                 try:
                     applied = self.helper.apply(
                         scope=scope, level=level, table=table, cgroup_path=cgroup_path,
-                        tunnel=tunnel, dns_servers=canonical_dns, mark=mark, priority=priority,
+                        tunnel=tunnel, dns_servers=canonical_dns, priority=priority,
                     )
                     if not isinstance(applied, dict) or applied.get("active") is not True:
                         raise SplitTunnelSessionError("Helper не подтвердил создание общей VPN-сессии.")
@@ -133,7 +136,7 @@ class SplitTunnelSession:
             return self.helper.verify(
                 scope=app.scope, level=app.level, table=self._table,
                 cgroup_path=app.cgroup_path, tunnel=self._tunnel,
-                dns_servers=self._dns_servers, mark=self._mark, priority=self._priority,
+                dns_servers=self._dns_servers, priority=self._priority,
             )
 
     def end_app(self, desktop_id: str) -> bool:
