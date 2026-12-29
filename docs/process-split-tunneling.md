@@ -9,10 +9,17 @@ the policy applies to the app and its child processes rather than only to the
 desktop launcher.
 
 A second concurrent instance of the same desktop application is refused.
-Already-running applications and D-Bus-activatable applications are also refused:
-the session bus could otherwise hand the request to a process outside the
-protected cgroup. Flatpak apps are supported only when they can be started as a
-new scoped process; real Flatpak acceptance is still required.
+Already-running applications are refused because a single-instance app could
+forward the request to a process outside the protected cgroup. For entries
+marked `DBusActivatable=true`, the launcher deliberately executes the parsed
+desktop-entry `Exec` argv directly as the gated scope's child; it does not send
+an activation request to the session bus. The process is held by the gate worker
+until the per-app cgroup and routing rules have been verified, then execs the
+application in place. This avoids the session bus choosing an out-of-scope
+process. If the app's direct `Exec` itself forwards to an existing process, the
+already-running check must catch that process or the app must remain unsupported.
+Flatpak apps are supported only when they can be started as a new scoped
+process; real Flatpak acceptance is still required.
 
 ## Per-application routing model
 
@@ -135,8 +142,11 @@ full feature parity:
 - The selected-app list is persistent, but an app must be launched from this
   GUI's protected-launch action. A pre-existing process is refused; it is not
   silently migrated after it has already sent traffic.
-- D-Bus-activatable desktop entries are currently refused because activation
-  can create or reuse a process outside the protected scope.
+- D-Bus-activatable desktop entries are started by direct `Exec` argv inside
+  the gated systemd scope, not through session-bus activation. Existing
+  instances remain refused to prevent single-instance handoff outside the
+  scope. Apps whose direct `Exec` still delegates to an existing process need
+  app-specific acceptance or must remain unsupported.
 - Domain exclusions are managed separately through the official CLI's General
   exclusions. They are not yet a second, independent per-app website policy
   equivalent to the macOS app/site matrix.
@@ -152,7 +162,8 @@ the corresponding behavior has real Debian acceptance tests.
 `services/desktop_applications.py` scans system and per-user desktop-entry
 locations, including Flatpak exports. It honours hidden entries and user-level
 overrides, parses `Exec` into argv without invoking a shell, identifies Flatpak
-launchers and flags D-Bus-activatable entries. Custom paths must point to an
+launchers and records D-Bus-activatable entries so they can be started through
+their direct `Exec` command inside the gated scope. Custom paths must point to an
 existing executable file.
 
 `services/application_selection.py` stores selected desktop IDs and custom
