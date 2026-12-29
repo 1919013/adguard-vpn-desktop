@@ -326,5 +326,51 @@ class PrivilegedHelperTests(unittest.TestCase):
                 )
 
 
+    def test_remove_scope_allows_cleanup_after_cgroup_disappears_but_checks_uid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state_path = root / "state.json"
+            cgroup_path = "/user.slice/user-1000.slice/user@1000.service/app.slice/gone.scope"
+            state_path.write_text(json.dumps({
+                "owner": "adguard-vpn-desktop", "version": 2, "owner_uid": 1000,
+                "table": 880, "mark": 0xAD61, "priority": 1061,
+                "tunnel_interface": "tun0", "dns_servers": ["46.243.231.30"],
+                "scopes": [{"scope": "gone.scope", "level": 5, "cgroup_path": cgroup_path}],
+                "phase": "active",
+            }))
+            state_path.chmod(0o600)
+            runner = FakeRunner(initial_rules=[
+                {"priority": 0, "table": "local"},
+                {"priority": 1061, "fwmark": "0xad61", "table": "880"},
+            ])
+            runner.table_exists = True
+            helper = SplitTunnelPrivilegedHelper(
+                state_path, runner, lambda: 0, lambda name: "/usr/sbin/nft",
+                cgroup_root=root,
+            )
+            helper.expected_uid = 1000
+            result = helper.remove_scope(scope="gone.scope", level=5, cgroup_path=cgroup_path)
+            self.assertTrue(result["removed"])
+            self.assertFalse(state_path.exists())
+
+    def test_remove_scope_rejects_another_users_cgroup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state_path = root / "state.json"
+            cgroup_path = "/user.slice/user-1000.slice/user@1000.service/app.slice/gone.scope"
+            state_path.write_text(json.dumps({
+                "owner": "adguard-vpn-desktop", "version": 2, "owner_uid": 1000,
+                "table": 880, "mark": 0xAD61, "priority": 1061,
+                "tunnel_interface": "tun0", "dns_servers": ["46.243.231.30"],
+                "scopes": [{"scope": "gone.scope", "level": 5, "cgroup_path": cgroup_path}],
+                "phase": "active",
+            }))
+            state_path.chmod(0o600)
+            helper = SplitTunnelPrivilegedHelper(state_path, FakeRunner(), lambda: 0, lambda name: "/usr/sbin/nft", cgroup_root=root)
+            helper.expected_uid = 1001
+            with self.assertRaisesRegex(HelperError, "не принадлежит"):
+                helper.remove_scope(scope="gone.scope", level=5, cgroup_path=cgroup_path)
+
+
 if __name__ == "__main__":
     unittest.main()
