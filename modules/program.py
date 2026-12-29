@@ -66,7 +66,10 @@ def build_program_tab():
                 result = (1, str(exc))
             GLib.idle_add(callback, result)
 
-        threading.Thread(target=worker, daemon=True).start()
+        try:
+            threading.Thread(target=worker, daemon=True).start()
+        except Exception as exc:
+            callback((1, "Не удалось запустить фоновую операцию: " + str(exc)))
 
     def refresh_installation():
         def done(result):
