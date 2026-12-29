@@ -56,7 +56,7 @@ def build_program_tab():
         else:
             show_scrolled_message(parent, heading, body, message_type)
 
-    def async_task(label_text, operation, callback):
+    def async_task(label_text, operation, callback, failure_result=None):
         feedback.set_text(label_text)
 
         def worker():
@@ -69,7 +69,9 @@ def build_program_tab():
         try:
             threading.Thread(target=worker, daemon=True).start()
         except Exception as exc:
-            callback((1, "Не удалось запустить фоновую операцию: " + str(exc)))
+            message = "Не удалось запустить фоновую операцию: " + str(exc)
+            result = failure_result(exc) if failure_result else (1, message)
+            callback(result)
 
     def refresh_installation():
         def done(result):
@@ -84,7 +86,15 @@ def build_program_tab():
             else:
                 install_label.set_text("AdGuard VPN CLI не обнаружен.")
             feedback.set_text(result.get("message", ""))
-        async_task("Проверяю наличие и версию CLI…", program_manager.inspect_installation, done)
+        async_task(
+            "Проверяю наличие и версию CLI…",
+            program_manager.inspect_installation,
+            done,
+            failure_result=lambda exc: {
+                "installed": False,
+                "message": "Не удалось запустить проверку CLI: " + str(exc),
+            },
+        )
 
     def refresh_vpn():
         def operation():
@@ -123,7 +133,12 @@ def build_program_tab():
 
         async_task(
             "Читаю список резервных копий без административной авторизации…",
-            program_manager.list_backups_with_status, done,
+            program_manager.list_backups_with_status,
+            done,
+            failure_result=lambda exc: (
+                [],
+                "Не удалось запустить чтение списка резервных копий: " + str(exc),
+            ),
         )
 
     lifecycle_buttons = []
