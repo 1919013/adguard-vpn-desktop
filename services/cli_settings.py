@@ -1,6 +1,8 @@
 """Safe, explicit controls for official AdGuard VPN CLI routing and DNS ownership."""
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
 import stat
