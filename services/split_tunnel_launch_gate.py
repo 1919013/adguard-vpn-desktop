@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Callable, Sequence
 
 from services.process_split_tunnel import (
-    SplitTunnelError, _safe_unit_name, read_process_cgroup,
+    _safe_unit_name, read_process_cgroup,
 )
 
 class LaunchGateError(RuntimeError):
