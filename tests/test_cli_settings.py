@@ -127,6 +127,7 @@ class RoutingModeControllerTests(unittest.TestCase):
     def test_prepare_script_mode_runs_disconnect_dns_on_create_and_script_in_one_flow(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
+            (home / ".local/share/adguardvpn-cli").mkdir(parents=True)
             cli = FakeCLI(mode="AUTO", dns=False, vpn="TUN", connected=True)
             dns = FakeDNSStatus()
             def runner(args, timeout=12):
@@ -239,6 +240,7 @@ class RoutingModeControllerTests(unittest.TestCase):
     def test_create_route_script_uses_official_cli_command_and_checks_result(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
+            (home / ".local/share/adguardvpn-cli").mkdir(parents=True)
             cli = FakeCLI()
             def runner(args, timeout=12):
                 cli.calls.append(list(args))
@@ -262,11 +264,12 @@ class RoutingModeControllerTests(unittest.TestCase):
             home = Path(tmp)
             calls = []
             path = home / ".local/share/adguardvpn-cli/setup_routes.sh"
+            path.parent.mkdir(parents=True)
 
             def runner(args, timeout=12):
                 calls.append(list(args))
                 if args == ["config", "create-route-script"]:
-                    path.parent.mkdir(parents=True)
+                    path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text(
                         "#!/bin/sh\n\nip route add 0.0.0.0/1 dev $1\n"
                         "ip route add 128.0.0.0/1 dev $1\n"
@@ -293,6 +296,7 @@ class RoutingModeControllerTests(unittest.TestCase):
     def test_timeout_without_file_does_not_retry_alternate_command(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
+            (home / ".local/share/adguardvpn-cli").mkdir(parents=True)
             calls = []
 
             def runner(args, timeout=12):
@@ -320,6 +324,7 @@ class RoutingModeControllerTests(unittest.TestCase):
     def test_create_route_script_rejects_cli_success_without_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
+            (home / ".local/share/adguardvpn-cli").mkdir(parents=True)
             cli = FakeCLI()
             def runner(args, timeout=12):
                 cli.calls.append(list(args))
