@@ -353,6 +353,7 @@ class SplitTunnelPrivilegedHelper:
         _validate(scope, level, table, mark, priority)
         _validate_cgroup_path(cgroup_path, scope, level)
         self._validate_requested_owner(cgroup_path)
+        self._cleanup_legacy_scopes()
         if not isinstance(tunnel_interface, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,15}", tunnel_interface):
             raise HelperError("Недопустимое имя TUN-интерфейса.")
         try:
@@ -734,6 +735,7 @@ class SplitTunnelPrivilegedHelper:
     def remove(self) -> dict:
         if self.euid() != 0:
             raise HelperError("Для изменения nftables и ip rule нужны права root.")
+        self._cleanup_legacy_scopes()
         state = self._read_state()
         if state is None:
             return {"active": False, "removed": False}
