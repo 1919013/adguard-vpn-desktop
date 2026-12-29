@@ -239,6 +239,8 @@ def prepare_selected_app_route_script(home: Path | None = None) -> dict:
     if (not stat.S_ISDIR(parent_info.st_mode) or stat.S_ISLNK(parent_info.st_mode)
             or parent_info.st_uid != os.getuid() or parent_info.st_mode & 0o022):
         raise CLISettingsError("Каталог route script не принадлежит пользователю или имеет небезопасные права.")
+    if info.st_mode & 0o7000:
+        raise CLISettingsError("Route script с setuid/setgid/sticky-битами не будет автоматически изменён.")
 
     try:
         info, raw = _read_owned_regular(path)
@@ -307,13 +309,15 @@ def prepare_selected_app_route_script(home: Path | None = None) -> dict:
         else:
             _write_route_script_backup_metadata(backup, raw, info.st_mode, exclusive=True)
     else:
-        created_backup = True
         try:
             os.fchmod(backup_fd, 0o600)
             with os.fdopen(backup_fd, "wb", closefd=False) as stream:
                 stream.write(raw)
                 stream.flush()
                 os.fsync(stream.fileno())
+        except Exception:
+            backup.unlink(missing_ok=True)
+            raise
         finally:
             os.close(backup_fd)
         try:
@@ -352,6 +356,8 @@ def prepare_selected_app_route_script(home: Path | None = None) -> dict:
         raise CLISettingsError("Подготовленный route script не прошёл проверку: " + result["reason"])
     result["adapted_for_selected_apps"] = True
     result["backup_path"] = str(backup)
+    result["restore_available"] = True
+    result["original_mode"] = stat.S_IMODE(info.st_mode)
     return result
 
 
@@ -543,7 +549,14 @@ class RoutingModeController:
                 backup_lines = tuple(
                     line.strip() for line in backup_raw.decode("utf-8").splitlines() if line.strip()
                 )
-                script["backup_available"] = backup_lines == _OFFICIAL_DEFAULT_ROUTE_SCRIPT
+                current_info, current_raw = _read_owned_regular(Path(script["path"]))
+                current_lines = tuple(
+                    line.strip() for line in current_raw.decode("utf-8").splitlines() if line.strip()
+                )
+                script["backup_available"] = (
+                    backup_lines == _OFFICIAL_DEFAULT_ROUTE_SCRIPT
+                    and current_lines == _SELECTED_APPS_ROUTE_SCRIPT
+                )
                 if script["backup_available"]:
                     script["original_mode"] = backup_metadata["original_mode"]
             except (OSError, CLISettingsError) as exc:
