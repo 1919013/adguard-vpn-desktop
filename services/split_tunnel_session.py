@@ -80,10 +80,12 @@ class SplitTunnelSession:
                     raise SplitTunnelSessionError(
                         "Нельзя присоединить приложение: TUN, DNS или параметры общей маршрутизации изменились."
                     )
-                self.helper.add_scope(
+                added = self.helper.add_scope(
                     scope=scope, level=level, cgroup_path=cgroup_path,
                     tunnel=tunnel, dns_servers=canonical_dns,
                 )
+                if not isinstance(added, dict) or added.get("added") is not True:
+                    raise SplitTunnelSessionError("Helper не подтвердил добавление scope.")
             else:
                 applied = self.helper.apply(
                     scope=scope, level=level, table=table, cgroup_path=cgroup_path,
