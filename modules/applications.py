@@ -85,11 +85,12 @@ def build_applications_tab():
 
     def refresh_launch_controls():
         for desktop_id, pair in launch_controls.items():
-            launch_button, stop_button = pair
+            launch_button, stop_button, dbus_activatable = pair
             launch_button.set_sensitive(
                 desktop_id in selected
                 and desktop_id not in launching_ids
                 and desktop_id not in active_ids
+                and not dbus_activatable
             )
             stop_button.set_sensitive(
                 desktop_id in active_ids and desktop_id not in stop_requested
@@ -220,7 +221,7 @@ def build_applications_tab():
             stop_button.set_sensitive(
                 app.desktop_id in active_ids and app.desktop_id not in stop_requested
             )
-            launch_controls[app.desktop_id] = (launch_button, stop_button)
+            launch_controls[app.desktop_id] = (launch_button, stop_button, app.dbus_activatable)
             line.pack_start(launch_button, False, False, 0)
             line.pack_start(stop_button, False, False, 0)
             rows.pack_start(line, False, False, 0)
