@@ -231,25 +231,28 @@ class SplitTunnelPrivilegedHelper:
         try:
             directory_info = legacy_dir.lstat()
         except FileNotFoundError:
-            return
+            directory_info = None
         except OSError as exc:
             raise HelperError(f"Не удалось проверить каталог старых split-tunnel состояний: {exc}") from exc
-        if (not stat.S_ISDIR(directory_info.st_mode) or stat.S_ISLNK(directory_info.st_mode)
-                or directory_info.st_uid != self.euid() or directory_info.st_mode & 0o077):
-            raise HelperError("Каталог старых split-tunnel состояний имеет небезопасного владельца или права.")
-        if self.expected_uid is None:
-            raise HelperError("Для миграции старых scope требуется проверенный PKEXEC_UID.")
 
-        from services.multi_app_split_tunnel_privileged import (
-            MultiApplicationSplitTunnelHelper, state_path_for_scope,
-        )
+        state_files = []
+        if directory_info is not None:
+            if (not stat.S_ISDIR(directory_info.st_mode) or stat.S_ISLNK(directory_info.st_mode)
+                    or directory_info.st_uid != self.euid() or directory_info.st_mode & 0o077):
+                raise HelperError("Каталог старых split-tunnel состояний имеет небезопасного владельца или права.")
+            if self.expected_uid is None:
+                raise HelperError("Для миграции старых scope требуется проверенный PKEXEC_UID.")
 
-        legacy = MultiApplicationSplitTunnelHelper(
-            state_dir=legacy_dir, runner=self.runner, euid=self.euid,
-            owner_uid=self.euid, caller_uid=lambda: int(self.expected_uid),
-            which=self.which, cgroup_root=self.cgroup_root,
-        )
-        state_files = sorted(legacy_dir.glob("*.json"))
+            from services.multi_app_split_tunnel_privileged import (
+                MultiApplicationSplitTunnelHelper, state_path_for_scope,
+            )
+
+            legacy = MultiApplicationSplitTunnelHelper(
+                state_dir=legacy_dir, runner=self.runner, euid=self.euid,
+                owner_uid=self.euid, caller_uid=lambda: int(self.expected_uid),
+                which=self.which, cgroup_root=self.cgroup_root,
+            )
+            state_files = sorted(legacy_dir.glob("*.json"))
         for state_path in state_files:
             try:
                 metadata = state_path.lstat()
