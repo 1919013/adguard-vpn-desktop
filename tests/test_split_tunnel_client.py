@@ -11,6 +11,7 @@ from services.polkit_split_tunnel import PolkitSplitTunnelClient, PolkitSplitTun
 
 class PolkitSplitTunnelClientTests(unittest.TestCase):
     def make_client(self, response):
+        responses = list(response) if isinstance(response, list) else [response]
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         helper = Path(temp.name) / "helper"
@@ -20,7 +21,8 @@ class PolkitSplitTunnelClientTests(unittest.TestCase):
 
         def runner(argv, **kwargs):
             calls.append(list(argv))
-            return SimpleNamespace(returncode=0, stdout=json.dumps(response))
+            payload = responses.pop(0) if len(responses) > 1 else responses[0]
+            return SimpleNamespace(returncode=0, stdout=json.dumps(payload))
 
         patcher = mock.patch("services.polkit_split_tunnel.shutil.which", return_value="/usr/bin/pkexec")
         patcher.start()
@@ -28,7 +30,10 @@ class PolkitSplitTunnelClientTests(unittest.TestCase):
         return PolkitSplitTunnelClient(helper=helper, runner=runner), calls
 
     def test_apply_and_verify_include_exact_shared_mark_and_policy(self):
-        client, calls = self.make_client({"active": True, "mark": "0xad000001", "priority": 1061})
+        client, calls = self.make_client([
+            {"active": True, "mark": "0xad000001", "priority": 1061},
+            {"ready": True},
+        ])
         args = dict(
             scope="app-firefox.scope", level=5, table=880,
             cgroup_path="/user.slice/user-1000.slice/user@1000.service/app.slice/app-firefox.scope",
@@ -36,7 +41,7 @@ class PolkitSplitTunnelClientTests(unittest.TestCase):
             mark=0xAD000001, priority=1061,
         )
         self.assertTrue(client.apply(**args)["active"])
-        self.assertTrue(client.verify(**args) is False)  # apply response is not a verify response
+        self.assertTrue(client.verify(**args))
         self.assertIn("--mark", calls[0])
         self.assertIn("0xad000001", calls[0])
         self.assertIn("--table", calls[0])
