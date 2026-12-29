@@ -496,7 +496,7 @@ def build_applications_tab():
             )
             return
         mode_change_pending = True
-        for button in (routing_refresh, routing_auto, dns_on_button, dns_off_button, routing_script):
+        for button in (routing_refresh, routing_auto, dns_on_button, dns_off_button, routing_script, routing_restore):
             button.set_sensitive(False)
         routing_status.set_text("Проверяю DNS и применяю настройку…")
         def worker():
