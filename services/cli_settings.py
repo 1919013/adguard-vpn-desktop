@@ -381,6 +381,11 @@ def restore_original_route_script(home: Path | None = None) -> dict:
         )
     try:
         backup_raw, metadata = _load_route_script_backup(backup)
+    except FileNotFoundError as exc:
+        raise CLISettingsError(
+            "Резервная копия создана старой версией и не содержит метаданные исходных прав доступа; "
+            "безопасное восстановление невозможно."
+        ) from exc
     except (OSError, CLISettingsError) as exc:
         raise CLISettingsError(
             "Не удалось безопасно восстановить исходный route script: " + str(exc)
