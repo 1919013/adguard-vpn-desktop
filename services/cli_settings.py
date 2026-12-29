@@ -140,6 +140,64 @@ _SELECTED_APPS_ROUTE_SCRIPT = (
 )
 _SELECTED_APPS_ROUTE_BYTES = ("\n".join(_SELECTED_APPS_ROUTE_SCRIPT) + "\n").encode("utf-8")
 
+def _route_script_backup_metadata_path(backup: Path) -> Path:
+    return backup.with_name(backup.name + ".json")
+
+
+def _write_route_script_backup_metadata(
+    backup: Path, raw: bytes, original_mode: int, *, exclusive: bool = True
+) -> dict:
+    metadata = {
+        "schema": 1,
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "size": len(raw),
+        "original_mode": stat.S_IMODE(original_mode),
+        "original_uid": os.getuid(),
+    }
+    flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    if exclusive:
+        flags |= os.O_EXCL
+    fd = os.open(_route_script_backup_metadata_path(backup), flags, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        payload = (json.dumps(metadata, sort_keys=True) + "\\n").encode("utf-8")
+        with os.fdopen(fd, "wb", closefd=False) as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+    finally:
+        os.close(fd)
+    return metadata
+
+
+def _load_route_script_backup(backup: Path) -> tuple[bytes, dict]:
+    backup_info, raw = _read_owned_regular(backup)
+    if stat.S_IMODE(backup_info.st_mode) != 0o600:
+        raise CLISettingsError("Резервная копия route script должна иметь права 0600.")
+    metadata_path = _route_script_backup_metadata_path(backup)
+    metadata_info, metadata_raw = _read_owned_regular(metadata_path, limit=4096)
+    if stat.S_IMODE(metadata_info.st_mode) != 0o600:
+        raise CLISettingsError("Метаданные резервной копии должны иметь права 0600.")
+    try:
+        metadata = json.loads(metadata_raw.decode("utf-8"))
+    except (UnicodeError, ValueError) as exc:
+        raise CLISettingsError("Метаданные резервной копии повреждены.") from exc
+    if (
+        not isinstance(metadata, dict)
+        or metadata.get("schema") != 1
+        or metadata.get("sha256") != hashlib.sha256(raw).hexdigest()
+        or metadata.get("size") != len(raw)
+        or metadata.get("original_uid") != os.getuid()
+        or not isinstance(metadata.get("original_mode"), int)
+        or isinstance(metadata.get("original_mode"), bool)
+        or metadata["original_mode"] < 0
+        or metadata["original_mode"] > 0o777
+    ):
+        raise CLISettingsError(
+            "Метаданные резервной копии не прошли проверку; исходные права файла неизвестны."
+        )
+    return raw, metadata
+
 
 def _read_owned_regular(path: Path, *, limit: int = 16384) -> tuple[os.stat_result, bytes]:
     flags = (os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
@@ -188,18 +246,36 @@ def prepare_selected_app_route_script(home: Path | None = None) -> dict:
 
     if lines == _SELECTED_APPS_ROUTE_SCRIPT:
         try:
+            backup_raw, backup_metadata = _load_route_script_backup(backup)
+        except (OSError, CLISettingsError) as exc:
+            # Older releases created a content-only backup. Keep the already
+            # installed no-op script usable, but never invent its original mode.
             backup_info, backup_raw = _read_owned_regular(backup)
-        except OSError as exc:
-            raise CLISettingsError("Скрипт оболочки уже установлен, но резервная копия не найдена или недоступна: " + str(exc)) from exc
+            original_lines = tuple(line.strip() for line in backup_raw.decode("utf-8").splitlines() if line.strip())
+            if original_lines != _OFFICIAL_DEFAULT_ROUTE_SCRIPT or stat.S_IMODE(backup_info.st_mode) != 0o600:
+                raise CLISettingsError("Резервная копия route script не прошла проверку; файл не изменён.") from exc
+            result = route_script_status(base)
+            if not result["ready"]:
+                raise CLISettingsError("Подготовленный route script не прошёл проверку: " + result["reason"])
+            result.update({
+                "adapted_for_selected_apps": True,
+                "backup_path": str(backup),
+                "restore_available": False,
+                "backup_warning": "Старая резервная копия не содержит исходные права доступа; безопасное восстановление невозможно.",
+            })
+            return result
         original_lines = tuple(line.strip() for line in backup_raw.decode("utf-8").splitlines() if line.strip())
-        if (original_lines != _OFFICIAL_DEFAULT_ROUTE_SCRIPT
-                or stat.S_IMODE(backup_info.st_mode) != 0o600):
+        if original_lines != _OFFICIAL_DEFAULT_ROUTE_SCRIPT:
             raise CLISettingsError("Резервная копия route script не прошла проверку; файл не изменён.")
         result = route_script_status(base)
         if not result["ready"]:
             raise CLISettingsError("Подготовленный route script не прошёл проверку: " + result["reason"])
-        result["adapted_for_selected_apps"] = True
-        result["backup_path"] = str(backup)
+        result.update({
+            "adapted_for_selected_apps": True,
+            "backup_path": str(backup),
+            "restore_available": True,
+            "original_mode": backup_metadata["original_mode"],
+        })
         return result
 
     if lines != _OFFICIAL_DEFAULT_ROUTE_SCRIPT:
@@ -208,7 +284,10 @@ def prepare_selected_app_route_script(home: Path | None = None) -> dict:
             "Он оставлен без изменений. Автоматически менять пользовательский скрипт небезопасно."
         )
 
-    # Create or verify the private backup without ever overwriting an existing file.
+    # Create or verify a private content backup and a separate, checksummed
+    # record of the original permission bits. Legacy content-only backups are
+    # upgraded only while the original stock script is still present.
+    created_backup = False
     try:
         backup_fd = os.open(
             backup,
@@ -220,18 +299,25 @@ def prepare_selected_app_route_script(home: Path | None = None) -> dict:
         backup_info, backup_raw = _read_owned_regular(backup)
         if backup_raw != raw or stat.S_IMODE(backup_info.st_mode) != 0o600:
             raise CLISettingsError("Резервная копия уже существует, но не совпадает с исходным скриптом; ничего не изменено.")
+        metadata_path = _route_script_backup_metadata_path(backup)
+        if metadata_path.exists() or metadata_path.is_symlink():
+            _load_route_script_backup(backup)
+        else:
+            _write_route_script_backup_metadata(backup, raw, info.st_mode, exclusive=True)
     else:
+        created_backup = True
         try:
             os.fchmod(backup_fd, 0o600)
-            with os.fdopen(backup_fd, "wb") as stream:
+            with os.fdopen(backup_fd, "wb", closefd=False) as stream:
                 stream.write(raw)
                 stream.flush()
                 os.fsync(stream.fileno())
+        finally:
+            os.close(backup_fd)
+        try:
+            _write_route_script_backup_metadata(backup, raw, info.st_mode, exclusive=True)
         except Exception:
-            try:
-                backup.unlink()
-            except OSError:
-                pass
+            backup.unlink(missing_ok=True)
             raise
 
     # Refuse to replace a file that changed while its contents were inspected.
@@ -265,6 +351,79 @@ def prepare_selected_app_route_script(home: Path | None = None) -> dict:
     result["adapted_for_selected_apps"] = True
     result["backup_path"] = str(backup)
     return result
+
+
+def restore_original_route_script(home: Path | None = None) -> dict:
+    """Atomically restore the backed-up stock script and its original mode.
+
+    A legacy backup without authenticated mode metadata is deliberately refused:
+    guessing executable permissions could change how the vendor CLI runs it.
+    """
+    base = Path(home) if home is not None else Path.home()
+    path = base / ".local/share/adguardvpn-cli/setup_routes.sh"
+    backup = path.with_name(path.name + ".adguard-vpn-desktop.bak")
+    parent = path.parent
+    parent_info = parent.lstat()
+    if (
+        not stat.S_ISDIR(parent_info.st_mode) or stat.S_ISLNK(parent_info.st_mode)
+        or parent_info.st_uid != os.getuid() or parent_info.st_mode & 0o022
+    ):
+        raise CLISettingsError("Каталог route script имеет небезопасного владельца или права.")
+    try:
+        current_info, current_raw = _read_owned_regular(path)
+    except OSError as exc:
+        raise CLISettingsError("Не удалось безопасно прочитать текущий route script: " + str(exc)) from exc
+    current_lines = tuple(line.strip() for line in current_raw.decode("utf-8").splitlines() if line.strip())
+    if current_lines != _SELECTED_APPS_ROUTE_SCRIPT:
+        raise CLISettingsError(
+            "Текущий route script не является шаблоном, установленным оболочкой. "
+            "Он оставлен без изменений."
+        )
+    try:
+        backup_raw, metadata = _load_route_script_backup(backup)
+    except (OSError, CLISettingsError) as exc:
+        raise CLISettingsError(
+            "Не удалось безопасно восстановить исходный route script: " + str(exc)
+        ) from exc
+    original_lines = tuple(line.strip() for line in backup_raw.decode("utf-8").splitlines() if line.strip())
+    if original_lines != _OFFICIAL_DEFAULT_ROUTE_SCRIPT:
+        raise CLISettingsError("Резервная копия не совпадает с проверенным шаблоном AdGuard VPN CLI.")
+    latest = path.lstat()
+    if latest.st_dev != current_info.st_dev or latest.st_ino != current_info.st_ino:
+        raise CLISettingsError("Route script изменился во время проверки; восстановление отменено.")
+
+    fd, temporary_name = tempfile.mkstemp(prefix=".setup_routes.restore.", dir=parent)
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            os.fchmod(stream.fileno(), metadata["original_mode"])
+            stream.write(backup_raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        latest = path.lstat()
+        if latest.st_dev != current_info.st_dev or latest.st_ino != current_info.st_ino:
+            raise CLISettingsError("Route script изменился перед восстановлением; файл не заменён.")
+        os.replace(temporary, path)
+        directory_fd = os.open(parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+    restored_info, restored_raw = _read_owned_regular(path)
+    if restored_raw != backup_raw or stat.S_IMODE(restored_info.st_mode) != metadata["original_mode"]:
+        raise CLISettingsError("Файл восстановлен, но контроль содержимого или исходных прав не совпал.")
+    return {
+        "path": str(path),
+        "restored": True,
+        "original_mode": metadata["original_mode"],
+        "mode_octal": format(metadata["original_mode"], "04o"),
+        "backup_path": str(backup),
+        "ready": bool(restored_info.st_mode & stat.S_IXUSR),
+        "message": "Исходный route script и его права доступа восстановлены.",
+    }
 
 
 def create_route_script(home: Path | None = None, runner=run_cli) -> dict:
@@ -343,6 +502,25 @@ class RoutingModeController:
     def create_route_script(self) -> dict:
         """Create the missing route script via the official CLI command."""
         return create_route_script(self.home, self.runner)
+
+    def restore_route_script(self) -> dict:
+        """Return to AUTO safely, then restore the original user route script."""
+        current = self.status()
+        connection = current.get("vpn_connection", "unknown")
+        if connection == "unknown":
+            raise CLISettingsError("Не удалось определить состояние VPN; восстановление отменено.")
+        if current["routing_mode"] == "SCRIPT":
+            self.prepare_auto_mode()
+        elif connection == "connected":
+            code, output = disconnect_cli(runner=self.runner, timeout=45)
+            if code:
+                raise CLISettingsError(
+                    "Не удалось отключить VPN; route script не изменён. " + (output or f"код {code}")
+                )
+        _require_disconnected(self.runner)
+        restored = restore_original_route_script(self.home)
+        restored["routing_mode"] = _read_config(self.runner)["routing_mode"]
+        return restored
 
     def status(self) -> dict:
         result = _read_config(self.runner)
