@@ -223,3 +223,111 @@ Read `docs/NETWORKMANAGER_DHCP_DNS.md` before enabling general DNS changes.
 - [ ] Keep temporary DNS apply/restore blocked until the NetworkManager D-Bus applied-connection lifecycle and exact rollback are implemented and tested.
 - [ ] Ensure full applied-connection settings (potentially containing credentials) are never logged or displayed; audit before persistence.
 - [ ] Test DHCP/RA lease renewal while protection is active and ensure rollback does not reinstate expired DHCP DNS servers.
+
+
+## 10. Concurrent per-application split tunneling (audit 2026-12-29)
+
+The intended behavior is to allow multiple independently launched applications to
+use one active AdGuard VPN TUN session at the same time. Each application has its
+own systemd scope/cgroup and nftables cgroup match; all protected applications
+share one fwmark, one policy-routing rule, and one routing table. An already
+running process must not be adopted into a scope. D-Bus-activatable applications
+remain unsupported and must be rejected clearly.
+
+### Architecture and implementation requirements
+
+- [ ] Convert privileged helper state from one top-level scope to a versioned
+  `scopes[]` collection. Preserve or safely reconcile existing single-scope
+  state; never silently overwrite an old or partially applied state.
+- [ ] Add validated helper operations `add-scope` and `remove-scope`. Adding
+  a scope must require an active session and match its TUN interface, DNS
+  servers, routing table, mark, and rule priority.
+- [ ] Keep one common fwmark, one `ip rule`, and one routing table for the
+  session. Do not create per-application tables or marks for this use case.
+- [ ] Rebuild the owned nftables output chain transactionally when a scope is
+  removed; do not delete nftables rules by handle. Rebuild must preserve all
+  shared DNS-marking rules as well as every remaining application cgroup rule.
+- [ ] Make privileged state transitions safe against concurrent helper calls
+  from multiple GUI instances/processes (for example, an OS-level lock around
+  read/modify/write and kernel changes). A Python in-process lock alone is not
+  sufficient.
+- [ ] Validate that requested cgroup scopes belong to the authorized caller's
+  user session; do not let the privileged helper operate on an arbitrary
+  user's cgroup merely because the path is syntactically valid.
+- [ ] Add a session manager with per-application lifecycle records and
+  idempotent begin/end/stop operations. Retain session state when cleanup
+  fails; do not report a scope as removed until the helper confirms it.
+- [ ] Stop-routing for one application must remove only that application's
+  scope rule while leaving the application process running and every other
+  protected application routed through VPN.
+- [ ] Full session teardown may remove the shared nftables table and policy
+  rule only after the final scope is removed. VPN loss must coordinate
+  cancellation/termination and cleanup without racing duplicate removals.
+- [ ] Check that every joining scope uses the same live TUN, DNS set, routing
+  table, mark, and priority as the existing session; reject mismatches.
+- [ ] Make runtime stop events, completion events, errors, and watcher state
+  per application or session-owned. Do not keep one mutable stop-event set on
+  a runtime object shared by concurrent launches.
+- [ ] Extend the launch gate for concurrent independent scopes. Its current
+  process-lifetime global lock must not serialize all application launches;
+  retain duplicate-unit protection and safe per-launch cleanup.
+- [ ] Provide a verified-ready callback after rules have been independently
+  checked and before the application is released to run. The UI must not mark
+  an application active before that point.
+- [ ] Replace the UI's single `launching`, `active_app_id`, and
+  `stop_requested` state with per-application sets/maps. One application's
+  exit or stop must not change another application's controls or status.
+- [ ] Keep explicit limitations visible: only fresh launches are supported;
+  already-running instances cannot be adopted; D-Bus activation remains
+  unsupported.
+
+### Required automated acceptance tests
+
+- [ ] Verify lifecycle/refcount transitions `0 → 1 → 2 → 1 → 0`.
+- [ ] Launch two fake applications concurrently; verify both cgroup rules exist
+  and share the same mark, table, and policy rule.
+- [ ] Stop or exit the first application; verify the second application's
+  routing remains active and its rule remains present.
+- [ ] Stop routing for one still-running application; verify only its scope
+  rule is removed and the process remains alive.
+- [ ] Remove the final scope; verify the shared nftables table, owned policy
+  rule, and state are removed and independently confirmed absent.
+- [ ] Verify duplicate scope rejection, mismatched TUN/DNS/table/priority
+  rejection, idempotent repeated stop/removal, and safe handling of stale
+  or malformed state.
+- [ ] Exercise concurrent add/remove requests and injected failures between
+  nftables updates and state-file commits; verify recovery never loses track
+  of installed kernel rules.
+- [ ] Verify VPN loss cancels all protected launches, cleans every scope,
+  and does not let one watcher or cleanup operation remove another app's
+  active routing prematurely.
+- [ ] Verify a failed stop/removal leaves an accurate error state and retains
+  enough ownership metadata for a safe retry.
+- [ ] Test two real applications on Debian 13, including independent stop,
+  normal exit, VPN disconnect, and relaunch after cleanup. Record actual
+  results; do not infer success from mocked tests alone.
+
+### Audit findings against current main-branch sources
+
+- [ ] `services/split_tunnel_privileged.py` currently stores one top-level
+  `scope/level/cgroup_path`; verification and full removal are single-scope.
+- [ ] `services/polkit_split_tunnel.py` currently exposes only
+  `apply/verify/remove`; client and helper CLI need matching new operations.
+- [ ] `services/split_tunnel_runtime.py` currently has one set of mutable
+  stop/completion/error fields per runtime instance and performs stale-table
+  cleanup before each launch; this must become per-launch/session-aware.
+- [ ] `modules/applications.py` currently uses one `launching` flag,
+  `active_app_id`, and one stop flag; it cannot represent concurrent apps.
+- [ ] `services/split_tunnel_launch_gate.py` is an additional required patch
+  omitted from the proposed file list: it holds a non-blocking global lock
+  for the entire application lifetime, so a second app is rejected even if
+  the helper and UI are changed. Its stop/cleanup path must become per-scope.
+- [ ] `services/split_tunnel_session.py` does not yet exist on the inspected
+  main branch and must be added.
+- [ ] The helper's current full `remove()` refuses to remove rules while its
+  scope contains processes. The new per-scope removal semantics must explicitly
+  support the user-requested operation “stop VPN routing but keep the app
+  running”; full-session teardown and single-scope stop are not interchangeable.
+- [ ] No implementation or Debian runtime test is considered complete until
+  helper, polkit client/policy/package integration, session, launch gate,
+  runtime, UI, and tests are updated together.
