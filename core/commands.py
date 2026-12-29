@@ -237,7 +237,7 @@ def launch_cli_connect(
         except FileNotFoundError:
             return 127, "Не найден adguardvpn-cli. Установите официальный AdGuard VPN CLI."
         except OSError as error:
-            return 1, "Не удалось запустить AdGuard VPN CLI: " + str(error)
+            return 1, "Не удалось безопасно подготовить журнал подключения или запустить AdGuard VPN CLI: " + str(error)
 
         deadline = time.monotonic() + max(0.01, timeout)
         last_status = status
@@ -416,9 +416,13 @@ def disconnect_cli(
                         status,
                     ) if part
                 )
-            if code != 0 and status_code != 0:
+            if code != 0:
                 return code, "\\n".join(
-                    part for part in (output, "Не удалось проверить состояние VPN.", status) if part
+                    part for part in (
+                        output,
+                        "Отключение не подтверждено; повторное ожидание не выполняется после ошибки команды.",
+                        status or "Не удалось достоверно определить состояние VPN.",
+                    ) if part
                 )
             time.sleep(2)
         detail = last_status or "CLI не вернул состояние VPN."
