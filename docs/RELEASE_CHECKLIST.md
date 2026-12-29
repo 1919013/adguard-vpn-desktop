@@ -2295,3 +2295,43 @@ The review identifies `core/commands.py` → `run_cli()` as a potential source o
 - [ ] Complete automated tests and live Debian 13 acceptance before release; record CLI/package versions and diagnostic logs.
 
 **Disposition:** the reported PIPE/fork mechanism is technically plausible and the earlier source review already recorded a Popen/log-file/status-polling implementation. This entry therefore requires verification against the exact candidate source and real Debian 13 behavior, not an assumption that the implementation is absent or complete. It supplements (does not replace) the earlier lifecycle findings in the second and fourth audits. Recording this review does not authorize code changes, merging or publication.
+
+
+## Sixth focused review: proposed `core/vpn.py` launcher + polling rewrite (2026-12-29)
+
+The proposal supplied a replacement-style `VPNService` implementation that injects a launcher, starts `connect`, polls `status`, uses a local `_busy` flag, and directly invokes the short-lived runner for disconnect. Preserve this proposal and its review findings even where they overlap the earlier connect-lifecycle audits.
+
+### Comparison with the current branch source
+
+The current branch already has a different orchestration path:
+- `VPNService.connect()` delegates to `connect_cli_location()`.
+- `connect_cli_location()` owns the shared re-entrant lifecycle lock, checks current state, safely handles an existing session/location switch, invokes `launch_cli_connect()`, polls status, and verifies the requested location.
+- `disconnect()` delegates to `disconnect_cli()`, which uses the same shared lock and confirms the resulting state through status polling.
+
+The proposed rewrite must not replace this path until the following regressions and design questions are resolved.
+
+### Findings against the supplied proposal
+
+- [ ] **Do not introduce a second independent polling loop by default.** Determine whether the injected launcher already performs bounded status polling. If it does, the proposed `VPNService.connect()` would poll twice and create conflicting timeout semantics. Define one owner for launch, polling, timeout and final-state classification.
+- [ ] **Retain the shared lifecycle lock.** The proposed instance-local `self._busy` flag is not thread-safe, is not shared across multiple `VPNService` instances, and does not coordinate Connection/Program tabs or other entry points. Use the existing process-wide lifecycle guard or a single shared orchestration service.
+- [ ] **Preserve location-switch transaction semantics.** The supplied implementation launches a new `connect -l CITY` without first safely resolving an existing connection. It must not bypass the existing disconnect/confirm/connect transaction, and must verify that the actual connected location matches the requested location.
+- [ ] **Preserve disconnect confirmation.** The proposed `disconnect()` merely returns the runner's command result. It does not poll status to confirm disconnection, distinguish logged-out/disconnected/unknown states, or reconcile the tracked launcher process.
+- [ ] **Do not rely on English-only substring parsing.** The proposed `is_connected()` regex can misclassify output, does not robustly handle ANSI/control sequences or localized CLI output, and its negative substring check is not a complete state parser. Reuse tested status parsing and fail closed on unknown output.
+- [ ] **Do not infer a terminal failure from arbitrary status text.** The proposed authorization/error substring scan may be locale- and version-dependent. Define explicit CLI failure signals and otherwise retain an indeterminate state until the deadline and final status check.
+- [ ] **Check the GTK execution context.** The proposed loop calls `time.sleep()` and synchronous status commands. Establish whether `VPNService.connect()` can run on the GTK main thread; if so, move orchestration to a worker/asynchronous task and marshal UI updates safely. The UI must remain responsive during polling and timeout.
+- [ ] **Handle launcher outcomes consistently.** Validate the accepted return contract; accepting `None` as a success code can hide an invalid launcher response. Distinguish process creation, CLI startup failure, connected, disconnected, and indeterminate outcomes.
+- [ ] **Handle polling errors and time budgets.** Bound each status call within the overall deadline; avoid an 8–10 second status call overrunning the remaining connect budget. Define behavior for repeated status errors, empty output, cancellation, and GUI closure.
+- [ ] **Preserve process/log lifecycle safeguards.** Reuse the current safe log handling and process tracking; do not introduce a second log location or unbounded log, and do not kill a possibly successful background service merely because the wrapper timed out.
+- [ ] **Keep dependency injection useful.** Add deterministic fake-runner/launcher tests for launch failure, immediate connected status, delayed connection, wrong location, already-connected state, switch failure, status timeout/error, disconnect confirmation, lock contention, and concurrent calls.
+
+### Acceptance criteria
+
+- [ ] There is one authoritative VPN lifecycle implementation shared by all UI entry points.
+- [ ] Connect and disconnect are serialized across service instances and tabs; a local per-instance flag is not the sole guard.
+- [ ] Existing-session and location-switch behavior is preserved and verified against actual CLI status.
+- [ ] Success is reported only after status confirms connection to the requested location; disconnect success is reported only after status confirms disconnection.
+- [ ] Unknown or timed-out state is reported as indeterminate and does not trigger an unsafe duplicate connect.
+- [ ] GTK remains responsive throughout launch, polling, timeout, cancellation and error handling.
+- [ ] Automated tests cover the above state transitions and real Debian 13 acceptance verifies the behavior with the installed CLI.
+
+**Disposition:** the proposal's high-level goal (launcher plus status-based confirmation) is sound, but the supplied replacement implementation is not safe to adopt as written. It duplicates responsibilities already implemented in `core.commands`, weakens the shared lock and disconnect/location-switch semantics, and may block GTK if called synchronously. Prefer retaining and tightening the existing shared lifecycle path rather than introducing a parallel `VPNService` lifecycle. This is a review/checklist entry only; no source code, Debian installation, package, PR merge or release is changed by this entry.
