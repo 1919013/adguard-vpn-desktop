@@ -2,7 +2,7 @@
 
 The target process is not executed until its systemd scope is visible in cgroup
 v2 and the caller has applied AND independently verified the routing policy.
-This module is deliberately not wired into the GUI or polkit yet.
+This module is called by the GUI runtime and delegates privileged changes to the fixed polkit helper.
 """
 from __future__ import annotations
 
@@ -26,12 +26,14 @@ class LaunchGateError(RuntimeError):
 
 def _apply_verify_release(cgroup: str, apply_rules: Callable,
                           verify_rules: Callable, release: Callable,
-                          abort: Callable) -> None:
+                          abort: Callable, on_ready: Callable | None = None) -> None:
     """Enforce the security ordering; a failed gate is never released."""
     try:
         apply_rules(cgroup)
         if verify_rules(cgroup) is not True:
             raise LaunchGateError("Правила nftables/ip rule не прошли независимую проверку.")
+        if on_ready is not None:
+            on_ready()
         release()
     except Exception:
         try:
@@ -94,6 +96,7 @@ class SplitTunnelLaunchGate:
             cancel_event=None, stop_routing_event=None,
             routing_stopped_event=None, routing_stop_error=None,
             stop_routing_rules: Callable[[], None] | None = None,
+            on_ready: Callable[[], None] | None = None,
             on_started: Callable[[], None] | None = None,
             handshake_timeout: float = 15.0) -> int:
         if isinstance(command, (str, bytes)) or not command:
@@ -177,7 +180,7 @@ class SplitTunnelLaunchGate:
             # Mark that cleanup is required before attempting the transaction:
             # a privileged helper may fail after a partial kernel change.
             applied = True
-            _apply_verify_release(cgroup, apply_rules, verify_rules, release, abort)
+            _apply_verify_release(cgroup, apply_rules, verify_rules, release, abort, on_ready)
             if on_started is not None:
                 on_started()
             stream.close()
