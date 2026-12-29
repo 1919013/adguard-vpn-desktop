@@ -73,14 +73,13 @@ class SplitTunnelSession:
                 raise SplitTunnelSessionError("Это приложение уже зарегистрировано в общей VPN-сессии.")
             canonical_dns = tuple(sorted(set(dns_servers)))
             if self._apps:
-                if tunnel != self._tunnel or canonical_dns != self._dns_servers:
+                if (
+                    tunnel != self._tunnel or canonical_dns != self._dns_servers
+                    or table != self._table or mark != self._mark or priority != self._priority
+                ):
                     raise SplitTunnelSessionError(
-                        "Нельзя присоединить приложение: TUN или DNS-серверы отличаются от общей сессии."
+                        "Нельзя присоединить приложение: TUN, DNS или параметры общей маршрутизации изменились."
                     )
-                # The first app owns the shared table/mark/priority. A racing
-                # launch may have planned before that state existed; never
-                # replace shared policy with the stale proposal.
-                table, mark, priority = self._table, self._mark, self._priority
                 added = self.helper.add_scope(
                     scope=scope, level=level, cgroup_path=cgroup_path,
                     tunnel=tunnel, dns_servers=canonical_dns,
