@@ -21,7 +21,7 @@ class FavoriteServersTests(unittest.TestCase):
         self.store = FavoriteServers(self.path)
 
     def test_saved_favorite_remains_visible_and_is_labeled_when_absent_from_live_list(self):
-        item = self.store.load()  # empty storage is safe
+        self.store.load()  # empty storage is safe
         label = favorite_display_label(
             {**SAMPLE, "key": favorite_key(SAMPLE)},
             [], has_live_list=True,
