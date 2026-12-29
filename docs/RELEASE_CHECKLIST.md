@@ -2093,3 +2093,42 @@ for future changes.
   enter the protected scope and unsupported forms are clearly refused.
 - [ ] Verify Telegram and at least one other single-instance application both
   when fully closed and already running; no activation may escape the scope.
+
+## Second independent code audit: lifecycle, settings, backup, DNS and multi-app (2026-12-29)
+
+Review of the seven auditor findings against the current source:
+
+1. **Connect hang / inherited PIPE**
+   - [x] Current `core.commands.launch_cli_connect()` uses `subprocess.Popen` with stdout/stderr redirected to a dedicated log file, not PIPE; it confirms connection using bounded `status` polling and does not wait for EOF.
+   - [x] Connect/disconnect/location switching share a non-blocking process-wide lifecycle lock in `core.commands`.
+   - [ ] Live-test connect on Debian 13 with the installed official CLI; verify no hang, timeout diagnostics and recovery after a slow/failed start.
+
+2. **Concurrent connect/disconnect**
+   - [x] The shared lifecycle lock rejects a second connect/disconnect while an operation is in flight; location switching holds the re-entrant lock over the complete transaction.
+   - [ ] Stress-test rapid GUI clicks and simultaneous actions from Connection and Program tabs; verify UI controls and CLI state remain consistent.
+
+3. **Backup module**
+   - [x] The auditor's narrow observation is correct: `services/backup.py` is an empty stub.
+   - [x] Backup/list/restore/update functionality is implemented elsewhere in `services/program_privileged.py`, called through `services/program_manager.py` and dedicated Polkit helpers; it is not accurate to say the whole feature is only a stub.
+   - [ ] Remove the unused empty module or consolidate the implementation so the project has one clear backup entry point.
+   - [ ] Complete Debian 13 acceptance for create, list, checksum validation, restore and automatic rollback point; ensure backup files appear in the GUI.
+
+4. **Settings tab**
+   - [x] The tab is not a pure placeholder: it persists startup status refresh, location refresh and location-cache preferences, with save, defaults and restart actions.
+   - [ ] Treat it as a limited first implementation, not a complete settings page; decide which missing user-facing settings (including language, if intended here) belong in this tab and document the scope.
+
+5. **Multiple protected applications**
+   - [x] The current implementation is not limited to one app in its design: the Applications tab supports multi-selection and per-app launches; the privileged helper allocates independent nftables tables, fwmarks, policy rules and state per scope. Unit tests cover two independent app policies and priority collision handling.
+   - [ ] Live-test Chrome + Telegram simultaneously on Debian 13, plus an unselected app; verify each selected app uses the VPN, the unselected app stays direct, and stopping one app does not remove the other's rules.
+
+6. **DNS provider catalogue**
+   - [x] The catalogue is not limited to test profiles: it contains AdGuard DNS, Google Public DNS, Cloudflare, Quad9, OpenDNS and custom IPv4/IPv6 resolver entry.
+   - [x] The actual limitation is transport: the current implementation supports plain DNS over UDP/TCP port 53; encrypted-only resolver endpoints (DoH/DoT/DoQ) are deliberately excluded.
+   - [ ] Validate all catalogue profiles and custom IPv4/IPv6 addresses on Debian 13; keep encrypted-DNS support clearly documented as out of scope until implemented.
+
+7. **Custom CLI installation paths**
+   - [x] Read-only CLI discovery can find an executable through PATH or the standard `/opt/adguardvpn_cli/adguardvpn-cli` fallback.
+   - [x] The privileged update/backup/restore helper is explicitly hard-coded to `/opt/adguardvpn_cli`; custom install roots are not supported for those operations.
+   - [ ] Either implement a securely validated configurable installation root shared by discovery and the privileged helper, or clearly disable/explain update/backup/restore for non-standard installations. Do not silently operate on a different CLI installation.
+
+**Audit disposition:** findings 1, 2 and 5 are stale if read as claims that the current source has no implementation; they remain open for live Debian acceptance. Finding 3 is partly correct (empty unused module, but working implementation elsewhere). Finding 4 is overstated (limited functional settings exist). Finding 6 is incorrect as stated; the real limitation is plain-DNS transport. Finding 7 is confirmed.
