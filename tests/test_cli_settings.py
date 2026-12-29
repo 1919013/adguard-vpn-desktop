@@ -192,6 +192,50 @@ class RoutingModeControllerTests(unittest.TestCase):
             self.assertEqual(result["routing_mode"], "SCRIPT")
             self.assertIn(["config", "set-tun-routing-mode", "SCRIPT"], cli.calls)
 
+    def test_create_route_script_refuses_group_writable_cli_data_dir_without_mutation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            data_dir = home / ".local/share/adguardvpn-cli"
+            data_dir.mkdir(parents=True)
+            data_dir.chmod(0o775)
+            before_mode = data_dir.stat().st_mode & 0o777
+            calls = []
+
+            def runner(args, timeout=12):
+                calls.append(list(args))
+                return 0, "must not be called"
+
+            with self.assertRaisesRegex(CLISettingsError, "группе или остальным разрешена запись"):
+                RoutingModeController(
+                    runner, home=home, dns_client=FakeDNSStatus()
+                ).create_route_script()
+
+            self.assertEqual(calls, [])
+            self.assertEqual(data_dir.stat().st_mode & 0o777, before_mode)
+            self.assertFalse((data_dir / "setup_routes.sh").exists())
+
+    def test_route_script_status_reports_unsafe_directory_without_mutation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            data_dir = home / ".local/share/adguardvpn-cli"
+            data_dir.mkdir(parents=True)
+            path = data_dir / "setup_routes.sh"
+            path.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+            path.chmod(0o700)
+            data_dir.chmod(0o775)
+            before = (data_dir.stat().st_mode & 0o777, path.read_bytes(),
+                      path.stat().st_mode & 0o777)
+
+            result = route_script_status(home)
+
+            self.assertFalse(result["ready"])
+            self.assertIn("права", result["reason"])
+            self.assertEqual(
+                (data_dir.stat().st_mode & 0o777, path.read_bytes(),
+                 path.stat().st_mode & 0o777),
+                before,
+            )
+
     def test_create_route_script_uses_official_cli_command_and_checks_result(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
