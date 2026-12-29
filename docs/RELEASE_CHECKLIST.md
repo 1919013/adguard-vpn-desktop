@@ -372,3 +372,24 @@ Draft review: https://github.com/1919013/adguard-vpn-desktop/pull/24
   `build_connection_tab()`. The location cache is not a substitute for the
   user's favorites list.
 - Status: confirmed omission in the PR branch; not yet fixed.
+
+
+### Applications tab — Telegram launch button disabled
+
+- [ ] Investigate Telegram's installed desktop entry and confirm whether
+  `DBusActivatable=true` is the reason the "Запустить через VPN" button is
+  disabled.
+- [ ] The current UI deliberately disables launch for every D-Bus-activatable
+  application and shows the tooltip "D-Bus activation пока не поддерживается";
+  this is an implementation limitation, not a generic Telegram-specific error.
+- [ ] Improve the UI explanation so the disabled state is clear without relying
+  on hover; explain the limitation and avoid implying that selecting the app
+  should activate the button.
+- [ ] Assess a safe way to launch Telegram directly inside its protected
+  systemd scope without handing off to an unsupported D-Bus activation path.
+  Do not bypass the restriction unless the process/cgroup ownership and
+  routing rules can be verified before the app starts.
+- [ ] Test Telegram on Debian 13, including whether an already-running
+  Telegram/D-Bus service is reused; record the result.
+- Status: reported by user on 2026-12-29; current branch code explicitly
+  disables the launch button when `app.dbus_activatable` is true.
