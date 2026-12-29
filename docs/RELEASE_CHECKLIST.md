@@ -2132,3 +2132,45 @@ Review of the seven auditor findings against the current source:
    - [ ] Either implement a securely validated configurable installation root shared by discovery and the privileged helper, or clearly disable/explain update/backup/restore for non-standard installations. Do not silently operate on a different CLI installation.
 
 **Audit disposition:** findings 1, 2 and 5 are stale if read as claims that the current source has no implementation; they remain open for live Debian acceptance. Finding 3 is partly correct (empty unused module, but working implementation elsewhere). Finding 4 is overstated (limited functional settings exist). Finding 6 is incorrect as stated; the real limitation is plain-DNS transport. Finding 7 is confirmed.
+
+
+## Third independent audit: module completeness, translations and Debian packaging (2026-12-29)
+
+The following observations and recommendations were received from an independent review. Keep every item visible in the release checklist, including items that turn out to be stale, already fixed, optional, or not release-blocking.
+
+1. **Modules reported as stubs: backup.py, settings.py, diagnostics.py, network.py**
+   - [ ] Inspect each named module on the current PR head and record whether it is empty, partial, unused, or fully implemented elsewhere.
+   - [ ] For every confirmed empty/unused stub, either remove it safely or document why it remains; avoid duplicate or misleading service entry points.
+   - [ ] For every partial module, list the missing behavior and link it to the relevant feature acceptance criteria.
+   - [ ] Verify diagnostics and network modules have clear callers and meaningful runtime behavior; do not infer completeness from the filename or existence of a UI tab.
+   - [ ] Preserve the more precise prior findings: services/backup.py was found to be an empty stub while backup operations exist elsewhere; the Settings tab has limited persisted preferences and is not a pure placeholder. Recheck against the exact current head.
+
+2. **Duplicate "cgroup_path" key in the apply state dictionary**
+   - [x] The duplicate literal key reported earlier was removed from the state dictionary.
+   - [x] Keep Ruff/Pyflakes F601 enabled in pyproject.toml and GitHub Actions so repeated literal dictionary keys fail CI.
+   - [ ] Re-scan the current apply state dictionary and final diff before release; do not add a broad lint suppression.
+   - [ ] If the auditor means a different/current occurrence, capture its exact file/line and add a focused regression test.
+
+3. **Russian error strings embedded directly in code; recommendation to use gettext**
+   - [ ] Inventory user-visible error/status strings across core, services and UI modules; distinguish UI text from logs, protocol values, CLI output and developer diagnostics.
+   - [ ] Route user-visible strings through the project's gettext translation mechanism, with stable message IDs and a documented extraction/update workflow.
+   - [ ] Ensure Russian and fallback-language catalogs cover errors, validation messages, dialogs, notifications and status text consistently.
+   - [ ] Add tests for translation lookup, missing-message fallback and formatting arguments; ensure untranslated strings never crash or display raw broken keys.
+   - [ ] Verify language switching and packaged translation catalogs on Debian 13/Cinnamon. Do not mark gettext migration complete based only on replacing a few visible strings.
+
+4. **Debian copyright/license text: canonical GPL-3.0-or-later**
+   - [ ] Review debian/copyright against DEP-5 machine-readable format and exact source-file copyright holders/years.
+   - [ ] Ensure the license stanza uses the canonical GPL-3.0-or-later identifier and complete canonical license text or the appropriate Debian common-license reference, as applicable.
+   - [ ] Check that project metadata, README, Help, source headers and Debian copyright consistently state GPL-3.0-or-later without implying AdGuard authorship or endorsement.
+   - [ ] Run licensecheck/appropriate license audit and lintian on built source and binary packages; resolve license/copyright warnings before release.
+   - [ ] Inspect the final package's installed copyright file and confirm all included third-party material is attributed and license-compatible.
+
+5. **Debian packaging recommendations: debian/watch, lintian overrides and related metadata (non-critical unless release tooling requires them)**
+   - [ ] Decide whether an upstream release-monitoring source exists and whether debian/watch can accurately track the actual upstream release/tag scheme; if not, document why it is omitted.
+   - [ ] Run current lintian against source and binary packages; record all tags and severity.
+   - [ ] Add debian/*.lintian-overrides only for intentional, justified tags, with a narrow per-tag explanation; never suppress warnings wholesale or add empty overrides pre-emptively.
+   - [ ] Review other applicable Debian metadata and packaging quality recommendations, including source format, rules, changelog, copyright, dependencies, maintainer scripts and desktop integration.
+   - [ ] Keep optional packaging polish separate from release-blocking correctness/security defects, but do not drop these recommendations from the checklist.
+   - [ ] Build and inspect the final Debian package and verify its metadata and maintainer scripts on Debian 13.
+
+**Audit disposition:** the duplicate-key issue was already fixed and is guarded by F601, but must be rechecked at release. Backup/settings observations retain the more precise findings from the previous audit. The gettext, canonical copyright/license and packaging-tooling recommendations remain open until inspected and verified. This entry records the audit; it does not itself authorize implementation or a release.
