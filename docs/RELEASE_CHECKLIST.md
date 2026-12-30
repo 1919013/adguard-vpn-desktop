@@ -1852,3 +1852,41 @@ Acceptance criterion: the application opens normally on Debian 13/Cinnamon; buil
 - The old `services.multi_app_split_tunnel_privileged` independent-table helper remains only as legacy code/tests; the installed pkexec entry point must use the shared helper in `services.split_tunnel_privileged`.
 
 **Release decision:** 0.2.31 is an integration preview only. CI is necessary but not sufficient. Do not merge, tag, publish or ask the user to install until the exact package passes inspection and the mandatory Debian 13 real-system acceptance above is complete.
+
+
+## 2026-12-30 — independent audit of the exact 0.2.31 CI artifact
+
+This audit was performed against the downloaded ZIP artifact from GitHub Actions run
+`52563100154`, artifact ID `18162412031`, built for PR #25 head
+`bcae6cbdc6987fa01c6f2bfef7e17c08df9a19c1`.
+
+- [x] Downloaded the exact artifact and verified ZIP SHA-256:
+  `ae5d548124586395a1e1fac4fbaa84c93330fad712428dbd110ce6a1764671b1`.
+- [x] Extracted the .deb and verified its SHA-256:
+  `77a1e8c975a1b1ebdfe6dcca94c0e565e2560709927235e259bec23efc59cf50`.
+- [x] Verified package metadata: `adguard-vpn-desktop`, version `0.2.31`,
+  architecture `all`, and declared dependencies.
+- [x] Verified packaged Python source with `compileall`.
+- [x] Verified all five Polkit executable paths resolve to files inside the package.
+- [x] Parsed the Polkit policy XML successfully.
+- [x] Verified the three principal privileged helper entry points expose the expected
+  argparse operations when run with the package's installed Python module path.
+- [x] Verified the desktop launcher has `Terminal=false` and
+  `DBusActivatable=false`.
+- [x] Verified Debian maintainer scripts pass `sh -n` and packaged md5sums pass.
+- [ ] Runtime installation, GTK startup, Polkit interaction, NetworkManager/DNS,
+  nftables/ip-rule behavior, concurrent app traffic, packet capture, and screen-size
+  checks remain unverified on the user's Debian 13.7/Cinnamon 6.4.10 machine.
+- [ ] This container audit does not replace the target-machine acceptance tests.
+
+Audit correction: the earlier version-number section in this checklist records a
+previous build candidate (source `1423e20bc9789de4b45ec2504d3d8be65fbdd270`,
+artifact `18160433701`, .deb SHA-256
+`1f32e828d34b4c39d5362f9e600d0fa73c9409eb86deb0ccc183ca1a6b518155`).
+That is not the final artifact attached to PR #25. The final artifact for the
+current PR head is the run/artifact/checksum recorded at the top of this audit.
+Do not mix the two artifact identities.
+
+Checklist state after this audit: 381 checked and 390 unchecked items before this
+audit entry; only the checks above were newly evidenced. No target-machine item was
+marked complete. The release remains blocked.
