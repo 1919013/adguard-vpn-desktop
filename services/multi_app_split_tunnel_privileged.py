@@ -1,8 +1,8 @@
-"""Per-application fail-closed privileged routing helper.
+"""Legacy per-application helper retained for compatibility and its tests.
 
-Each protected application gets an independently-owned nftables table, fwmark,
-ip rule and root-owned state file. This permits several application cgroups to
-be routed concurrently without one application's cleanup touching another.
+The installed pkexec entry point now uses services.split_tunnel_privileged,
+which owns one shared table/mark/rule for all active application scopes.
+Do not wire this older independent-table implementation back into the GUI.
 """
 from __future__ import annotations
 

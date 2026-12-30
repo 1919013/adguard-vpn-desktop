@@ -432,13 +432,22 @@ def build_applications_tab():
         for desktop_id, pair in launch_controls.items():
             launch_button, stop_button, status_label = pair
             active = active_apps.get(desktop_id)
+            cleanup_pending = bool(active and active.get("state") == "cleanup_pending")
+            cleanup_pending_any = any(
+                item.get("state") == "cleanup_pending" for item in active_apps.values()
+            )
             launch_button.set_sensitive(
                 desktop_id in selected and active is None and not mode_change_pending
+                and not cleanup_pending_any
             )
+            stop_button.set_label("Повторить очистку" if cleanup_pending else "Остановить маршрутизацию")
             stop_button.set_sensitive(
-                bool(active and active.get("routing") and desktop_id not in stopping_apps and not mode_change_pending)
+                bool(active and (active.get("routing") or cleanup_pending)
+                     and desktop_id not in stopping_apps and not mode_change_pending)
             )
-            if active is None:
+            if cleanup_pending:
+                status_label.set_text("Требуется повторная очистка")
+            elif active is None:
                 status_label.set_text("Не запущено")
             elif active.get("state") == "starting":
                 status_label.set_text("Проверка и запуск…")
@@ -450,6 +459,9 @@ def build_applications_tab():
     def launch_application(app):
         if mode_change_pending:
             summary.set_text("Дождитесь завершения переключения режима маршрутизации.")
+            return
+        if any(item.get("state") == "cleanup_pending" for item in active_apps.values()):
+            summary.set_text("Сначала повторите очистку оставшихся правил VPN-маршрутизации.")
             return
         if app.desktop_id not in selected:
             summary.set_text("Сначала отметь приложение флажком.")
@@ -486,7 +498,16 @@ def build_applications_tab():
         return False
 
     def finish_launch(desktop_id, message):
-        active_apps.pop(desktop_id, None)
+        active = active_apps.get(desktop_id)
+        cleanup_failed = (
+            "Не удалось очистить правила маршрутизации" in message
+            or "состояние сохранено для повторной очистки" in message
+        )
+        if cleanup_failed and active is not None:
+            active["routing"] = True
+            active["state"] = "cleanup_pending"
+        else:
+            active_apps.pop(desktop_id, None)
         stopping_apps.discard(desktop_id)
         summary.set_text(message)
         refresh_launch_controls()
@@ -494,7 +515,8 @@ def build_applications_tab():
 
     def stop_application_routing(app):
         active = active_apps.get(app.desktop_id)
-        if not active or not active.get("routing"):
+        cleanup_pending = bool(active and active.get("state") == "cleanup_pending")
+        if not active or not (active.get("routing") or cleanup_pending):
             summary.set_text("Для этого приложения сейчас нет активной VPN-маршрутизации.")
             return
         if app.desktop_id in stopping_apps:
@@ -502,6 +524,8 @@ def build_applications_tab():
         stopping_apps.add(app.desktop_id)
         refresh_launch_controls()
         summary.set_text(
+            f"Повторная очистка правил VPN-маршрутизации для {app.name}…"
+            if cleanup_pending else
             f"Отключение VPN-маршрутизации для {app.name}… "
             "Само приложение останется запущенным и продолжит работать напрямую."
         )
@@ -511,24 +535,32 @@ def build_applications_tab():
                 runtime.stop_routing(app.desktop_id)
                 GLib.idle_add(
                     finish_stop_routing, app.desktop_id,
-                    f"{app.name}: VPN-маршрутизация прекращена. Приложение продолжает работать напрямую.",
-                    False,
+                    (
+                        f"{app.name}: остаточные правила VPN-маршрутизации удалены."
+                        if cleanup_pending else
+                        f"{app.name}: VPN-маршрутизация прекращена. Приложение продолжает работать напрямую."
+                    ),
+                    False, cleanup_pending,
                 )
             except Exception as exc:
                 GLib.idle_add(
                     finish_stop_routing, app.desktop_id,
-                    f"Не удалось отключить VPN-маршрутизацию {app.name}: {exc}", True,
+                    f"Не удалось отключить/очистить VPN-маршрутизацию {app.name}: {exc}",
+                    True, cleanup_pending,
                 )
 
         threading.Thread(
             target=worker, name="adguard-split-tunnel-stop-" + app.desktop_id[:20], daemon=True
         ).start()
 
-    def finish_stop_routing(desktop_id, message, failed=False):
+    def finish_stop_routing(desktop_id, message, failed=False, cleanup_only=False):
         stopping_apps.discard(desktop_id)
         if not failed and desktop_id in active_apps:
-            active_apps[desktop_id]["routing"] = False
-            active_apps[desktop_id]["state"] = "direct"
+            if cleanup_only:
+                active_apps.pop(desktop_id, None)
+            else:
+                active_apps[desktop_id]["routing"] = False
+                active_apps[desktop_id]["state"] = "direct"
         summary.set_text(message)
         refresh_launch_controls()
         return False
@@ -550,6 +582,9 @@ def build_applications_tab():
 
     def render(*_):
         launch_controls.clear()
+        cleanup_pending_any = any(
+            item.get("state") == "cleanup_pending" for item in active_apps.values()
+        )
         for child in rows.get_children():
             rows.remove(child)
         visible = filter_applications(applications, search.get_text())
@@ -564,26 +599,40 @@ def build_applications_tab():
             line.pack_start(check, True, True, 0)
             launch_button = Gtk.Button(label="Запустить через VPN")
             launch_button.connect("clicked", lambda _button, item=app: launch_application(item))
-            launch_button.set_sensitive(app.desktop_id in selected and app.desktop_id not in active_apps and not app.dbus_activatable and not mode_change_pending)
+            launch_button.set_sensitive(
+                app.desktop_id in selected and app.desktop_id not in active_apps
+                and not app.dbus_activatable and not mode_change_pending and not cleanup_pending_any
+            )
             if app.dbus_activatable:
                 launch_button.set_tooltip_text("D-Bus activation пока не поддерживается")
             stop_button = Gtk.Button(label="Остановить маршрутизацию")
             stop_button.set_tooltip_text(
-                "Удалить правила VPN-маршрутизации, не завершая работу приложения"
+                "Повторить очистку оставшихся правил"
+                if active_apps.get(app.desktop_id, {}).get("state") == "cleanup_pending"
+                else "Удалить правила VPN-маршрутизации, не завершая работу приложения"
             )
             stop_button.connect(
                 "clicked", lambda _button, item=app: stop_application_routing(item)
             )
             active = active_apps.get(app.desktop_id)
-            status_label = Gtk.Label(label="Не запущено" if active is None else (
-                "Проверка и запуск…" if active.get("state") == "starting" else (
-                    "VPN-маршрутизация активна" if active.get("routing") else "Работает напрямую"
-                )
-            ))
+            cleanup_pending = bool(active and active.get("state") == "cleanup_pending")
+            if cleanup_pending:
+                status_text = "Требуется повторная очистка"
+            elif active is None:
+                status_text = "Не запущено"
+            elif active.get("state") == "starting":
+                status_text = "Проверка и запуск…"
+            elif active.get("routing"):
+                status_text = "VPN-маршрутизация активна"
+            else:
+                status_text = "Работает напрямую"
+            status_label = Gtk.Label(label=status_text)
+            stop_button.set_label("Повторить очистку" if cleanup_pending else "Остановить маршрутизацию")
             status_label.set_xalign(0)
             line.pack_start(status_label, False, False, 0)
             stop_button.set_sensitive(
-                bool(active and active.get("routing") and app.desktop_id not in stopping_apps and not mode_change_pending)
+                bool(active and (active.get("routing") or cleanup_pending)
+                     and app.desktop_id not in stopping_apps and not mode_change_pending)
             )
             launch_controls[app.desktop_id] = (launch_button, stop_button, status_label)
             line.pack_start(launch_button, False, False, 0)

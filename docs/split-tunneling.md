@@ -1,10 +1,12 @@
 # Split tunneling and domain exclusions
 
 The Applications tab supports launching several different selected applications
-through VPN simultaneously. Each app receives an independent systemd cgroup,
-nftables table, packet mark, policy-routing rule and root-owned state file.
-Stopping one app's routing does not remove another app's policy. A second instance
-of the same app, already-running apps and D-Bus-activated apps are refused.
+through VPN simultaneously. Each app receives an independent systemd scope and
+cgroup; all protected apps share one helper-owned nftables table, packet mark,
+policy-routing rule and root-owned state file. Adding or stopping one app rebuilds
+the shared output chain while preserving the other active scopes. The shared rule
+and table are removed only after the last scope is gone. A second instance of the
+same app, already-running apps and D-Bus-activated apps are refused.
 
 Per-application routing remains a preview until routing, DNS and IPv6 behavior
 have been verified on the target Debian system. See

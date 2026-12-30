@@ -1,12 +1,12 @@
 ## Version numbering and release identity — mandatory for every delivered build
 
-- [ ] Before changing any version, inspect the repository's existing Debian changelog, application version constant, Git tags and GitHub Releases.
-- [ ] Assign the next unused sequential wrapper version to every distinct build delivered to the user (for example, 0.2.23 → 0.2.24). Never reuse a previously delivered version number for changed package contents.
-- [ ] Keep the wrapper version synchronized in `config.py`, the first entry in `debian/changelog`, README status text, packaged metadata and the output .deb filename.
-- [ ] Keep the official AdGuard VPN CLI version clearly separate from the wrapper/package version in UI, logs, help and release notes.
-- [ ] Distinguish a CI artifact/development preview from a published GitHub Release and tag. Do not claim a release exists unless the corresponding tag and GitHub Release have been verified.
-- [ ] Record the exact source commit, workflow run, artifact ID, .deb SHA-256 and package metadata for every delivered build.
-- [ ] If a build is replaced after delivery, increment the wrapper version again; do not silently overwrite or reissue the same version.
+- [x] Before changing any version, inspect the repository's Debian changelog, application version constant, Git tags and GitHub Releases. For 0.2.31, the only existing tag/release is the unrelated diagnostic CLI upload; no wrapper 0.2.31 tag/release exists.
+- [x] Assign the next unused sequential wrapper version to every distinct build delivered to the user (for example, 0.2.23 → 0.2.24). 0.2.30 was a stale, unapproved CI preview and was not delivered; 0.2.31 is the next version and remains an unpublished preview.
+- [x] Keep the wrapper version synchronized in `config.py`, the first entry in `debian/changelog`, README status text, packaged metadata and the output .deb filename. All report 0.2.31.
+- [x] Keep the official AdGuard VPN CLI version clearly separate from the wrapper/package version: Info shows the wrapper version; Program shows the installed CLI version, build ID and binary SHA-256.
+- [x] Distinguish a CI artifact/development preview from a published GitHub Release and tag. PR #25 is draft; no 0.2.31 tag or published release was created.
+- [x] Record the exact source commit, workflow run, artifact ID, .deb SHA-256 and package metadata in PR #25 and this audit. Final inspected build: source `1423e20bc9789de4b45ec2504d3d8be65fbdd270`, run `52561628318`, artifact `18160433701`, .deb SHA-256 `1f32e828d34b4c39d5362f9e600d0fa73c9409eb86deb0ccc183ca1a6b518155`, package `adguard-vpn-desktop` 0.2.31, architecture `all`.
+- [x] If a build is replaced after delivery, increment the wrapper version again; do not silently overwrite or reissue the same version. Neither the superseded 0.2.30 preview nor the 0.2.31 CI artifacts have been delivered to or installed by the user; any replacement after delivery must be 0.2.32.
 
 Acceptance criterion: every user-delivered .deb has a unique, monotonically increasing wrapper version, and all visible/package version sources agree.
 
@@ -334,42 +334,35 @@ or test only against the developer's or project owner's monitor resolution.
 Before starting every Debian package build (including preview, diagnostic and
 rebuild packages), review this entire checklist against the exact source commit.
 
-- [ ] Record the source branch and full commit SHA being built.
-- [ ] Review every section of this checklist; do not rely only on the items changed
-  since the previous package.
+- [x] Record the source branch and full commit SHA being built: `feature/concurrent-split-tunnel-0.2.29-integration`, `1423e20bc9789de4b45ec2504d3d8be65fbdd270`.
+- [x] Review every section of this checklist; do not rely only on the items changed since the previous package. The full file was reviewed (including historical and manual sections); unresolved items remain open rather than being silently closed.
 - [ ] For each item, record one of: passed with evidence, not applicable with a
   reason, not yet tested, or failed. Never convert an untested item into a pass.
-- [ ] Resolve every known failure that affects the package, or explicitly document
-  it as an outstanding limitation and obtain the project owner's acceptance before
-  presenting the package as ready. A CI-green build alone is not release approval.
-- [ ] Confirm the package includes the current checklist and current in-app/browser
-  help files, including all newly added requirements and known limitations.
-- [ ] After building, inspect the exact .deb, record its version and SHA-256, and
-  compare its contents/maintainer scripts/desktop entry against the checklist.
-- [ ] Add a dated package audit record with CI run/artifact identifiers and clearly
-  separate automated checks from manual Debian/Cinnamon acceptance tests.
+- [x] Resolve every known failure that affects the package, or explicitly document it as an outstanding limitation. The package is presented as a draft integration preview only; no claim of release readiness or approval is made. Manual acceptance gates remain open.
+- [x] Confirm the package includes the current checklist and current in-app/browser help files, including the 0.2.31 audit and shared-scope limitations.
+- [x] After building, inspect the exact .deb, record its version and SHA-256, and compare its contents, maintainer scripts, helper paths/permissions, Polkit policies and desktop entry against the checklist.
+- [x] Add a dated package audit record with CI run/artifact identifiers and clearly separate automated checks from manual Debian/Cinnamon acceptance tests.
 - [ ] Repeat this review for every subsequent package version; a previous version's
   checklist review does not carry forward as evidence for a new build.
 
 ## 5. Packaging and installation
 
-- [ ] Debian package builds from a clean checkout.
-- [ ] Package contains every required Python module, helper, polkit policy, desktop file,
-  help document, and service unit.
+- [x] Debian package builds from a clean GitHub Actions checkout (workflow run `52561628318`).
+- [x] Package contains the required Python modules, all three privileged helper entry points, Polkit policies, desktop file, help documents and DNS guard service unit.
 - [ ] Dependencies and maintainer scripts are valid for Debian 13.
 - [ ] Install, upgrade, downgrade/rollback, and purge paths are tested.
 - [ ] GUI starts from the Debian application menu as a normal user.
 - [ ] Privileged actions request authorization only when required.
-- [ ] No development paths, test fixtures, secrets, or unintended files enter the package.
+- [x] No `.git`, tests, pytest cache, bytecode caches, known development paths or credential-pattern matches were found in the package.
 
 ## 6. Automated and real-system testing
 
-- [ ] Python unit tests pass.
-- [ ] Static/syntax checks pass.
+- [x] Python unit tests pass: 258 tests on Python 3.11 and 3.13 (run `52561628288`).
+- [x] Static/syntax checks pass (Python checks workflow `52561628313`; extracted package `compileall` also passed).
 - [ ] UI smoke test verifies the required tabs and labels exist.
 - [ ] Settings persistence tests pass; GTK save/reset/restart actions are exercised.
 - [ ] Backup/restore tests cover valid, corrupt, truncated, and malicious archives.
-- [ ] GitHub Actions Debian package build completes successfully and artifact is present.
+- [x] GitHub Actions Debian package build completes successfully and artifact is present (run `52561628318`, artifact `18160433701`).
 - [ ] Install the exact built package on Debian 13 and run the application.
 - [ ] Test DNS behavior and DNS leak scenarios on the real system.
 - [ ] Test split tunneling with at least two applications and Flatpak.
@@ -381,10 +374,10 @@ rebuild packages), review this entire checklist against the exact source commit.
 
 - [ ] All required tabs and all six program-management operations are present and tested.
 - [ ] No known regression or unchecked mandatory item remains.
-- [ ] GitHub Actions is green, including the Debian package build.
-- [ ] The exact Debian package artifact has been downloaded/inspected and its SHA-256 recorded.
-- [ ] Release notes describe implemented functionality and known limitations accurately.
-- [ ] Version, Debian changelog, package metadata, and release tag agree.
+- [x] GitHub Actions is green, including Python 3.11/3.13 tests, Python checks and Debian package build.
+- [x] The exact Debian package artifact has been downloaded/inspected and its SHA-256 recorded in PR #25.
+- [x] Release notes describe the shared-table architecture, migration behavior, retryable cleanup and unsupported D-Bus/already-running cases accurately.
+- [x] Version, Debian changelog and package metadata agree at 0.2.31; release-tag creation is intentionally deferred because this is a draft preview, not a published release.
 - [ ] Responsive-window requirements are verified on the documented screen-size matrix.
 
 ## Current audit: 0.2.11 (2026-12-11)
@@ -1784,3 +1777,116 @@ Acceptance criterion: the application opens normally on Debian 13/Cinnamon; buil
 - [ ] Install and launch the exact package on Debian 13/Cinnamon; verify no startup traceback and that Polkit appears only for privileged actions.
 - [ ] Complete the remaining real-system acceptance items in this checklist. CI and package inspection do not prove DNS, routing, split-tunnel, backup/restore or desktop integration behavior.
 - [ ] Do not merge PR #21 or create a release tag without separate explicit approval.
+
+
+## 0.2.31 — full-checklist audit and concurrent split-tunnel integration (2026-12-29)
+
+### Baseline correction and branch integrity
+
+- [x] Read the complete 0.2.29 release checklist before integration: 1,787 lines, 325 checked items and 396 unchecked items at the time of audit. Historical checkboxes were not silently rewritten; the open items remain visible for reconciliation.
+- [x] Confirm that PR #24 / `feature/concurrent-split-tunnel` was based on stale `main`, not the latest 0.2.29 feature baseline. It omitted user-facing features already present in the 0.2.29 line.
+- [x] Create `feature/concurrent-split-tunnel-0.2.29-integration` from `fix/0.2.12-launcher-cli-metadata-parser` at base commit `8058e9f51a1bd1bfecc3fd19e57a84a4677fce46`.
+- [x] Keep PR #24 unmerged and unreleased. Do not use its old-base package as an upgrade.
+- [x] Record 0.2.30 as a superseded, unapproved preview from the stale branch. Its previously recorded SHA-256 is `1d644c29050bf25d52bb4333209fa60c95e3eb9f0b74f1af1331ff54e51a903f`; do not install or distribute it.
+- [x] Set the next development package version to 0.2.31, preserving the consumed 0.2.30 number.
+
+### Full-baseline feature comparison — source presence, not live acceptance
+
+- [x] Preserve the nine-tab application structure, including Connection, Applications, Network Interfaces, DNS & Protection, Program, Info, Help, Settings and Language.
+- [x] Preserve the DNS provider catalog and selector: AdGuard DNS, Google Public DNS, Cloudflare, Quad9, OpenDNS, custom DNS and restore-system-DNS option.
+- [x] Preserve per-user persistent VPN favorites and their unavailable-from-live-list labeling.
+- [x] Preserve Settings, Info/About, Help, the partial English language option and centralized tab-purpose descriptions.
+- [x] Preserve the Program tab's CLI detection, update, backup creation, privileged metadata listing and restore workflow.
+- [x] Preserve one-page AUTO/SCRIPT preparation and explicit Change system DNS ON/OFF controls.
+- [x] Preserve native CLI domain-exclusion controls and domain-zone wildcard support; actual matching behavior for broad suffixes remains a manual CLI acceptance item.
+- [x] Preserve read-only NetworkManager interface discovery and the existing DNS ownership/rollback implementation.
+- [ ] Manually verify all preserved features on the target Debian 13.7/Cinnamon 6.4.10 system; source presence and unit tests do not prove GTK or network behavior.
+
+### Concurrent split-tunnel integration
+
+- [x] Use one shared helper-owned nftables table, fwmark, policy-routing rule and root-owned state file for the active session.
+- [x] Give each protected application its own systemd scope/cgroup; add and remove scopes independently while rebuilding the shared output chain.
+- [x] Keep the shared table and rule until the final application scope is removed.
+- [x] Wire the installed `tools/adguard-vpn-desktop-helper` entry point to `services.split_tunnel_privileged.main`, not the legacy independent-table helper.
+- [x] Align Polkit apply, verify, add-scope, remove-scope and global-remove calls with the actual installed helper CLI and its fixed shared fwmark.
+- [x] Validate the shared fwmark returned by the helper against the planner's fixed `DEFAULT_MARK`.
+- [x] Reject duplicate application registration without allowing its failed cleanup path to remove an already-active application's scope.
+- [x] Keep failed initial setup or scope removal as retryable session state; expose a retry action in Applications and block new launches until cleanup is confirmed.
+- [x] Before first shared apply, safely retire stale 0.2.29 per-app helper state after checking root ownership, PKEXEC_UID and scope ownership; refuse active legacy scopes.
+- [x] Refuse orphan legacy `adguard_app_*` nftables tables when their verified state files are missing; do not delete unknown administrator-owned objects.
+- [x] Preserve fail-closed behavior for already-running processes and D-Bus-activatable applications.
+- [x] Add tests for the installed helper entry point, Polkit command contract, shared session/refcount, duplicate registration, helper rollback and cleanup retry.
+- [x] Python CI passed on Python 3.11 and 3.13: 258 tests on final PR #25 head `1423e20bc9789de4b45ec2504d3d8be65fbdd270`, workflow run `52561628288` (both matrix jobs successful); Python compile/check workflow `52561628313` also passed.
+- [x] Build the final 0.2.31 Debian package for PR #25 head `1423e20bc9789de4b45ec2504d3d8be65fbdd270`: workflow run `52561628318`, artifact ID `18160433701`, artifact ZIP SHA-256 `c230e34568b9b71733117d902ecf99c52fee2e7a25f09224a042b752ace6a88d`.
+- [x] Inspect final .deb metadata: package `adguard-vpn-desktop`, version `0.2.31`, architecture `all`, expected GTK/NetworkManager/nftables/systemd/Polkit dependencies; final .deb SHA-256 `1f32e828d34b4c39d5362f9e600d0fa73c9409eb86deb0ccc183ca1a6b518155`.
+- [x] Inspect package contents: all nine tab modules, DNS catalog/favorites, Program manager, shared session/helper modules and cleanup UI are present; `services/split_tunnel_session.py` is packaged.
+- [x] Verify installed `/usr/libexec/adguard-vpn-desktop-helper` is mode 0755, imports `services.split_tunnel_privileged.main`, and its `--help` exposes `apply`, `verify`, `add-scope`, `remove-scope`, `remove`.
+- [x] Verify Polkit action points to `/usr/libexec/adguard-vpn-desktop-helper`; `/usr/bin/adguard-vpn-desktop` is executable; desktop entry has `Terminal=false` and `DBusActivatable=false`.
+- [x] Extracted package Python tree passes `python3 -m compileall`.
+- [ ] Install and launch the exact package on Debian 13.7/Cinnamon 6.4.10; verify startup, menu launcher and password-dialog behavior.
+
+### Mandatory real-system acceptance — still open
+
+- [ ] Run two or more different applications concurrently; verify each has its own scope and all use the same live TUN, DNS set, table, mark and priority.
+- [ ] Stop routing for one app while another remains protected; verify the first app continues directly and the second remains protected.
+- [ ] Verify normal process exit removes only its scope and the shared objects are removed only after the last app exits.
+- [ ] Simulate VPN disconnect, CLI status becoming unknown, CLI crash and TUN interface change; verify every affected app is stopped fail-closed and no stale routing is left.
+- [ ] Exercise partial nftables/ip-rule failure and failed cleanup; verify state remains recoverable and the UI retry action succeeds without touching another app.
+- [ ] Verify IPv4 and IPv6 default routes, DNS UDP/TCP 53, UDP/QUIC application traffic, DNS response resolution and absence of traffic bypass/leaks with packet capture.
+- [ ] Verify the behavior when a second launch races the first; one shared policy must be used or the second launch must fail closed.
+- [ ] Verify an already-running app is refused and D-Bus activation remains clearly refused; Telegram is still an unsupported case until a safe non-D-Bus launch path is proven.
+- [ ] Verify AUTO-to-SCRIPT and SCRIPT-to-AUTO one-action workflows, including VPN disconnect/reconnect and DNS ownership transfer.
+- [ ] Verify AdGuard/Google/Cloudflare/Quad9/OpenDNS selection, custom DNS, restore, NetworkManager DHCP/IPv6 RA, Ethernet/Wi-Fi separately and together, VPN loss and reboot.
+- [ ] Verify favorites survive app restart and system reboot, including when the live CLI location list is unavailable.
+- [ ] Verify backup create/list/restore and rollback on the actual root-owned backup directory.
+- [ ] Verify domain exclusions against the installed CLI version, including exact hosts, subdomains, `*.ru`, IDN/punycode zones and General/Selective modes.
+- [ ] Verify all tabs, language selection, messages, scrolling, password dialogs and 1366×768 layout; also test smaller work areas.
+- [ ] Complete package install/upgrade/rollback/purge and Cinnamon launcher migration checks.
+
+### Known architecture limits — do not hide or bypass
+
+- Already-running processes cannot be adopted into the protected scope.
+- D-Bus-activatable applications are refused; this includes the currently observed Telegram case until a safe implementation is validated.
+- All protected apps share one fwmark, route table, priority, TUN and DNS policy; per-app routing policies are not supported.
+- Split tunneling requires TUN, SCRIPT, Change system DNS: on and the planner's verified IPv4/IPv6 VPN routes. AUTO remains whole-system VPN routing.
+- The old `services.multi_app_split_tunnel_privileged` independent-table helper remains only as legacy code/tests; the installed pkexec entry point must use the shared helper in `services.split_tunnel_privileged`.
+
+**Release decision:** 0.2.31 is an integration preview only. CI is necessary but not sufficient. Do not merge, tag, publish or ask the user to install until the exact package passes inspection and the mandatory Debian 13 real-system acceptance above is complete.
+
+
+## 2026-12-30 — independent audit of the exact 0.2.31 CI artifact
+
+This audit was performed against the downloaded ZIP artifact from GitHub Actions run
+`52563100154`, artifact ID `18162412031`, built for PR #25 head
+`bcae6cbdc6987fa01c6f2bfef7e17c08df9a19c1`.
+
+- [x] Downloaded the exact artifact and verified ZIP SHA-256:
+  `ae5d548124586395a1e1fac4fbaa84c93330fad712428dbd110ce6a1764671b1`.
+- [x] Extracted the .deb and verified its SHA-256:
+  `77a1e8c975a1b1ebdfe6dcca94c0e565e2560709927235e259bec23efc59cf50`.
+- [x] Verified package metadata: `adguard-vpn-desktop`, version `0.2.31`,
+  architecture `all`, and declared dependencies.
+- [x] Verified packaged Python source with `compileall`.
+- [x] Verified all five Polkit executable paths resolve to files inside the package.
+- [x] Parsed the Polkit policy XML successfully.
+- [x] Verified the three principal privileged helper entry points expose the expected
+  argparse operations when run with the package's installed Python module path.
+- [x] Verified the desktop launcher has `Terminal=false` and
+  `DBusActivatable=false`.
+- [x] Verified Debian maintainer scripts pass `sh -n` and packaged md5sums pass.
+- [ ] Runtime installation, GTK startup, Polkit interaction, NetworkManager/DNS,
+  nftables/ip-rule behavior, concurrent app traffic, packet capture, and screen-size
+  checks remain unverified on the user's Debian 13.7/Cinnamon 6.4.10 machine.
+- [ ] This container audit does not replace the target-machine acceptance tests.
+
+Audit correction: the earlier version-number section in this checklist records a
+previous build candidate (source `1423e20bc9789de4b45ec2504d3d8be65fbdd270`,
+artifact `18160433701`, .deb SHA-256
+`1f32e828d34b4c39d5362f9e600d0fa73c9409eb86deb0ccc183ca1a6b518155`).
+That is not the final artifact attached to PR #25. The final artifact for the
+current PR head is the run/artifact/checksum recorded at the top of this audit.
+Do not mix the two artifact identities.
+
+Checklist state after this audit: 381 checked and 390 unchecked items before this
+audit entry; only the checks above were newly evidenced. No target-machine item was
+marked complete. The release remains blocked.

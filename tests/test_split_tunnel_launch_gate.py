@@ -45,5 +45,18 @@ class LaunchGateOrderingTests(unittest.TestCase):
         self.assertEqual([event[0] for event in events], ["apply", "abort"])
 
 
+    def test_ready_callback_runs_after_verification_and_before_release(self):
+        events = []
+        _apply_verify_release(
+            "/user.slice/app.slice/test.scope",
+            lambda path: events.append(("apply", path)),
+            lambda path: events.append(("verify", path)) or True,
+            lambda: events.append(("release",)),
+            lambda: events.append(("abort",)),
+            lambda: events.append(("ready",)),
+        )
+        self.assertEqual([event[0] for event in events], ["apply", "verify", "ready", "release"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,3 +1,23 @@
+adguard-vpn-desktop (0.2.31) unstable; urgency=medium
+
+  * Rebase concurrent split-tunnel integration onto the complete 0.2.29 feature baseline instead of stale main.
+  * Preserve DNS provider selection, persistent VPN favorites, Settings/Info/Language tabs, domain exclusions, Program backup management and one-page AUTO/SCRIPT preparation.
+  * Use one helper-owned nftables table, fwmark, policy-routing rule and root-owned state file for all active app scopes; add/remove individual scopes without disturbing other protected apps.
+  * Wire the installed pkexec entry point to the shared multi-scope helper and align Polkit apply/verify/add-scope/remove-scope/global-cleanup operations with its CLI.
+  * Retain failed scope cleanup as retryable state; expose a retry action and block new launches until helper cleanup is confirmed.
+  * Before shared routing is enabled, safely retire stale 0.2.29 per-app state; refuse active legacy scopes and orphan nftables tables.
+  * Add helper-entrypoint, Polkit contract, shared-session, duplicate-registration, legacy migration and cleanup-retry tests.
+  * Python 3.11/3.13 CI passes 258 tests. Debian package build and real Debian 13/Cinnamon acceptance remain pending.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Tue, 29 Dec 2026 19:00:00 +0300
+
+adguard-vpn-desktop (0.2.30) unstable; urgency=medium
+
+  * Superseded development preview built from the stale main-based branch; it omitted features from the 0.2.29 baseline and is not an approved upgrade or release.
+  * Do not install or distribute the 0.2.30 preview. The next integration build uses version 0.2.31.
+
+ -- Viktor Karpushin <351871276+1919013@users.noreply.github.com>  Tue, 29 Dec 2026 18:00:00 +0300
+
 adguard-vpn-desktop (0.2.29) unstable; urgency=medium
 
   * Supersede the previously delivered 0.2.28 preview after its GTK startup crash caused by a stale signal connection to the removed standalone route-script button.
